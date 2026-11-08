@@ -1,5 +1,83 @@
 [
  {
+  "date": "2026-11-08",
+  "service": [
+   [
+    "Moderator",
+    "Matt Miller"
+   ],
+   [
+    "Offering",
+    "Pastor's Offering"
+   ],
+   [
+    "Prayer & Praise",
+    "Selection Sunday"
+   ],
+   [
+    "Kingdom Family Prayer Focus",
+    "Derek & Lisa Schrock"
+   ],
+   [
+    "Message",
+    "Austin Miller"
+   ],
+   [
+    "Host Family",
+    "Matt & Yalonda Miller"
+   ]
+  ],
+  "sunday_school": [
+   [
+    "Women's",
+    "Elsie"
+   ],
+   [
+    "Men's",
+    "Jonny"
+   ]
+  ],
+  "next": {
+   "date": "2026-11-15",
+   "service": [
+    [
+     "Moderator",
+     "Larry Troyer"
+    ],
+    [
+     "Offering",
+     "General Fund"
+    ],
+    [
+     "Prayer & Praise",
+     ""
+    ],
+    [
+     "Kingdom Family Prayer Focus",
+     "Matt and Londa"
+    ],
+    [
+     "Message",
+     "Cris Geiser"
+    ],
+    [
+     "Host Family",
+     "Potluck"
+    ]
+   ],
+   "sunday_school": [
+    [
+     "Women's",
+     "Marlene"
+    ],
+    [
+     "Men's",
+     "Larry"
+    ]
+   ]
+  }
+ },
+ {
   "date": "2026-11-01",
   "service": [
    [
