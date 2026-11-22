@@ -29,6 +29,13 @@
   .recent button { font: 600 13px var(--font); background: none; border: 1px solid var(--line); color: #888; border-radius: 3px; padding: 4px 10px; cursor: pointer; }
   .recent button:hover { border-color: var(--red); color: var(--red); }
   .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; gap: 12px; flex-wrap: wrap; }
+  .collapsible { padding: 0 !important; }
+  .collapsible summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 28px; font-family: var(--display); font-size: 1.35rem; color: var(--heading); }
+  .collapsible summary::-webkit-details-marker { display: none; }
+  .collapsible summary span:first-child::before { content: "\25B8"; display: inline-block; margin-right: 10px; color: var(--red); transition: transform .15s; }
+  .collapsible[open] summary span:first-child::before { transform: rotate(90deg); }
+  .collapsible summary .meta { font-family: var(--font); font-size: .9rem; }
+  .collapsible-body { padding: 0 28px 28px; }
   .privlist li { flex-wrap: wrap; }
   .privlist .acts { display: flex; gap: 6px; flex-wrap: wrap; }
   .privlist .off { opacity: .55; }
@@ -88,9 +95,10 @@
       </form>
     </section>
 
-    <!-- Private sermons -->
-    <section class="card" id="private">
-      <h2>Private sermons <span class="meta" style="font-size:1rem">(share by link)</span></h2>
+    <!-- Private sermons: collapsed by default (rarely used) -->
+    <details class="card collapsible" id="private">
+      <summary><span>Private message upload</span><span class="meta">share by link only</span></summary>
+      <div class="collapsible-body">
       <p class="meta">For messages that shouldn’t be public. They never appear on the Sermons page, in the podcast, or in search engines. Each gets a private link you can send to people at church; you can turn a link off at any time.</p>
       <form id="p-form">
         <div class="field"><label for="p-file">Recording (MP3)</label><input id="p-file" type="file" accept=".mp3,audio/mpeg" required></div>
@@ -107,7 +115,8 @@
       <h3 style="margin-top:26px">Private sermons</h3>
       <ul class="recent privlist" id="p-list"><li class="meta">Loading…</li></ul>
       <datalist id="speaker-list"></datalist>
-    </section>
+      </div>
+    </details>
 
     <!-- Bulletin -->
     <section class="card">
@@ -178,7 +187,6 @@ async function showPanel() {
   $("who-label").textContent = who;
   $("s-date").value = lastSunday();
   $("p-date").value = lastSunday();
-  loadPrivate();
   await loadRecent();
 }
 
@@ -268,6 +276,7 @@ document.addEventListener("click", async e => {
 
 // ---- private sermons (share by link) ----
 let privates = [];
+$("private").addEventListener("toggle", () => { if ($("private").open) loadPrivate(); });
 async function loadPrivate() {
   try {
     privates = (await api("admin-private", { action: "list" })).sermons;
