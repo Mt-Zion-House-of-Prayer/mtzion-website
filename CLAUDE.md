@@ -73,6 +73,18 @@ is recorded in each commit message.
 - Test locally: `ADMIN_PASSWORD=x GITHUB_BRANCH=<test-branch> GITHUB_TOKEN=... netlify dev --offline`
   — never test against `main`, every commit there goes live.
 
+## Private sermons (share by link)
+
+Admin page → "Private sermons". Audio AND the list of private sermons live in the
+R2 bucket `mtzion-private` (env `R2_PRIVATE_BUCKET`), which has NO public access —
+never in GitHub, never on the Sermons page or podcast. The list is
+`private/index.json` in that bucket (titles may be sensitive, so not in the repo).
+- `admin-private` (password): upload-url, add, list, disable/enable, new-link, remove.
+- `private-sermon?t=TOKEN` (public): returns details + a 6-hour presigned audio URL.
+- `listen.html?t=TOKEN` is the share page (noindex, no-referrer, robots.txt disallow).
+Tokens are 128-bit random. Turning a link off or issuing a new link kills old links
+immediately; copied raw audio URLs expire within 6 hours.
+
 ## Podcast
 
 `scripts/build_feed.py` runs on every Netlify deploy and writes `podcast.xml` from

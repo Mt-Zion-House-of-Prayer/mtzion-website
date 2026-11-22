@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Shared message · Mt Zion House of Prayer</title>
+<link rel="icon" href="images/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .listen { max-width: 640px; margin: 0 auto; padding: 48px 20px 80px; }
+  .listen .card { padding: 30px; }
+  .listen audio { width: 100%; margin: 18px 0 6px; }
+  .listen .note { margin-top: 16px; padding: 12px 14px; background: var(--white); border-left: 3px solid var(--red); border-radius: 4px; }
+  .listen .private { font-size: .85rem; color: #888; margin-top: 18px; }
+</style>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="logo" href="index.html"><img src="images/logo.png" alt="Mt Zion House of Prayer, Mennonite Church" width="1500" height="682"></a>
+  </div>
+</header>
+<main class="listen">
+  <div class="card" id="box"><p class="meta">Loading…</p></div>
+</main>
+<script>
+// Private, share-by-link sermon. The audio link handed out here expires after a few hours;
+// the share link itself works until the church turns it off.
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = iso => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }); };
+(async () => {
+  const box = document.getElementById("box");
+  const t = new URLSearchParams(location.search).get("t") || "";
+  try {
+    const res = await fetch(`/.netlify/functions/private-sermon?t=${encodeURIComponent(t)}`, { cache: "no-store" });
+    const s = await res.json();
+    if (!res.ok) throw new Error(s.error || "This link isn't working.");
+    document.title = `${s.title} · Mt Zion House of Prayer`;
+    box.innerHTML = `
+      <p class="meta" style="text-transform:uppercase;letter-spacing:.06em;font-weight:700;color:var(--red);margin:0">Shared message</p>
+      <h1 style="font-size:2rem;margin:.2em 0">${esc(s.title)}</h1>
+      <p class="meta">${[fmt(s.date), esc(s.speaker), esc(s.passage)].filter(Boolean).join(" · ")}${s.length ? " · " + esc(s.length.replace(/^00:/, "")) : ""}</p>
+      <audio controls preload="metadata" src="${esc(s.audio)}"></audio>
+      ${s.note ? `<p class="note">${esc(s.note)}</p>` : ""}
+      <p class="private">This message was shared privately with you by Mt Zion House of Prayer. Please don’t post the link publicly.</p>`;
+  } catch (err) {
+    box.innerHTML = `<h1 style="font-size:1.6rem">Link not available</h1><p>${esc(err.message)}</p>
+      <p><a href="sermons.html">Listen to our public sermons</a></p>`;
+  }
+})();
+</script>
+</body>
+</html>

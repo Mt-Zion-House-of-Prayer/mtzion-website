@@ -29,6 +29,12 @@
   .recent button { font: 600 13px var(--font); background: none; border: 1px solid var(--line); color: #888; border-radius: 3px; padding: 4px 10px; cursor: pointer; }
   .recent button:hover { border-color: var(--red); color: var(--red); }
   .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; gap: 12px; flex-wrap: wrap; }
+  .privlist li { flex-wrap: wrap; }
+  .privlist .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .privlist .off { opacity: .55; }
+  .privlist .link { font-size: .85rem; color: #888; word-break: break-all; }
+  .pill { font: 600 11px var(--font); text-transform: uppercase; letter-spacing: .04em; padding: 2px 7px; border-radius: 999px; background: #e7f3e7; color: #24502a; margin-left: 6px; }
+  .pill.off { background: #eee; color: #888; }
   [hidden] { display: none !important; }
   @media (max-width: 600px) { .row2 { grid-template-columns: 1fr; } }
 </style>
@@ -80,6 +86,27 @@
         <button class="btn" type="submit">Upload sermon</button>
         <div class="status" id="sermon-status"></div>
       </form>
+    </section>
+
+    <!-- Private sermons -->
+    <section class="card" id="private">
+      <h2>Private sermons <span class="meta" style="font-size:1rem">(share by link)</span></h2>
+      <p class="meta">For messages that shouldn’t be public. They never appear on the Sermons page, in the podcast, or in search engines. Each gets a private link you can send to people at church; you can turn a link off at any time.</p>
+      <form id="p-form">
+        <div class="field"><label for="p-file">Recording (MP3)</label><input id="p-file" type="file" accept=".mp3,audio/mpeg" required></div>
+        <div class="field"><label for="p-title">Title</label><input id="p-title" required maxlength="200"></div>
+        <div class="row2">
+          <div class="field"><label for="p-speaker">Speaker</label><input id="p-speaker" list="speaker-list" required maxlength="80"></div>
+          <div class="field"><label for="p-date">Date</label><input id="p-date" type="date" required></div>
+        </div>
+        <div class="field"><label for="p-passage">Scripture (optional)</label><input id="p-passage" maxlength="120"></div>
+        <div class="field"><label for="p-note">Note shown to listeners (optional)</label><input id="p-note" maxlength="300" placeholder="e.g. Shared for Mt Zion members — please don’t post publicly."></div>
+        <button class="btn" type="submit">Upload private sermon</button>
+        <div class="status" id="p-status"></div>
+      </form>
+      <h3 style="margin-top:26px">Private sermons</h3>
+      <ul class="recent privlist" id="p-list"><li class="meta">Loading…</li></ul>
+      <datalist id="speaker-list"></datalist>
     </section>
 
     <!-- Bulletin -->
@@ -150,6 +177,8 @@ async function showPanel() {
   $("signin").hidden = true; $("panel").hidden = false;
   $("who-label").textContent = who;
   $("s-date").value = lastSunday();
+  $("p-date").value = lastSunday();
+  loadPrivate();
   await loadRecent();
 }
 
@@ -164,6 +193,7 @@ async function loadRecent() {
   const names = [...new Set(sermons.map(s => s.speaker).filter(Boolean))].sort();
   sel.innerHTML = `<option value="">Choose…</option>` + names.map(n => `<option>${esc(n)}</option>`).join("") + `<option value="__new">Someone else…</option>`;
   sel.value = keep;
+  $("speaker-list").innerHTML = names.map(n => `<option value="${esc(n)}">`).join("");
 
   $("recent-sermons").innerHTML = sermons.slice(0, 8).map((s, i) =>
     `<li><span><strong>${esc(s.title)}</strong><br><span class="meta">${fmt(s.date)} · ${esc(s.speaker)}</span></span>
@@ -225,7 +255,7 @@ $("sermon-form").addEventListener("submit", async e => {
 
 // ---- remove ----
 document.addEventListener("click", async e => {
-  const b = e.target.closest(".recent button"); if (!b) return;
+  const b = e.target.closest(".recent:not(.privlist) button"); if (!b) return;
   const isSermon = b.dataset.kind === "sermon";
   const label = isSermon ? `the sermon "${sermons[b.dataset.i].title}"` : `the bulletin for ${fmt(b.dataset.date)}`;
   if (!confirm(`Remove ${label} from the website?`)) return;
@@ -234,6 +264,70 @@ document.addEventListener("click", async e => {
     await api("admin-remove", isSermon ? { kind: "sermon", audio: sermons[b.dataset.i].audio } : { kind: "bulletin", date: b.dataset.date });
     b.textContent = "Removed (site updates in ~1 min)";
   } catch (err) { alert(err.message); b.disabled = false; b.textContent = "Remove"; }
+});
+
+// ---- private sermons (share by link) ----
+let privates = [];
+async function loadPrivate() {
+  try {
+    privates = (await api("admin-private", { action: "list" })).sermons;
+    $("p-list").innerHTML = privates.map((s, i) => `
+      <li class="${s.enabled ? "" : "off"}">
+        <span><strong>${esc(s.title)}</strong><span class="pill ${s.enabled ? "" : "off"}">${s.enabled ? "Link on" : "Link off"}</span><br>
+          <span class="meta">${fmt(s.date)} · ${esc(s.speaker)}</span><br><span class="link">${esc(s.link)}</span></span>
+        <span class="acts">
+          <button data-p="copy" data-i="${i}">Copy link</button>
+          <button data-p="${s.enabled ? "disable" : "enable"}" data-i="${i}">${s.enabled ? "Turn off" : "Turn on"}</button>
+          <button data-p="new-link" data-i="${i}">New link</button>
+          <button data-p="remove" data-i="${i}">Remove</button>
+        </span>
+      </li>`).join("") || `<li class="meta">No private sermons yet.</li>`;
+  } catch (err) {
+    $("p-list").innerHTML = `<li class="meta">${esc(err.message)}</li>`;
+  }
+}
+
+$("p-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const btn = e.submitter; btn.disabled = true;
+  const file = $("p-file").files[0];
+  const info = { title: $("p-title").value.trim(), date: $("p-date").value, speaker: $("p-speaker").value.trim(),
+                 passage: $("p-passage").value.trim(), note: $("p-note").value.trim() };
+  try {
+    if (file.size > 300 * 1024 * 1024) throw new Error("That file is over 300 MB. Is it the right recording?");
+    status("p-status", "busy", `Uploading… <progress id="p-prog" max="1" value="0"></progress>`);
+    const [{ key, uploadUrl }, duration] = await Promise.all([
+      api("admin-private", { action: "upload-url", ...info, filename: file.name }),
+      audioDuration(file),
+    ]);
+    await putWithProgress(uploadUrl, file, p => { const el = $("p-prog"); if (el) el.value = p; });
+    status("p-status", "busy", "Saving…");
+    const { sermon } = await api("admin-private", { action: "add", ...info, key, duration });
+    status("p-status", "ok", `<strong>${esc(sermon.title)}</strong> is saved privately. Share this link:<br>
+      <input readonly value="${esc(sermon.link)}" style="width:100%;margin-top:6px" onclick="this.select()">`);
+    e.target.reset(); $("p-date").value = lastSunday();
+    loadPrivate();
+  } catch (err) {
+    status("p-status", "err", esc(err.message));
+  } finally { btn.disabled = false; }
+});
+
+document.addEventListener("click", async e => {
+  const b = e.target.closest(".privlist button"); if (!b) return;
+  const s = privates[b.dataset.i], act = b.dataset.p;
+  if (act === "copy") {
+    try { await navigator.clipboard.writeText(s.link); b.textContent = "Copied!"; }
+    catch { prompt("Copy this link:", s.link); }
+    setTimeout(() => (b.textContent = "Copy link"), 2000);
+    return;
+  }
+  const ask = { "disable": `Turn off the link for "${s.title}"? People who have it won't be able to listen until you turn it back on.`,
+                "new-link": `Make a new link for "${s.title}"? The old link will stop working.`,
+                "remove": `Permanently delete "${s.title}" and its link? This can't be undone.` }[act];
+  if (ask && !confirm(ask)) return;
+  b.disabled = true;
+  try { await api("admin-private", { action: act, token: s.token }); await loadPrivate(); }
+  catch (err) { alert(err.message); b.disabled = false; }
 });
 
 if (password && who) showPanel();

@@ -8,9 +8,10 @@
 //   GITHUB_BRANCH         optional, default "main" (use another branch to test safely)
 //   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
 //                         Cloudflare R2 bucket that holds sermon audio
+//   R2_PRIVATE_BUCKET     bucket for private (share-by-link) sermons; NO public access
 //   MEDIA_BASE_URL        public address of that bucket, e.g. https://media.mtzionhouseofprayer.org
 
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 const env = name => process.env[name] || "";
 
@@ -138,29 +139,63 @@ const enc = s => encodeURIComponent(s).replace(/[!'()*]/g, c => "%" + c.charCode
 const sha256hex = s => createHash("sha256").update(s).digest("hex");
 const hmac = (key, s) => createHmac("sha256", key).update(s).digest();
 
-export function presignPut(key, expiresSeconds = 3600) {
-  for (const n of ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"])
+// Presigned link for one R2 object. method must match the request: "PUT" (upload),
+// "GET" (download), "HEAD" (exists?/size), or "DELETE".
+// bucket defaults to the public sermon bucket; private sermons use R2_PRIVATE_BUCKET.
+export function presign(method, key, { bucket = env("R2_BUCKET"), expires = 3600 } = {}) {
+  for (const n of ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"])
     if (!env(n)) throw new HttpError(500, "Audio storage hasn't been set up yet.");
+  if (!bucket) throw new HttpError(500, "Audio storage hasn't been set up yet.");
   const host = `${env("R2_ACCOUNT_ID")}.r2.cloudflarestorage.com`;
   const now = new Date();
   const amzDate = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
   const day = amzDate.slice(0, 8);
   const scope = `${day}/auto/s3/aws4_request`;
-  const path = `/${env("R2_BUCKET")}/${key.split("/").map(enc).join("/")}`;
+  const path = `/${bucket}/${key.split("/").map(enc).join("/")}`;
   const query = [
     ["X-Amz-Algorithm", "AWS4-HMAC-SHA256"],
     ["X-Amz-Credential", `${env("R2_ACCESS_KEY_ID")}/${scope}`],
     ["X-Amz-Date", amzDate],
-    ["X-Amz-Expires", String(expiresSeconds)],
+    ["X-Amz-Expires", String(expires)],
     ["X-Amz-SignedHeaders", "host"],
   ].map(([k, v]) => `${enc(k)}=${enc(v)}`).sort().join("&");
-  const canonical = ["PUT", path, query, `host:${host}\n`, "host", "UNSIGNED-PAYLOAD"].join("\n");
+  const canonical = [method, path, query, `host:${host}\n`, "host", "UNSIGNED-PAYLOAD"].join("\n");
   const toSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256hex(canonical)].join("\n");
   let k = hmac("AWS4" + env("R2_SECRET_ACCESS_KEY"), day);
   for (const part of ["auto", "s3", "aws4_request"]) k = hmac(k, part);
   const sig = createHmac("sha256", k).update(toSign).digest("hex");
   return `https://${host}${path}?${query}&X-Amz-Signature=${sig}`;
 }
+
+export const presignPut = (key, expires = 3600) => presign("PUT", key, { expires });
+
+// ---------- Private sermons: audio + index live in a bucket with NO public access ----------
+// The index (private/index.json) is never in the public GitHub repo, because even the
+// titles of private messages may be sensitive.
+
+export const privateBucket = () => {
+  const b = env("R2_PRIVATE_BUCKET");
+  if (!b) throw new HttpError(500, "Private sermon storage hasn't been set up yet.");
+  return b;
+};
+const INDEX_KEY = "private/index.json";
+
+export async function readPrivateIndex() {
+  const res = await fetch(presign("GET", INDEX_KEY, { bucket: privateBucket(), expires: 60 }));
+  if (res.status === 404) return [];
+  if (!res.ok) throw new Error(`Private index read failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
+  return res.json();
+}
+
+export async function writePrivateIndex(list) {
+  const res = await fetch(presign("PUT", INDEX_KEY, { bucket: privateBucket(), expires: 60 }), {
+    method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(list, null, 1),
+  });
+  if (!res.ok) throw new Error(`Private index write failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
+}
+
+// 128-bit random share token, URL-safe (e.g. "k3J9xQ...")
+export const newToken = () => randomBytes(16).toString("base64url");
 
 export function mediaUrl(key) {
   const base = env("MEDIA_BASE_URL").replace(/\/+$/, "");
