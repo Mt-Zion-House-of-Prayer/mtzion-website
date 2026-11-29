@@ -1,5 +1,74 @@
 [
  {
+  "date": "2026-11-29",
+  "service": [
+   [
+    "Moderator",
+    "Brandon Yoder"
+   ],
+   [
+    "Offering",
+    "Pastor's Retreat"
+   ],
+   [
+    "Prayer & Praise",
+    "Worship Team(Austin)"
+   ],
+   [
+    "Kingdom Family Prayer Focus",
+    "Kevin & Luella Stutzman"
+   ],
+   [
+    "Message",
+    "Brendan Miller"
+   ],
+   [
+    "Host Family",
+    "Becky Otto"
+   ]
+  ],
+  "sunday_school": [
+   [
+    "Women's",
+    "Rose"
+   ],
+   [
+    "Men's",
+    "Joe"
+   ]
+  ],
+  "next": {
+   "date": "2026-12-06",
+   "service": [
+    [
+     "Moderator",
+     "Brendan Miller"
+    ],
+    [
+     "Offering",
+     "Mission Fund"
+    ],
+    [
+     "Prayer & Praise",
+     ""
+    ],
+    [
+     "Kingdom Family Prayer Focus",
+     "Andrew & Katelyn Swartzfager"
+    ],
+    [
+     "Message",
+     "Cris Geiser"
+    ],
+    [
+     "Host Family",
+     "Jensen & Jolene Troyer"
+    ]
+   ],
+   "sunday_school": []
+  }
+ },
+ {
   "date": "2026-11-22",
   "service": [
    [
