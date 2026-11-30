@@ -3,8 +3,12 @@
 //
 // Storage: the PRIVATE R2 bucket (R2_PRIVATE_BUCKET), under a prefix:
 //   agenda/            production site
-//   agenda-preview/    deploy previews and branch deploys (so testing never touches real data)
+//   agenda-test/       deploy previews and branch deploys (so testing never touches real data)
 //   AGENDA_PREFIX      overrides both;  AGENDA_LOCAL_DIR stores files on disk instead (local dev)
+// Which one is decided per request from Netlify's context.deploy.context (see setDeployContext);
+// process.env.CONTEXT is a build-time variable and is NOT set when a function runs.
+// Data saved before Dec 2026 lives under agenda-preview/ (the first launch used that prefix by
+// mistake); production reads it from there until each file is saved again under agenda/.
 // Two objects:
 //   state.json   {rev, docs: {"items/abc": {...}, "config/meeting": {...}, ...}}  what the app shows
 //   users.json   {users: [...]}  team members, PIN hashes, invite tokens. Never sent to the browser.
@@ -23,7 +27,11 @@ import { presign, privateBucket, HttpError } from "./shared.mjs";
 
 const env = n => process.env[n] || "";
 
-export const prefix = () => env("AGENDA_PREFIX") || (env("CONTEXT") === "production" ? "agenda/" : "agenda-preview/");
+let deployContext = "";
+export const setDeployContext = (c) => { deployContext = c || ""; };
+const isProduction = () => (deployContext || env("CONTEXT")) === "production";
+export const prefix = () => env("AGENDA_PREFIX") || (isProduction() ? "agenda/" : "agenda-test/");
+const LEGACY_PREFIX = "agenda-preview/";
 
 // ---------- object storage (R2, or local files for development) ----------
 
@@ -36,7 +44,13 @@ async function getObj(name) {
     } catch (e) { if (e.code === "ENOENT") return null; throw e; }
   }
   const res = await fetch(presign("GET", key, { bucket: privateBucket(), expires: 60 }));
-  if (res.status === 404) return null;
+  if (res.status === 404) {
+    if (!isProduction() || env("AGENDA_PREFIX")) return null;
+    // not yet moved: read the copy saved under the old prefix; the next save writes it under agenda/
+    const old = await fetch(presign("GET", LEGACY_PREFIX + name, { bucket: privateBucket(), expires: 60 }));
+    if (!old.ok) return null;
+    return { data: await old.json(), etag: null };
+  }
   if (!res.ok) throw new Error(`Agenda read ${key} failed: ${res.status}`);
   return { data: await res.json(), etag: res.headers.get("etag") };
 }

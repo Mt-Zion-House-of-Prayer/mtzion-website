@@ -12,6 +12,7 @@ import { json, HttpError, text } from "../lib/shared.mjs";
 import {
   readUsers, changeUsers, publicTeam, checkPinFormat, setPin, pinMatches, newInvite, findByInvite,
   sessionCookie, clearCookie, readSession, readState, changeState, scriptReady, callScript, sendEmail,
+  setDeployContext,
 } from "../lib/agenda.mjs";
 
 export const config = { path: "/api/agenda" };
@@ -20,6 +21,7 @@ const SITE = "https://mtzionhouseofprayer.org";
 const MAX_DOC = 64 * 1024, MAX_STATE = 3 * 1024 * 1024;
 
 export default async (req, context) => {
+  setDeployContext(context?.deploy?.context);
   const secure = new URL(req.url).protocol === "https:";
   const cookies = [];
   const reply = (body, status = 200) => {
