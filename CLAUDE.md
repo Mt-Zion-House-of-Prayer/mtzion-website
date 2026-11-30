@@ -85,6 +85,38 @@ never in GitHub, never on the Sermons page or podcast. The list is
 Tokens are 128-bit random. Turning a link off or issuing a new link kills old links
 immediately; copied raw audio URLs expire within 6 hours.
 
+## Leadership agenda app (/agenda/)
+
+A private app for the leadership team's monthly meeting (also members' and men's meetings):
+a running agenda list anyone on the team can add to, to-dos with owners, a step-by-step live
+meeting that takes minutes, saved minutes, and a printable handout. Team only: noindex,
+robots-disallowed, no-store.
+
+- `agenda/index.html` — the whole app (one file). Talks only to `/api/agenda`.
+- `netlify/functions/agenda.mjs` — the API (`config.path = "/api/agenda"`). Sign-in, team admin,
+  and `write` (set/update/delete on small documents like `items/<id>`, `todos/<id>`,
+  `past/<id>`, `live/current`, `config/meeting`, `config/schedule`). Only admins may write `config/*`.
+- `netlify/lib/agenda.mjs` — storage, PINs, invite links, sign-in cookie, meeting calendar.
+- `netlify/functions/agenda-reminders.mjs` — daily; 2 days before a leadership meeting it emails
+  each person their open to-dos (once per meeting).
+- `apps-script/Agenda.gs` — runs in the church Google account; sends email and writes the
+  Message/Moderator names into the year tab of Master Information Lists after a leadership
+  meeting is adjourned. Setup steps are at the top of the file.
+
+**Data** lives in the PRIVATE R2 bucket: `agenda/` on production, `agenda-preview/` on deploy
+previews/branch deploys (so testing never touches real data). `state.json` = everything the app
+shows; `users.json` = team, PIN hashes (scrypt), invite-token hashes — never sent to the browser.
+
+**Sign-in:** an admin taps Invite on the Team tab → a 14-day link (emailed if the Apps Script is set
+up, otherwise copy and text it) → the person chooses a 4–6 digit PIN → a 30-day HttpOnly cookie that
+renews whenever they use the app. 5 wrong PINs locks that name for 15 minutes. Removing someone
+or sending a new invite ends their sessions at once. First admin sign-in: "Team admin first-time
+setup" with the site's ADMIN_PASSWORD. Admins are flagged in users.json (Austin to start).
+
+**Settings (Netlify env):** `AGENDA_SCRIPT_URL` + `AGENDA_SCRIPT_SECRET` turn on email and the
+sheet. Optional `AGENDA_SECRET` signs cookies (else derived from `R2_SECRET_ACCESS_KEY`).
+Test locally without R2: `AGENDA_LOCAL_DIR=/tmp/agenda ADMIN_PASSWORD=x netlify dev --offline`.
+
 ## Podcast
 
 `scripts/build_feed.py` runs on every Netlify deploy and writes `podcast.xml` from

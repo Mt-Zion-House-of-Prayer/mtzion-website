@@ -1,0 +1,14 @@
+{
+  "name": "Mt. Zion Meeting Agenda",
+  "short_name": "Mt Zion Agenda",
+  "start_url": "/agenda/",
+  "scope": "/agenda/",
+  "display": "standalone",
+  "background_color": "#f4f2ef",
+  "theme_color": "#9c3f2b",
+  "icons": [
+    { "src": "/agenda/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/agenda/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/agenda/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

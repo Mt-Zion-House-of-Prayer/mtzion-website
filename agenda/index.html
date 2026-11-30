@@ -1,0 +1,1439 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#9c3f2b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Mt Zion Agenda">
+<link rel="manifest" href="/agenda/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/agenda/icon-180.png">
+<link rel="icon" href="/images/favicon.png">
+<title>Mt. Zion Meeting Agenda</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Source+Sans+3:wght@400;500;600;700&display=swap">
+<style>
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+[hidden]{display:none!important}
+img{max-width:100%}
+/* Layout: one narrow phone column in the church website's look — brick red, Marcellus headings, warm gray tiles. Fixed "Add item" button at the thumb. */
+:root{
+  --bg:#f4f2ef; --surface:#ffffff; --tile:#f4f2ef; --ink:#262626; --text:#5c5c5c; --muted:#888; --line:#d4d4d4;
+  --accent:#9c3f2b; --accent-dark:#7a2f1f; --accent-ink:#ffffff; --accent-soft:#f3e6e2; --gold:#9c3f2b;
+  --ok:#3f6b4a; --ok-soft:#e6eee7; --danger:#9c3f2b; --header:#ffffff;
+  --display:"Marcellus",Georgia,serif;
+  --body:"Source Sans 3",Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#1b1918; --surface:#24211f; --tile:#2b2725; --ink:#efebe7; --text:#cfc8c2; --muted:#9d958e; --line:#3b3633;
+  --accent:#d9735c; --accent-dark:#e88a74; --accent-ink:#1b1918; --accent-soft:#3a2722; --gold:#d9735c;
+  --ok:#86c294; --ok-soft:#22302500; --danger:#ef8a74; --header:#24211f; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#1b1918; --surface:#24211f; --tile:#2b2725; --ink:#efebe7; --text:#cfc8c2; --muted:#9d958e; --line:#3b3633;
+  --accent:#d9735c; --accent-dark:#e88a74; --accent-ink:#1b1918; --accent-soft:#3a2722; --gold:#d9735c;
+  --ok:#86c294; --ok-soft:#223025; --danger:#ef8a74; --header:#24211f; color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ok-soft:#223025}}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font:500 17px/1.55 var(--body);margin:0}
+.site-header{background:var(--header);box-shadow:0 1px 0 rgb(0 0 0 / .08)}
+.site-header .in{max-width:560px;margin:0 auto;padding-block:12px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;align-items:center;justify-content:space-between;gap:12px}
+.logo{height:46px;width:auto;display:block}
+.logo.on-dark{display:none}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .logo.on-light{display:none}:root:not([data-theme="light"]) .logo.on-dark{display:block}}
+:root[data-theme="dark"] .logo.on-light{display:none} :root[data-theme="dark"] .logo.on-dark{display:block}
+.wrap{max-width:560px;margin:0 auto;padding-block:22px 120px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  display:flex;flex-direction:column;gap:22px}
+h1,h2,h3{font-family:var(--display);font-weight:400;color:var(--ink);margin:0;text-wrap:balance;line-height:1.25}
+.eyebrow{font:700 12px/1 var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+h1{font-size:28px;margin-top:6px}
+nav.tabs{display:flex;gap:24px;border-bottom:1px solid var(--line)}
+nav.tabs a{font:700 14px/1 var(--body);letter-spacing:.03em;text-transform:uppercase;color:var(--text);text-decoration:none;padding:10px 0 12px;border-bottom:3px solid transparent;margin-bottom:-1px}
+nav.tabs a[aria-current="page"]{color:var(--accent);border-bottom-color:var(--accent)}
+.card{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:14px;padding:20px}
+.meet-date{font:400 27px/1.2 var(--display);color:var(--ink)}
+.meet-sub{color:var(--text);margin-top:4px;font-size:18px}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin:16px 0 0;padding-top:14px;border-top:1px solid var(--line)}
+.facts dt{font:700 11px/1 var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.facts dd{margin:5px 0 0;font-weight:600;color:var(--ink)}
+.leaders{grid-column:1/-1}
+.sec-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:10px}
+.sec-head h2{font-size:23px}
+.count{color:var(--muted);font-size:14px}
+.table-scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font:700 11px/1 var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-align:left;padding:0 8px 8px 0}
+td{padding:9px 8px 9px 0;border-top:1px solid var(--line);vertical-align:top;color:var(--ink)}
+td:first-child{font-weight:700;white-space:nowrap}
+.blank{color:var(--muted)}
+#schedule .card{border-top-width:1px}
+ol.items{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.item{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 14px 12px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}
+.item .num{width:30px;height:30px;border-radius:50%;background:var(--tile);color:var(--accent);font:400 16px/30px var(--display);text-align:center;font-variant-numeric:tabular-nums}
+.item .text{font-weight:600;color:var(--ink);overflow-wrap:anywhere;padding-top:3px}
+.item .note{grid-column:2;color:var(--text);font-size:15px;overflow-wrap:anywhere;white-space:pre-wrap}
+.item .meta{grid-column:2;color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.item.done{background:var(--ok-soft);border-color:transparent}
+.item.done .text{text-decoration:line-through;text-decoration-thickness:1px;color:var(--muted)}
+.item.done .num{color:var(--ok);background:var(--surface)}
+.pill{font:700 11px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;padding:4px 7px;border-radius:999px;background:var(--ok);color:var(--surface)}
+.actions{grid-column:2;display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+button{font:700 13px/1 var(--body);letter-spacing:.03em;text-transform:uppercase;border-radius:3px;border:0;box-shadow:inset 0 0 0 1.5px var(--line);background:var(--surface);color:var(--ink);padding:9px 12px;cursor:pointer}
+button:hover{box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent)}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);color:var(--accent-ink);box-shadow:none}
+button.primary:hover{background:var(--accent-dark);color:var(--accent-ink)}
+button.danger{color:var(--danger)}
+button.link{box-shadow:none;background:none;color:var(--accent);padding:4px 0;text-transform:none;letter-spacing:0;font-size:15px;font-weight:600}
+button.link:hover{text-decoration:underline}
+button:disabled{opacity:.45;cursor:default}
+.empty{background:var(--tile);border-radius:12px;padding:20px;text-align:center;color:var(--muted);font-style:italic}
+.empty strong{font-style:normal;color:var(--ink)}
+.fab{position:fixed;left:0;right:0;bottom:0;padding:12px max(16px,env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+  background:linear-gradient(to top,var(--bg) 60%,transparent);display:flex;justify-content:center;z-index:5}
+.fab button{width:100%;max-width:528px;font-size:16px;padding:18px;border-radius:4px;box-shadow:0 6px 20px rgb(0 0 0 / .18)}
+.sheet-bg{position:fixed;inset:0;background:rgb(20 15 12 / .5);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--surface);width:100%;max-width:560px;max-height:92%;overflow:auto;border-radius:16px 16px 0 0;border-top:4px solid var(--accent);
+  padding:20px max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:14px}
+.sheet h3{font-size:24px}
+label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:15px;color:var(--ink)}
+label small{font-weight:400;color:var(--muted)}
+input,textarea,select{font:17px/1.4 var(--body);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:11px 12px;width:100%}
+textarea{min-height:90px;resize:vertical}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.btns{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.notice{background:var(--accent-soft);border-radius:12px;padding:12px 14px;font-size:15px;color:var(--ink)}
+.err{color:var(--danger);font-size:14px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:600;z-index:30}
+.past{display:flex;flex-direction:column;gap:12px}
+.past details{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.past summary{cursor:pointer;font:400 19px/1.3 var(--display);color:var(--ink)}
+.past ul{margin:10px 0 0;padding-left:20px;color:var(--ink)}
+.past .sub{color:var(--muted);font-size:14px;margin-top:4px}
+.sched-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px 0;border-top:1px solid var(--line)}
+@media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
+/* --- v4: running agenda, to-dos, live meeting, minutes --- */
+nav.tabs{gap:0;justify-content:space-between}
+nav.tabs a{flex:1;text-align:center;font-size:12.5px;letter-spacing:.01em;padding-inline:1px}
+.hero{position:relative;border-radius:14px;overflow:hidden;background:#555 url("/images/church.jpg") center 72%/cover no-repeat;color:#fff;text-align:center}
+.hero::before{content:"";position:absolute;inset:0;background:rgb(0 0 0 / .5)}
+.hero-in{position:relative;padding:40px 18px 34px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.hero-k{font:700 12px/1 var(--body);letter-spacing:.12em;text-transform:uppercase;opacity:.9}
+.hero-h{font:400 30px/1.15 var(--display);text-wrap:balance;text-shadow:0 2px 12px rgb(0 0 0 / .3)}
+.hero-s{font-size:16px;color:#f2f2f2;text-wrap:balance}
+.hero-btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+.hero-btn{padding:13px 20px;font-size:14px}
+.hero .primary{background:#9c3f2b;color:#fff}
+.hero .primary:hover{background:#7a2f1f}
+.hero .ghost{background:rgb(255 255 255 / .95);color:#9c3f2b;box-shadow:none}
+table.up td{padding:12px 8px 12px 0;vertical-align:middle}
+table.up tr:first-child td{border-top:0}
+.up-date{font:400 20px/1.1 var(--display);color:var(--ink);white-space:nowrap}
+.up-sub{font-size:13px;color:var(--muted);font-weight:500}
+.up-title{font-weight:700;color:var(--ink);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+td.up-roles{width:100%;white-space:normal}
+td.up-act{white-space:nowrap;text-align:right}
+td.up-act button{margin-left:4px}
+.more{letter-spacing:1px;padding:9px 8px}
+tr.skipped .up-date,tr.skipped .up-title{color:var(--muted);text-decoration:line-through}
+.tag{font:700 10px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;padding:3px 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
+.filters .chip{padding:8px 12px;font-size:14px}
+.item .pick{width:24px;height:24px;margin:2px 0 0;padding:0;accent-color:var(--accent)}
+.item.unpicked{background:var(--tile);border-color:transparent}
+.item.picked{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.pick-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.pick-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 14px;border-top:1px solid var(--line)}
+.pick-row:first-child{border-top:0}
+.pick-row.on{background:var(--accent-soft)}
+.pick-row label{display:flex;flex-direction:column;gap:2px;cursor:pointer;font-size:16px}
+.pick-text{color:var(--ink);font-weight:600;overflow-wrap:anywhere}
+.pick-meta{font-size:13px;color:var(--muted);font-weight:500;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pick-row .pick{width:24px;height:24px;margin:0;padding:0;accent-color:var(--accent)}
+.pos{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font:700 12px/1 var(--body);margin-right:6px;vertical-align:1px}
+.link.drop{color:var(--muted);font-size:14px}
+.tag.old{background:var(--tile);color:var(--danger)}
+.handout{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--tile);border-radius:12px;padding:12px 14px}
+.handout strong{color:var(--ink)}
+.member{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.member .avatar{width:38px;height:38px;border-radius:50%;background:var(--tile);color:var(--accent);font:400 16px/38px var(--display);text-align:center;grid-row:span 2}
+.member .name{font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+.member .sub{color:var(--muted);font-size:14px;overflow-wrap:anywhere;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.member .actions{grid-column:2}
+.state{font:700 11px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;padding:4px 7px;border-radius:999px;background:var(--tile);color:var(--text)}
+.state.ok{background:var(--ok);color:var(--surface)}
+.state.sent{background:var(--accent-soft);color:var(--accent)}
+.tab-count{display:inline-block;min-width:18px;padding:2px 5px;margin-left:4px;border-radius:999px;background:var(--tile);color:var(--text);font-size:11px;line-height:14px;vertical-align:1px}
+nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--accent-ink)}
+.lede{margin:0;font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:600 15px/1 var(--body);text-transform:none;letter-spacing:0;padding:10px 14px;border-radius:999px}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);box-shadow:none}
+.chip[aria-pressed="false"]{color:var(--text)}
+.sched-month{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sched-month select{width:auto;min-width:180px;font-weight:600}
+.sched-list{display:flex;flex-direction:column;gap:10px}
+.sun{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+.sun .d{grid-column:1/-1;font:400 18px/1.2 var(--display);color:var(--ink)}
+.sun label{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.sun select{font-size:16px;padding:9px 10px;text-transform:none;letter-spacing:0;font-weight:500}
+.sun .ro{font-size:16px;color:var(--ink);font-weight:600;text-transform:none;letter-spacing:0}
+.live-bar{background:var(--accent);color:var(--accent-ink);border-radius:12px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.live-bar strong{color:inherit;font:400 20px/1.2 var(--display)}
+.live-bar .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:currentColor;margin-right:8px;vertical-align:2px}
+@media (prefers-reduced-motion:no-preference){.live-bar .dot{animation:blink 1.6s infinite}@keyframes blink{50%{opacity:.25}}}
+.step{display:flex;flex-direction:column;gap:10px}
+.step-head{display:flex;align-items:baseline;gap:10px}
+.step-head .n{font:400 14px/1 var(--display);color:var(--accent);width:26px;height:26px;border-radius:50%;background:var(--surface);border:1px solid var(--line);display:grid;place-items:center;flex:none}
+.step-head h2{font-size:21px}
+.todo{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.todo input[type=checkbox]{width:24px;height:24px;margin:1px 0 0;accent-color:var(--accent);padding:0}
+.todo .text{font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.todo .meta{grid-column:2;color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.todo.done .text{text-decoration:line-through;color:var(--muted)}
+.todo .actions{grid-column:2}
+.late{color:var(--danger);font-weight:700}
+.history{grid-column:2;font-size:14px;background:var(--tile);border-radius:8px;padding:8px 10px;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere}
+.history b{color:var(--ink);font-weight:600}
+.notes-field{grid-column:1/-1;margin-top:6px}
+.notes-field textarea{min-height:76px;font-size:16px}
+.linked{grid-column:1/-1;display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.linked .todo{padding:8px 10px;border-radius:8px;background:var(--tile);border:0}
+.saved{font-size:12px;color:var(--muted);font-weight:400}
+.minutes{display:flex;flex-direction:column;gap:14px}
+.minutes .box{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.minutes h4{font:700 12px/1 var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.minutes ul{margin:0;padding-left:20px;color:var(--ink)}
+.minutes li{margin-bottom:6px}
+.minutes .decision{display:block;color:var(--text);font-size:15px}
+.minutes .k{font-size:13px;color:var(--muted)}
+.minutes .v{color:var(--ink);font-weight:600}
+</style>
+</head>
+<body>
+
+<header class="site-header"><div class="in">
+  <img class="logo on-light" src="/images/logo.png" alt="Mt Zion House of Prayer, Mennonite Church" width="440" height="200">
+  <img class="logo on-dark" src="/images/logo-white.png" alt="Mt Zion House of Prayer, Mennonite Church" width="440" height="200">
+</div></header>
+<div class="wrap">
+  <div id="signin" hidden></div>
+  <div id="app" hidden style="display:contents">
+  <header>
+    <div class="eyebrow">Mt. Zion House of Prayer</div><h1>Meetings &amp; Agenda</h1>
+  </header>
+  <nav class="tabs" aria-label="Views">
+    <a href="#agenda" id="tab-agenda">Agenda<span class="tab-count" id="c-agenda" hidden></span></a>
+    <a href="#todos" id="tab-todos">To-dos<span class="tab-count" id="c-todos" hidden></span></a>
+    <a href="#meeting" id="tab-meeting">Meeting</a>
+    <a href="#minutes" id="tab-minutes">Minutes</a>
+    <a href="#team" id="tab-team">Team</a>
+  </nav>
+  <div id="status"></div>
+  <main id="view-agenda"></main>
+  <main id="view-todos" hidden></main>
+  <main id="view-meeting" hidden></main>
+  <main id="view-minutes" hidden></main>
+  <main id="view-team" hidden></main>
+  </div>
+</div>
+<div class="fab" id="fab"><button class="primary" id="fab-btn" type="button">+ Add an agenda item</button></div>
+<div id="sheet-root"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+<script>
+(() => {
+  // ================= helpers =================
+  const $ = (id) => document.getElementById(id);
+  function el(tag, attrs, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === "class") n.className = v;
+      else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+      else n.setAttribute(k, v === true ? "" : v);
+    }
+    for (const k of kids.flat()) if (k != null && k !== false) n.append(k instanceof Node ? k : String(k));
+    return n;
+  }
+  const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  const DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  function parseISO(s) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ""); return m ? new Date(+m[1], +m[2]-1, +m[3]) : null; }
+  function iso(d) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
+  function todayISO() { return iso(new Date()); }
+  function longDate(s) { const d = parseISO(s); return d ? `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}` : ""; }
+  function shortDate(s) { const d = parseISO(s); return d ? `${MONTHS[d.getMonth()].slice(0,3)} ${d.getDate()}` : (s || ""); }
+  function niceTime(t) { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ""); if (!m) return ""; let h = +m[1]; const ap = h >= 12 ? "pm" : "am"; h = h % 12 || 12; return `${h}:${m[2]} ${ap}`; }
+  function clock(ms) { if (!ms) return ""; const d = new Date(ms); return niceTime(`${d.getHours()}:${String(d.getMinutes()).padStart(2,"0")}`); }
+  function daysUntil(s) { const d = parseISO(s); if (!d) return null; const t = new Date(); t.setHours(0,0,0,0); return Math.round((d - t) / 86400000); }
+  function msDate(ms) { if (!ms) return ""; const d = new Date(ms); return `${MONTHS[d.getMonth()].slice(0,3)} ${d.getDate()}`; }
+  function addDays(s, n) { const d = parseISO(s) || new Date(); d.setDate(d.getDate() + n); return iso(d); }
+  const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
+  let toastTimer;
+  function toast(msg) { document.querySelector(".toast")?.remove(); const t = el("div", {class:"toast", role:"status"}, msg); document.body.append(t); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 2600); }
+  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+  // ================= state =================
+  const S = { db:null, myId:null, isAdmin:false, canWrite:true, dbChecked:false, offline:false,
+    meeting:null, team:null, schedule:[], items:[], todos:[], live:null, past:[],
+    loaded:{meeting:false, items:false, todos:false, live:false} };
+  const open = () => S.items.filter(i => (i.status || "open") === "open");
+  const openTodos = () => S.todos.filter(t => !t.archived);
+  const leaders = () => (S.meeting && Array.isArray(S.meeting.leaders)) ? S.meeting.leaders : [];
+
+  // ================= routing =================
+  const VIEWS = ["agenda","todos","meeting","minutes","team"];
+  let view = "agenda";
+  function route() {
+    const h = location.hash.slice(1);
+    view = VIEWS.includes(h) ? h : "agenda";
+    for (const v of VIEWS) {
+      $("view-" + v).hidden = v !== view;
+      const t = $("tab-" + v); if (v === view) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current");
+    }
+    renderFab();
+  }
+  addEventListener("hashchange", route);
+
+  // ================= render (keeps focus + typing intact across live updates) =================
+  const drafts = {}; // fieldId -> text being typed but not yet saved
+  function renderAll() {
+    const a = document.activeElement;
+    const keep = a && a.id && (a.tagName === "TEXTAREA" || a.tagName === "INPUT") && !a.closest("#sheet-root")
+      ? { id:a.id, s:a.selectionStart, e:a.selectionEnd } : null;
+    renderStatus(); renderCounts(); renderAgenda(); renderTodos(); renderMeeting(); renderMinutes(); renderTeam(); renderFab();
+    if (keep) { const n = $(keep.id); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch {} } }
+  }
+  function renderStatus() {
+    const box = $("status"); box.replaceChildren();
+    if (!S.loadedOnce) box.append(el("div", {class:"notice"}, "Loading…"));
+    else if (S.offline) box.append(el("div", {class:"notice"}, "Can't reach the agenda right now. It will update when the connection comes back."));
+    else if (!S.canWrite) box.append(el("div", {class:"notice"}, "You can read this agenda but not change it yet."));
+    if (S.live && view !== "meeting") box.append(el("a", {href:"#meeting", class:"live-bar", style:"text-decoration:none;margin-top:" + (box.childNodes.length ? "10px" : "0")},
+      el("span", null, el("span", {class:"dot"}), el("strong", null, "Meeting in progress")), el("span", {style:"font-weight:700;font-size:14px;text-transform:uppercase"}, "Open →")));
+  }
+  function renderCounts() {
+    const c1 = $("c-agenda"), c2 = $("c-todos");
+    const n1 = open().length, n2 = openTodos().filter(t => !t.done).length;
+    c1.hidden = !n1; c1.textContent = n1; c2.hidden = !n2; c2.textContent = n2;
+  }
+  function renderFab() {
+    const b = $("fab-btn"), f = $("fab");
+    const label = view === "todos" ? "+ Add a to-do" : (view === "agenda" || (view === "meeting" && S.live)) ? "+ Add an agenda item" : null;
+    f.hidden = !label; if (label) b.textContent = label;
+    b.disabled = !S.db || !S.canWrite;
+  }
+  $("fab-btn").addEventListener("click", () => view === "todos" ? openTodoSheet({}) : openItemSheet(null));
+
+  // ---------- shared pieces ----------
+  function itemMeta(it) {
+    const t = typeOf(it.meeting);
+    return [t !== "leadership" ? TYPES[t].label : null, it.who ? `From ${it.who}` : null, it.createdAt ? `added ${msDate(it.createdAt)}` : null].filter(Boolean).join(" · ");
+  }
+  function waitingTag(it) {
+    if (!it.createdAt) return null;
+    const months = Math.floor((Date.now() - it.createdAt) / (30 * 86400000));
+    return months >= 3 ? el("span", {class:"tag old"}, `waiting ${months} months`) : null;
+  }
+  function openDropSheet(it) {
+    openSheet("Drop this item?", (close) => {
+      const why = el("input", {id:"d-why", placeholder:"Optional, e.g. no longer needed"});
+      const err = el("div", {class:"err", role:"alert"});
+      return form(async () => {
+        try {
+          await S.db.doc("items/" + it.id).update({ status:"dropped", dropReason:why.value.trim(), droppedAt:Date.now(), droppedLive: S.live ? S.live.startedAt : null });
+          close(); toast("Dropped");
+        } catch (x) { err.textContent = writeError(x); }
+      },
+        el("div", {class:"notice"}, it.text),
+        el("p", {class:"lede"}, S.live ? "It comes off the list without being resolved. The minutes will note it was dropped." : "It comes off the list without being resolved."),
+        el("label", {for:"d-why"}, el("span", null, "Reason ", el("small", null, "(optional)")), why),
+        err, btns(close, "Drop item"));
+    });
+  }
+  function historyBlock(it) {
+    const h = Array.isArray(it.history) ? it.history : [];
+    if (!h.length) return null;
+    return h.slice(-2).map(x => el("div", {class:"history"}, el("b", null, `${shortDate(x.date) || "Earlier"}: `), x.notes));
+  }
+  function todoRow(t, opts = {}) {
+    const dd = daysUntil(t.due);
+    const cb = el("input", {type:"checkbox", id:"td-" + t.id, "aria-label":"Done: " + t.text, checked: !!t.done, disabled: !S.canWrite});
+    cb.addEventListener("change", () => write(S.db.doc("todos/" + t.id).update({ done: cb.checked, doneAt: cb.checked ? Date.now() : null })));
+    const row = el("div", {class:"todo" + (t.done ? " done" : "")}, cb, el("span", {class:"text"}, t.text),
+      el("span", {class:"meta"},
+        el("span", null, t.owner || "No one assigned"),
+        t.due ? el("span", {class: !t.done && dd != null && dd < 0 ? "late" : null}, !t.done && dd != null && dd < 0 ? `Overdue · was due ${shortDate(t.due)}` : `Due ${shortDate(t.due)}`) : null,
+        t.issueText && !opts.hideIssue ? el("span", null, `From: ${t.issueText}`) : null));
+    if (!opts.compact && (S.isAdmin || (S.myId && t.by === S.myId)))
+      row.append(el("div", {class:"actions"},
+        el("button", {type:"button", class:"link", onclick:() => openTodoSheet(t)}, "Edit"),
+        el("button", {type:"button", class:"link", style:"color:var(--danger)", onclick:() => confirmSheet("Remove this to-do?", `“${t.text}” will be deleted.`, "Remove", () => S.db.doc("todos/" + t.id).delete())}, "Remove")));
+    return row;
+  }
+
+  // ================= Agenda (running list) =================
+  function renderAgenda() {
+    const box = $("view-agenda"); box.replaceChildren();
+    const f = S.agendaFilter || "all";
+    const items = f === "all" ? open() : openFor(f);
+    const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
+    wrap.append(el("p", {class:"lede"}, "Anyone can add an item any time. Items stay here until they're marked resolved in a meeting."));
+    wrap.append(el("div", {class:"chips filters", role:"group", "aria-label":"Show items for"},
+      [["all", "All"], ...Object.entries(TYPES).map(([k, t]) => [k, t.short])].map(([k, lbl]) => {
+        const c = k === "all" ? open().length : openFor(k).length;
+        return el("button", {type:"button", class:"chip", "aria-pressed": f === k ? "true" : "false", onclick:() => { S.agendaFilter = k; renderAll(); }}, `${lbl} ${c}`);
+      })));
+    if (!S.loaded.items) wrap.append(el("div", {class:"empty"}, "Loading items…"));
+    else if (!items.length) wrap.append(el("div", {class:"empty"}, "Nothing on the agenda. Tap ", el("strong", null, "Add an agenda item"), " when something comes to mind."));
+    else {
+      const ol = el("ol", {class:"items"});
+      items.forEach((it, i) => {
+        const mine = S.myId && it.by === S.myId;
+        const li = el("li", {class:"item"},
+          el("span", {class:"num"}, String(i+1)),
+          el("span", {class:"text"}, it.text),
+          it.note ? el("span", {class:"note"}, it.note) : null,
+          historyBlock(it),
+          el("span", {class:"meta"}, itemMeta(it), waitingTag(it)));
+        const acts = [];
+        if (S.isAdmin) {
+          acts.push(el("button", {type:"button", "aria-label":"Move up", disabled: i===0, onclick:() => move(items, i, -1)}, "↑"));
+          acts.push(el("button", {type:"button", "aria-label":"Move down", disabled: i===items.length-1, onclick:() => move(items, i, 1)}, "↓"));
+          acts.push(el("button", {type:"button", onclick:() => openDropSheet(it)}, "Drop"));
+        }
+        if (S.isAdmin || mine) {
+          acts.push(el("button", {type:"button", onclick:() => openItemSheet(it)}, "Edit"));
+          acts.push(el("button", {type:"button", class:"danger", onclick:() => confirmSheet("Remove this item?", `“${it.text}” will be taken off the agenda without going into the minutes.`, "Remove", () => S.db.doc("items/" + it.id).delete())}, "Remove"));
+        }
+        if (acts.length) li.append(el("div", {class:"actions"}, acts));
+        ol.append(li);
+      });
+      wrap.append(ol);
+    }
+    box.append(wrap);
+  }
+
+  // ================= To-dos =================
+  function renderTodos() {
+    const box = $("view-todos"); box.replaceChildren();
+    const all = openTodos().slice().sort((a,b) => (a.done - b.done) || (a.due || "9").localeCompare(b.due || "9"));
+    const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
+    wrap.append(el("p", {class:"lede"}, "Tasks someone agreed to do. Check them off when done; the team reviews them at the start of each meeting."));
+    if (!S.loaded.todos) wrap.append(el("div", {class:"empty"}, "Loading to-dos…"));
+    else if (!all.length) wrap.append(el("div", {class:"empty"}, "No to-dos right now. They're usually added during a meeting from an agenda item."));
+    else {
+      const byOwner = {};
+      for (const t of all) (byOwner[t.owner || "Unassigned"] ||= []).push(t);
+      for (const [owner, list] of Object.entries(byOwner)) {
+        wrap.append(el("div", {class:"sec-head", style:"margin:6px 0 -4px"}, el("h2", {style:"font-size:19px"}, owner), el("span", {class:"count"}, `${list.filter(t=>!t.done).length} open`)));
+        list.forEach(t => wrap.append(todoRow(t)));
+      }
+    }
+    box.append(wrap);
+  }
+
+  // ================= Meeting =================
+  // ----- meeting types -----
+  const TYPES = {
+    leadership: { label:"Leadership meeting", short:"Leadership" },
+    members:    { label:"Members meeting",    short:"Members" },
+    mens:       { label:"Men's meeting",      short:"Men's" },
+  };
+  const typeOf = (x) => TYPES[x] ? x : "leadership";
+  const openFor = (t) => open().filter(i => typeOf(i.meeting) === t);
+
+  // ----- recurring leadership meetings: first Wednesday of every month -----
+  // config/meeting: regularTime, location, chairman, minutes, leaders,
+  //   overrides["YYYY-MM"] = one month's changes (date/time/roles/skip),
+  //   extras = one-off meetings [{id, type, date, time, location, title}].
+  function firstWednesday(ym) {
+    const [y, m] = ym.split("-").map(Number);
+    const d = new Date(y, m-1, 1); d.setDate(1 + ((3 - d.getDay() + 7) % 7));
+    return iso(d);
+  }
+  function occurrence(ym) {
+    const m = S.meeting || {}, o = (m.overrides && m.overrides[ym]) || {};
+    return { key:"reg-" + ym, ym, type:"leadership", date: o.date || firstWednesday(ym), time: o.time || m.regularTime || "19:00", location: m.location || "Church",
+      chairman: o.chairman || m.chairman || "", minutes: o.minutes || m.minutes || "", skip: !!o.skip, changed: !!(o.date || o.time || o.chairman || o.minutes) };
+  }
+  function upcoming(n) {
+    const today = todayISO(), out = [];
+    let ym = ymOf(new Date());
+    for (let i = 0; i < 8; i++, ym = ymAdd(ym, 1)) { const o = occurrence(ym); if (o.date >= today) out.push(o); } // yyyy-mm-dd compare
+    for (const x of ((S.meeting && S.meeting.extras) || [])) if (x.date >= today)
+      out.push({ key:"x-" + x.id, extraId:x.id, type:typeOf(x.type), date:x.date, time:x.time || "19:00", location:x.location || "Church", title:x.title || "", chairman:"", minutes:"" });
+    out.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    return out.slice(0, n);
+  }
+  const nextOcc = () => upcoming(8).find(o => !o.skip) || null;
+  const nextLeadership = () => upcoming(8).find(o => !o.skip && o.type === "leadership") || null;
+  const occTitle = (o) => o.title || TYPES[o.type].label;
+
+  function meetingHome() {
+    const wrap = el("div", {style:"display:flex;flex-direction:column;gap:20px"});
+    const nx = nextOcc();
+    const nd = nx ? parseISO(nx.date) : null, dd = nx ? daysUntil(nx.date) : null;
+    wrap.append(el("section", {class:"hero"},
+      el("div", {class:"hero-in"},
+        el("div", {class:"hero-k"}, "Mt. Zion meetings"),
+        el("div", {class:"hero-h"}, "No meeting in progress"),
+        nx ? el("div", {class:"hero-s"}, `Next: ${occTitle(nx)}, ${DAYS[nd.getDay()]} ${MONTHS[nd.getMonth()]} ${nd.getDate()} at ${niceTime(nx.time)}${dd === 0 ? " · today" : dd === 1 ? " · tomorrow" : dd > 1 ? ` · in ${dd} days` : ""}`) : null,
+        el("div", {class:"hero-btns"},
+          el("button", {type:"button", class:"primary hero-btn", disabled: !nx || !S.canWrite || !S.loaded.live, onclick:() => startMeeting(nx)}, "Start a meeting"),
+          S.isAdmin ? el("button", {type:"button", class:"hero-btn ghost", onclick:openScheduleMeetingSheet}, "Schedule a meeting") : null))));
+
+    const tbody = el("tbody");
+    const today = todayISO();
+    for (const o of upcoming(7)) {
+      const d = parseISO(o.date);
+      const canStart = !o.skip && ((nx && o.key === nx.key) || o.date === today);
+      tbody.append(el("tr", {class: o.skip ? "skipped" : null},
+        el("td", null, el("div", {class:"up-date"}, `${MONTHS[d.getMonth()].slice(0,3)} ${d.getDate()}`), el("div", {class:"up-sub"}, `${DAYS[d.getDay()].slice(0,3)} · ${niceTime(o.time)}`)),
+        el("td", {class:"up-roles"},
+          el("div", {class:"up-title"}, occTitle(o), o.type !== "leadership" ? el("span", {class:"tag " + o.type}, TYPES[o.type].short) : null),
+          o.skip ? el("div", {class:"up-sub"}, "Skipped this month")
+            : o.type === "leadership" ? el("div", {class:"up-sub"}, `Chairman ${o.chairman || "—"} · Minutes ${o.minutes || "—"}${o.changed ? " · changed" : ""}`)
+            : el("div", {class:"up-sub"}, o.location)),
+        el("td", {class:"up-act"},
+          o.skip ? null : el("button", {type:"button", class: canStart ? "primary" : null, disabled: !canStart || !S.canWrite || !S.loaded.live, onclick:() => startMeeting(o)}, "Start"),
+          S.isAdmin ? el("button", {type:"button", class:"more", "aria-label":`Change ${occTitle(o)} on ${MONTHS[d.getMonth()]} ${d.getDate()}`, onclick:() => o.extraId ? openScheduleMeetingSheet(o) : openOccurrenceSheet(o)}, "•••") : null)));
+    }
+    wrap.append(el("section", {class:"card", style:"border-top-width:1px;padding:16px 16px 6px"},
+      el("div", {class:"sec-head"}, el("h2", null, "Upcoming meetings")),
+      el("div", {class:"table-scroll"}, el("table", {class:"up"}, tbody))));
+
+    const m = S.meeting || {};
+    const regular = el("section", {class:"card", style:"border-top-width:1px"},
+      el("h3", {style:"font-size:18px;margin-bottom:10px"}, "Leadership meeting"),
+      el("dl", {class:"facts", style:"margin:0;padding:0;border:0"},
+        el("div", null, el("dt", null, "Meets"), el("dd", null, `1st Wednesday · ${niceTime(m.regularTime || "19:00")}`)),
+        el("div", null, el("dt", null, "Location"), el("dd", null, m.location || "Church")),
+        el("div", null, el("dt", null, "Chairman"), el("dd", null, m.chairman || "—")),
+        el("div", null, el("dt", null, "Minutes"), el("dd", null, m.minutes || "—"))));
+    if (S.isAdmin) regular.append(el("div", {style:"margin-top:12px;display:flex;gap:20px;flex-wrap:wrap"},
+      el("button", {class:"link", type:"button", onclick:openMeetingSheet}, "Edit regular schedule"),
+      el("a", {href:"#team", style:"font-weight:600;font-size:15px;text-decoration:none;padding:4px 0"}, "Manage team")));
+    wrap.append(regular);
+    return wrap;
+  }
+
+  async function saveMeetingConfig(patch) { await S.db.doc("config/meeting").set({ ...(S.meeting || {}), ...patch }); }
+
+  function openOccurrenceSheet(o) {
+    const d = parseISO(o.date);
+    openSheet(`${MONTHS[d.getMonth()]} leadership meeting`, (close) => {
+      const f = { date: el("input", {id:"o-date", type:"date", value:o.date}), time: el("input", {id:"o-time", type:"time", value:o.time}),
+        chairman: nameField("o-chair", o.chairman, "Choose"), minutes: nameField("o-min", o.minutes, "Choose") };
+      const skip = el("input", {id:"o-skip", type:"checkbox", checked: o.skip, style:"width:22px;height:22px;accent-color:var(--accent)"});
+      const err = el("div", {class:"err", role:"alert"});
+      const saveOverride = async (ov) => {
+        const overrides = { ...((S.meeting && S.meeting.overrides) || {}) };
+        if (ov) overrides[o.ym] = ov; else delete overrides[o.ym];
+        await saveMeetingConfig({ overrides });
+      };
+      return form(async () => {
+        const m = S.meeting || {}, ov = {};
+        if (f.date.value && f.date.value !== firstWednesday(o.ym)) ov.date = f.date.value;
+        if (f.time.value && f.time.value !== (m.regularTime || "19:00")) ov.time = f.time.value;
+        if (f.chairman.value && f.chairman.value !== m.chairman) ov.chairman = f.chairman.value;
+        if (f.minutes.value && f.minutes.value !== m.minutes) ov.minutes = f.minutes.value;
+        if (skip.checked) ov.skip = true;
+        try { await saveOverride(Object.keys(ov).length ? ov : null); close(); toast("Saved"); } catch (x) { err.textContent = writeError(x); }
+      },
+        el("p", {class:"lede"}, "Change just this month. Every other month stays on the regular schedule."),
+        el("div", {class:"row2"}, el("label", {for:"o-date"}, "Date", f.date), el("label", {for:"o-time"}, "Time", f.time)),
+        el("div", {class:"row2"}, el("label", {for:"o-chair"}, "Chairman", f.chairman), el("label", {for:"o-min"}, "Minutes", f.minutes)),
+        el("label", {for:"o-skip", style:"flex-direction:row;align-items:center;gap:10px"}, skip, "Skip this month (no meeting)"),
+        err,
+        el("div", {class:"btns", style:"justify-content:space-between"},
+          o.changed || o.skip ? el("button", {type:"button", class:"link", onclick: async () => { try { await saveOverride(null); close(); toast("Back to the regular schedule"); } catch (x) { err.textContent = writeError(x); } }}, "Reset to regular") : el("span"),
+          el("span", {style:"display:flex;gap:10px"}, el("button", {type:"button", onclick:close}, "Cancel"), el("button", {type:"submit", class:"primary"}, "Save"))));
+    });
+  }
+
+  // one-off members / men's / extra leadership meetings
+  function openScheduleMeetingSheet(existing) {
+    const x = existing && existing.extraId ? ((S.meeting.extras || []).find(e => e.id === existing.extraId) || {}) : {};
+    openSheet(x.id ? "Edit meeting" : "Schedule a meeting", (close) => {
+      const type = el("select", {id:"x-type"}, Object.entries(TYPES).map(([k, t]) => el("option", {value:k, selected: k === (x.type || "members")}, t.label)));
+      const title = el("input", {id:"x-title", value:x.title || "", placeholder:"Optional, e.g. Annual members meeting"});
+      const date = el("input", {id:"x-date", type:"date", value:x.date || ""});
+      const time = el("input", {id:"x-time", type:"time", value:x.time || "19:00"});
+      const loc = el("input", {id:"x-loc", value:x.location || "Church"});
+      const err = el("div", {class:"err", role:"alert"});
+      const extras = () => ((S.meeting && S.meeting.extras) || []).slice();
+      return form(async () => {
+        if (!date.value) { err.textContent = "Pick a date."; return; }
+        const rec = { id: x.id || Date.now().toString(36), type:type.value, title:title.value.trim(), date:date.value, time:time.value, location:loc.value.trim() };
+        try { await saveMeetingConfig({ extras: [...extras().filter(e => e.id !== rec.id), rec] }); close(); toast(x.id ? "Saved" : `${TYPES[rec.type].label} scheduled`); }
+        catch (e) { err.textContent = writeError(e); }
+      },
+        el("label", {for:"x-type"}, "Kind of meeting", type),
+        el("label", {for:"x-title"}, el("span", null, "Name ", el("small", null, "(optional)")), title),
+        el("div", {class:"row2"}, el("label", {for:"x-date"}, "Date", date), el("label", {for:"x-time"}, "Time", time)),
+        el("label", {for:"x-loc"}, "Location", loc),
+        err,
+        el("div", {class:"btns", style:"justify-content:space-between"},
+          x.id ? el("button", {type:"button", class:"link", style:"color:var(--danger)", onclick: async () => { try { await saveMeetingConfig({ extras: extras().filter(e => e.id !== x.id) }); close(); toast("Meeting removed"); } catch (e) { err.textContent = writeError(e); } }}, "Remove meeting") : el("span"),
+          el("span", {style:"display:flex;gap:10px"}, el("button", {type:"button", onclick:close}, "Cancel"), el("button", {type:"submit", class:"primary"}, x.id ? "Save" : "Schedule"))));
+    });
+  }
+  // ----- service schedule, planned one month at a time -----
+  function ymOf(d) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`; }
+  function ymLabel(ym) { const [y, m] = ym.split("-").map(Number); return `${MONTHS[m-1]} ${y}`; }
+  function ymAdd(ym, n) { const [y, m] = ym.split("-").map(Number); return ymOf(new Date(y, m-1+n, 1)); }
+  function sundaysIn(ym) {
+    const [y, m] = ym.split("-").map(Number);
+    const d = new Date(y, m-1, 1); d.setDate(1 + ((7 - d.getDay()) % 7));
+    const out = []; while (d.getMonth() === m-1) { out.push(iso(d)); d.setDate(d.getDate() + 7); }
+    return out;
+  }
+  function schedMonth() {
+    if (S.schedMonth) return S.schedMonth;
+    const base = parseISO(S.live?.date) || parseISO(nextLeadership()?.date) || new Date();
+    return ymAdd(ymOf(base), 1); // we plan next month's Sundays
+  }
+  // A Sunday's names: what was picked for that date, else the default rotation for its 1st..5th Sunday.
+  function effectiveMonth(ym) {
+    const rot = (S.meeting && S.meeting.rotation) || {};
+    return sundaysIn(ym).map(date => {
+      const saved = S.schedule.find(x => x.date === date) || {};
+      const def = rot[String(Math.ceil(parseISO(date).getDate() / 7))] || {};
+      const pick = (k) => saved[k] || def[k] || "";
+      return { date, message: pick("message"), moderator: pick("moderator"),
+        fromDefault: { message: !saved.message && !!def.message, moderator: !saved.moderator && !!def.moderator } };
+    });
+  }
+  let schedChain = Promise.resolve();
+  function setSunday(date, key, value) {
+    const rows = S.schedule.filter(r => r.date !== date);
+    const cur = S.schedule.find(r => r.date === date) || { date, message:"", moderator:"" };
+    const next = { ...cur, [key]: value };
+    if (next.message || next.moderator) rows.push(next);
+    rows.sort((a, b) => a.date.localeCompare(b.date)); // yyyy-mm-dd strings from our own iso()
+    S.schedule = rows; // show it right away; the write follows
+    schedChain = schedChain.then(() => S.db.doc("config/schedule").set({ rows: S.schedule })).catch((x) => toast(writeError(x)));
+  }
+  function scheduleBlock() {
+    const ym = schedMonth();
+    const box = el("div", {style:"display:flex;flex-direction:column;gap:12px"});
+    const thisMonth = ymOf(new Date());
+    const months = [0, 1, 2, 3].map(n => ymAdd(thisMonth, n));
+    if (!months.includes(ym)) months.push(ym);
+    const pick = el("select", {id:"sched-month", "aria-label":"Month to schedule"}, months.map(m => el("option", {value:m, selected: m === ym}, ymLabel(m))));
+    pick.addEventListener("change", () => { S.schedMonth = pick.value; renderAll(); });
+    box.append(el("div", {class:"sched-month"}, el("span", {style:"font-weight:600;color:var(--ink)"}, "Planning"), pick));
+    const canEdit = S.isAdmin && S.canWrite;
+    const list = el("div", {class:"sched-list"});
+    for (const r of effectiveMonth(ym)) {
+      const d = parseISO(r.date);
+      const cell = (key, label) => {
+        const id = `sun-${key}-${r.date}`;
+        const tag = r.fromDefault[key] ? el("span", {class:"saved", style:"text-transform:none;letter-spacing:0"}, " · default") : null;
+        if (!canEdit) return el("div", null, el("label", null, label, tag), el("div", {class:"ro"}, r[key] || "—"));
+        const sel = nameField(id, r[key], "—");
+        sel.addEventListener("change", () => setSunday(r.date, key, sel.value));
+        return el("label", {for:id}, el("span", null, label, tag), sel);
+      };
+      list.append(el("div", {class:"sun"}, el("div", {class:"d"}, `Sunday, ${MONTHS[d.getMonth()]} ${d.getDate()}`, el("span", {class:"saved", style:"margin-left:8px"}, `${ORD[Math.ceil(d.getDate() / 7)]} Sunday`)), cell("message", "Message"), cell("moderator", "Moderator")));
+    }
+    box.append(list);
+    const eff = effectiveMonth(ym);
+    const filled = eff.filter(r => r.message && r.moderator).length;
+    box.append(el("div", {class:"count"}, `${filled} of ${eff.length} Sundays filled in · names marked "default" come from the rotation on the Team tab${canEdit ? " · changes save as you pick" : ""}`));
+    return box;
+  }
+  function step(n, title, ...body) {
+    return el("section", {class:"step"}, el("div", {class:"step-head"}, el("span", {class:"n"}, String(n)), el("h2", null, title)), ...body);
+  }
+
+  function renderMeeting() {
+    const box = $("view-meeting"); box.replaceChildren();
+    const wrap = el("div", {style:"display:flex;flex-direction:column;gap:26px"});
+    box.append(wrap);
+    if (!S.live) { wrap.append(meetingHome()); return; }
+    // ----- live meeting (steps depend on the kind of meeting) -----
+    const L = S.live, T = typeOf(L.type), isLead = T === "leadership";
+    const present = Array.isArray(L.present) ? L.present : [];
+    let n = 0; const nextN = () => ++n;
+    const liveField = (id, key, placeholder, rows) => {
+      const f = rows ? el("textarea", {id, rows:String(rows), placeholder, disabled: !S.canWrite}) : el("input", {id, placeholder, disabled: !S.canWrite});
+      f.value = drafts[id] ?? L[key] ?? "";
+      const s = el("span", {class:"saved"});
+      f.addEventListener("input", () => queueSave(id, f.value, (v) => S.db.doc("live/current").update({ [key]: v }), s));
+      f.addEventListener("blur", () => flush(id));
+      return { f, s };
+    };
+    wrap.append(el("div", {class:"live-bar"},
+      el("span", null, el("span", {class:"dot"}), el("strong", null, `${L.title || TYPES[T].label} in progress`)),
+      el("span", {style:"font-size:15px"}, `Called to order ${clock(L.startedAt)}`)));
+    wrap.append(el("p", {class:"lede", style:"margin-top:-14px"}, [longDate(L.date || todayISO()), L.location, isLead && L.chairman && `Chairman: ${L.chairman}`, isLead && L.minutes && `Minutes: ${L.minutes}`].filter(Boolean).join(" · ")));
+
+    // attendance
+    if (isLead) {
+      const chips = el("div", {class:"chips"}, leaders().map(nm => el("button", {type:"button", class:"chip", "aria-pressed": present.includes(nm) ? "true" : "false",
+        disabled: !S.canWrite, onclick:() => {
+          const next = present.includes(nm) ? present.filter(x => x !== nm) : [...present, nm];
+          write(S.db.doc("live/current").update({ present: leaders().filter(x => next.includes(x)) }));
+        }}, present.includes(nm) ? "✓ " : "", nm)));
+      wrap.append(step(nextN(), "Attendance", el("p", {class:"lede"}, `Tap each person who is here. Anyone not checked is recorded as absent. ${present.length} of ${leaders().length} present.`), chips));
+    } else {
+      const hc = el("input", {id:"live-headcount", type:"number", min:"0", inputmode:"numeric", style:"max-width:140px", disabled: !S.canWrite});
+      hc.value = drafts["live-headcount"] ?? (L.headcount ?? "");
+      hc.addEventListener("input", () => queueSave("live-headcount", hc.value, (v) => S.db.doc("live/current").update({ headcount: v === "" ? null : Number(v) })));
+      hc.addEventListener("blur", () => flush("live-headcount"));
+      const lead = liveField("live-leader", "leader", T === "mens" ? "Who is leading or speaking?" : "Who is leading the meeting?");
+      const topic = liveField("live-topic", "topic", T === "mens" ? "Topic, scripture, or activity" : "Purpose of the meeting");
+      wrap.append(step(nextN(), "Opening",
+        el("div", {class:"row2"}, el("label", {for:"live-headcount"}, "How many came?", hc), el("label", {for:"live-leader"}, "Led by", lead.f)),
+        el("label", {for:"live-topic"}, T === "mens" ? "Topic" : "Purpose", topic.f)));
+    }
+
+    // ----- set today's agenda (as a team, early in the meeting) -----
+    const items = openFor(T);
+    const picked = (Array.isArray(L.picked) ? L.picked : []).filter(id => items.some(i => i.id === id)); // pick order = discussion order
+    const setPicked = (next) => write(S.db.doc("live/current").update({ picked: next }));
+    const pickRows = el("ol", {class:"pick-list"});
+    items.forEach((it) => {
+      const pos = picked.indexOf(it.id);
+      const cb = el("input", {type:"checkbox", id:"pick-" + it.id, checked: pos >= 0, disabled: !S.canWrite, class:"pick"});
+      cb.addEventListener("change", () => setPicked(pos >= 0 ? picked.filter(x => x !== it.id) : [...picked, it.id]));
+      pickRows.append(el("li", {class:"pick-row" + (pos >= 0 ? " on" : "")},
+        cb,
+        el("label", {for:"pick-" + it.id},
+          el("span", {class:"pick-text"}, pos >= 0 ? el("span", {class:"pos"}, String(pos + 1)) : null, it.text),
+          el("span", {class:"pick-meta"}, itemMeta(it), waitingTag(it))),
+        S.canWrite ? el("button", {type:"button", class:"link drop", onclick:() => openDropSheet(it)}, "Drop") : null));
+    });
+    wrap.append(step(nextN(), "Set today's agenda",
+      el("p", {class:"lede"}, items.length
+        ? `Go over the list together and check what you'll cover today, in the order you'll take it. ${picked.length} of ${items.length} chosen. The rest stay on the list for another meeting.`
+        : `No open items for the ${TYPES[T].label.toLowerCase()} yet. Add one with the button below.`),
+      items.length ? pickRows : null,
+      el("div", {class:"handout"},
+        el("div", null, el("strong", null, "Handout"), el("div", {class:"up-sub"}, picked.length ? `Today's ${plural(picked.length, "item")}${isLead ? ", the service schedule, open to-dos," : ""} and lines for notes` : "Choose items first, or print every open item")),
+        el("button", {type:"button", onclick:(e) => saveHandout(e.currentTarget)}, "Print handout (PDF)"))));
+
+    // to-dos + service schedule only in the leadership meeting
+    if (isLead) {
+      const tds = openTodos();
+      wrap.append(step(nextN(), "To-do review", tds.length ? tds.map(t => todoRow(t, {compact:true})) : el("div", {class:"empty"}, "No to-dos from last time.")));
+      wrap.append(step(nextN(), "Service schedule", el("p", {class:"lede"}, "Usually next month. Pick who brings the message and who moderates each Sunday."), scheduleBlock()));
+    }
+
+    // ----- work through the chosen items -----
+    const chosen = picked.map(id => items.find(i => i.id === id));
+    const list = el("ol", {class:"items"});
+    chosen.forEach((it, i) => {
+      const nid = "notes-" + it.id;
+      const ta = el("textarea", {id:nid, rows:"3", placeholder:"Minutes for this item…", disabled: !S.canWrite});
+      ta.value = drafts[nid] ?? it.discussNotes ?? "";
+      const saved = el("span", {class:"saved", id:"saved-" + it.id});
+      ta.addEventListener("input", () => queueSave(nid, ta.value, (v) => S.db.doc("items/" + it.id).update({ discussNotes: v }), saved));
+      ta.addEventListener("blur", () => flush(nid));
+      const linked = openTodos().filter(t => t.issueId === it.id);
+      list.append(el("li", {class:"item"},
+        el("span", {class:"num"}, String(i+1)),
+        el("span", {class:"text"}, it.text),
+        it.note ? el("span", {class:"note"}, it.note) : null,
+        historyBlock(it),
+        el("span", {class:"meta"}, itemMeta(it)),
+        el("label", {class:"notes-field", for:nid}, el("span", null, "Minutes ", saved), ta),
+        linked.length ? el("div", {class:"linked"}, linked.map(t => todoRow(t, {compact:true, hideIssue:true}))) : null,
+        el("div", {class:"actions", style:"grid-column:1/-1;justify-content:space-between"},
+          el("span", {style:"display:flex;gap:6px;flex-wrap:wrap"},
+            el("button", {type:"button", class:"primary", disabled: !S.canWrite, onclick:() => openResolveSheet(it)}, "Resolved"),
+            el("button", {type:"button", disabled: !S.canWrite, onclick:() => openTodoSheet({ issueId:it.id, issueText:it.text })}, "+ To-do")),
+          el("button", {type:"button", class:"link", disabled: !S.canWrite, onclick:() => setPicked(picked.filter(x => x !== it.id))}, "Not today"))));
+    });
+    wrap.append(step(nextN(), "Work through the agenda",
+      el("p", {class:"lede"}, chosen.length
+        ? "Take minutes on each item. Mark it resolved when it's settled, or add a to-do. Anything not resolved goes back on the list with your notes."
+        : "Nothing chosen yet. Check items in “Set today's agenda” above."),
+      chosen.length ? list : null));
+
+    // notes
+    const g = liveField("live-notes", "notes", isLead ? "Prayer requests, announcements, anything else for the minutes…" : "What was shared, decided, or prayed for…", 4);
+    wrap.append(step(nextN(), isLead ? "Other notes" : "Notes", el("label", {for:"live-notes", class:"notes-field"}, el("span", null, "Minutes ", g.s), g.f)));
+
+    // adjourn
+    const resolvedNow = S.items.filter(i => i.status === "resolved" && i.resolvedLive === L.startedAt).length;
+    wrap.append(step(nextN(), "Adjourn", el("div", {class:"card", style:"border-top-width:1px"},
+      el("p", {style:"margin:0 0 12px;font-size:15px"}, `${plural(resolvedNow, "item")} resolved so far. Adjourning saves the minutes to the Minutes tab; unresolved items${isLead ? " and open to-dos" : ""} carry over.`),
+      el("div", {class:"btns", style:"justify-content:space-between"},
+        el("button", {type:"button", class:"link", style:"color:var(--danger)", disabled: !S.canWrite, onclick:() => confirmSheet("Cancel this meeting?", "The meeting is discarded without saving minutes. Notes typed on agenda items stay with the items.", "Cancel meeting", () => S.db.doc("live/current").delete())}, "Cancel meeting"),
+        el("button", {type:"button", class:"primary", disabled: !S.canWrite, onclick:openAdjournSheet}, "Adjourn meeting")))));
+  }
+
+  // ================= Minutes =================
+  function minutesView(p) {
+    const box = el("div", {class:"minutes"});
+    const kv = (k, v) => el("div", null, el("div", {class:"k"}, k), el("div", {class:"v"}, v || "—"));
+    if (typeOf(p.type) === "leadership") box.append(el("div", {class:"box"},
+      kv("Present", (p.present || []).join(", ")), kv("Absent", (p.absent || []).join(", ")),
+      kv("Location", p.location), kv("Chairman", p.chairman), kv("Minutes", p.minutes),
+      kv("Called to order", clock(p.startedAt)), kv("Adjourned", clock(p.adjournedAt))));
+    else box.append(el("div", {class:"box"},
+      kv("Attendance", p.headcount != null ? String(p.headcount) : ""), kv("Led by", p.leader),
+      kv(typeOf(p.type) === "mens" ? "Topic" : "Purpose", p.topic), kv("Location", p.location),
+      kv("Called to order", clock(p.startedAt)), kv("Adjourned", clock(p.adjournedAt))));
+    if (p.schedule?.length) box.append(el("div", null, el("h4", null, p.scheduleMonth ? `Service schedule · ${ymLabel(p.scheduleMonth)}` : "Service schedule"),
+      el("div", {class:"table-scroll"}, el("table", null, el("thead", null, el("tr", null, el("th", null, "Sunday"), el("th", null, "Message"), el("th", null, "Moderator"))),
+        el("tbody", null, p.schedule.map(r => el("tr", null, el("td", null, shortDate(r.date)), el("td", null, r.message || "—"), el("td", null, r.moderator || "—"))))))));
+    const legacy = (p.items || []).map(t => typeof t === "string" ? { text:t } : t);
+    const resolved = p.resolved || legacy;
+    if (resolved.length) box.append(el("div", null, el("h4", null, p.resolved ? "Resolved" : "Agenda"),
+      el("ul", null, resolved.map(r => el("li", null, r.text, r.resolution ? el("span", {class:"decision"}, "Decision: " + r.resolution) : null, r.notes ? el("span", {class:"decision"}, r.notes) : null)))));
+    if (p.discussed?.length) box.append(el("div", null, el("h4", null, "Discussed, still open"),
+      el("ul", null, p.discussed.map(r => el("li", null, r.text, el("span", {class:"decision"}, r.notes))))));
+    if (p.handedOff?.length) box.append(el("div", null, el("h4", null, "Handed off to a to-do"),
+      el("ul", null, p.handedOff.map(r => el("li", null, r.text, el("span", {class:"decision"}, [r.to && `To-do for ${r.to}`, r.notes].filter(Boolean).join(" · ")))))));
+    if (p.dropped?.length) box.append(el("div", null, el("h4", null, "Dropped"),
+      el("ul", null, p.dropped.map(r => el("li", null, r.text, r.reason ? el("span", {class:"decision"}, r.reason) : null)))));
+    if (p.newTodos?.length) box.append(el("div", null, el("h4", null, "To-dos assigned"),
+      el("ul", null, p.newTodos.map(t => el("li", null, t.text, el("span", {class:"decision"}, [t.owner, t.due && `due ${shortDate(t.due)}`].filter(Boolean).join(" · ")))))));
+    if (p.doneTodos?.length) box.append(el("div", null, el("h4", null, "To-dos completed"),
+      el("ul", null, p.doneTodos.map(t => el("li", null, t.text, t.owner ? el("span", {class:"decision"}, t.owner) : null)))));
+    if (p.notes) box.append(el("div", null, el("h4", null, "Other notes"), el("div", {style:"white-space:pre-wrap;color:var(--ink)"}, p.notes)));
+    if (p.carried?.length) box.append(el("div", {class:"k"}, `${plural(p.carried.length, "item")} carried over to the next meeting.`));
+    return box;
+  }
+  function renderMinutes() {
+    const box = $("view-minutes"); box.replaceChildren();
+    const wrap = el("div", {class:"past"});
+    if (!S.past.length) wrap.append(el("div", {class:"empty"}, "Minutes from each meeting show up here after you adjourn."));
+    S.past.forEach((p, i) => {
+      const d = el("details", {open: i === 0 ? true : null}, el("summary", null, longDate(p.date) || "Meeting", el("div", {class:"up-sub", style:"font-family:var(--body);font-size:14px"}, p.title || TYPES[typeOf(p.type)].label)), el("div", {style:"margin-top:12px"}, minutesView(p)));
+      wrap.append(d);
+    });
+    box.append(wrap);
+  }
+
+  // ================= sheets =================
+  function openSheet(title, body) {
+    const root = $("sheet-root");
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    const close = () => { root.replaceChildren(); removeEventListener("keydown", onKey); };
+    const bg = el("div", {class:"sheet-bg", onclick:(e) => { if (e.target === bg) close(); }},
+      el("div", {class:"sheet", role:"dialog", "aria-modal":"true", "aria-label":title}, el("h3", null, title), body(close)));
+    root.replaceChildren(bg);
+    addEventListener("keydown", onKey);
+    setTimeout(() => bg.querySelector("textarea,input:not([type=checkbox]),select")?.focus(), 30);
+  }
+  function confirmSheet(title, text, yes, fn) {
+    openSheet(title, (close) => el("div", {style:"display:flex;flex-direction:column;gap:14px"},
+      el("p", {style:"margin:0"}, text),
+      el("div", {class:"btns"}, el("button", {type:"button", onclick:close}, "Go back"),
+        el("button", {type:"button", class:"primary", onclick: async () => { close(); await write(fn()); }}, yes))));
+  }
+  function nameField(id, current, placeholder) {
+    const names = leaders();
+    if (!names.length) return el("input", {id, value: current || "", placeholder: placeholder || "Name"});
+    const extra = current && !names.includes(current) ? [current] : [];
+    return el("select", {id}, el("option", {value:""}, placeholder || "Choose a name"), [...names, ...extra].map(n => el("option", {value:n, selected: n === current}, n)));
+  }
+  function form(onsubmit, ...kids) {
+    return el("form", {style:"display:flex;flex-direction:column;gap:14px", onsubmit: async (e) => { e.preventDefault(); await onsubmit(); }}, ...kids);
+  }
+  const btns = (close, label) => el("div", {class:"btns"}, el("button", {type:"button", onclick:close}, "Cancel"), el("button", {type:"submit", class:"primary"}, label));
+
+  function openItemSheet(existing) {
+    openSheet(existing ? "Edit agenda item" : "Add an agenda item", (close) => {
+      const text = el("textarea", {id:"f-text", rows:"3", maxlength:"500", placeholder:"e.g. Schedule the men's meeting for next month"}); text.value = existing?.text || "";
+      const note = el("textarea", {id:"f-note", rows:"2", maxlength:"1500", placeholder:"Background, or what decision is needed", style:"min-height:60px"}); note.value = existing?.note || "";
+      const who = nameField("f-who", existing ? existing.who : store.get("mz-name"), "Choose your name");
+      const defType = existing ? typeOf(existing.meeting) : S.live ? typeOf(S.live.type) : (S.agendaFilter && S.agendaFilter !== "all" ? S.agendaFilter : "leadership");
+      const mt = el("select", {id:"f-meeting"}, Object.entries(TYPES).map(([k, t]) => el("option", {value:k, selected: k === defType}, t.label)));
+      const err = el("div", {class:"err", role:"alert"});
+      return form(async () => {
+        const t = text.value.trim(); if (!t) { err.textContent = "Type the item you want to bring up."; return; }
+        try {
+          if (existing) await S.db.doc("items/" + existing.id).update({ text:t, note:note.value.trim(), who:who.value, meeting:mt.value });
+          else {
+            const max = S.items.reduce((m,i) => Math.max(m, i.order || 0), 0);
+            const ref = await S.db.collection("items").add({ text:t, note:note.value.trim(), who:who.value, meeting:mt.value, by:S.myId || null, createdAt:Date.now(), order:max + 1, status:"open" });
+            // added during a meeting of the same kind: put it straight on today's agenda
+            if (S.live && typeOf(S.live.type) === mt.value) await S.db.doc("live/current").update({ picked: [...(Array.isArray(S.live.picked) ? S.live.picked : []), ref.id] });
+            if (who.value) store.set("mz-name", who.value);
+          }
+          close(); toast(existing ? "Saved" : "Added to the agenda");
+        } catch (x) { err.textContent = writeError(x); }
+      },
+        el("label", {for:"f-text"}, "What should we talk about?", text),
+        el("label", {for:"f-note"}, el("span", null, "Details ", el("small", null, "(optional)")), note),
+        el("div", {class:"row2"}, el("label", {for:"f-meeting"}, "For", mt), el("label", {for:"f-who"}, "From", who)), err, btns(close, existing ? "Save changes" : "Add to agenda"));
+    });
+  }
+
+  function nextMeetingDue() { const t = S.live && S.live.date && S.live.date > todayISO() ? S.live.date : todayISO(); const o = upcoming(8).find(o => !o.skip && o.type === "leadership" && o.date > t); return o ? o.date : addDays(t, 28); } // the meeting after this one
+  function openTodoSheet(t) {
+    const editing = !!t.id;
+    openSheet(editing ? "Edit to-do" : "Add a to-do", (close) => {
+      const text = el("input", {id:"t-text", maxlength:"300", value:t.text || "", placeholder: t.issueText ? "What needs to happen?" : "e.g. Call about the phone tree"});
+      const owner = nameField("t-owner", t.owner, "Who will do it?");
+      const due = el("input", {id:"t-due", type:"date", value: t.due || nextMeetingDue()});
+      const covers = el("input", {id:"t-covers", type:"checkbox", style:"width:22px;height:22px;accent-color:var(--accent)"});
+      const err = el("div", {class:"err", role:"alert"});
+      return form(async () => {
+        const v = text.value.trim(); if (!v) { err.textContent = "Say what needs to be done."; return; }
+        try {
+          if (editing) await S.db.doc("todos/" + t.id).update({ text:v, owner:owner.value, due:due.value });
+          else await S.db.collection("todos").add({ text:v, owner:owner.value, due:due.value, done:false, archived:false, createdAt:Date.now(), by:S.myId || null,
+            issueId:t.issueId || null, issueText:t.issueText || null, liveId: S.live ? S.live.startedAt : null });
+          if (!editing && t.issueId && covers.checked) {
+            await flush("notes-" + t.issueId);
+            await S.db.doc("items/" + t.issueId).update({ status:"handed", handedTo:owner.value, handedAt:Date.now(), handedLive: S.live ? S.live.startedAt : null });
+          }
+          close(); toast(editing ? "Saved" : covers.checked ? "To-do added. The item is off the agenda." : "To-do added");
+        } catch (x) { err.textContent = writeError(x); }
+      },
+        t.issueText ? el("div", {class:"notice"}, "For: ", t.issueText) : null,
+        el("label", {for:"t-text"}, "To-do", text),
+        el("div", {class:"row2"}, el("label", {for:"t-owner"}, "Who", owner), el("label", {for:"t-due"}, "Due", due)),
+        !editing && t.issueId ? el("label", {for:"t-covers", style:"flex-direction:row;align-items:center;gap:10px;font-weight:500"}, covers, "This to-do takes care of it. Take the item off the agenda.") : null,
+        err, btns(close, editing ? "Save" : "Add to-do"));
+    });
+  }
+
+  function openResolveSheet(it) {
+    openSheet("Mark resolved", (close) => {
+      const r = el("textarea", {id:"r-text", rows:"3", placeholder:"What did we decide?"});
+      const err = el("div", {class:"err", role:"alert"});
+      return form(async () => {
+        await flush("notes-" + it.id);
+        try {
+          await S.db.doc("items/" + it.id).update({ status:"resolved", resolution:r.value.trim(), resolvedAt:Date.now(), resolvedLive: S.live ? S.live.startedAt : null });
+          close(); toast("Resolved. It will go in the minutes.");
+        } catch (x) { err.textContent = writeError(x); }
+      },
+        el("div", {class:"notice"}, it.text),
+        el("label", {for:"r-text"}, el("span", null, "Decision ", el("small", null, "(optional, goes in the minutes)")), r),
+        err, btns(close, "Mark resolved"));
+    });
+  }
+
+  function openMeetingSheet() {
+    const m = S.meeting || {};
+    openSheet("Leadership meeting schedule", (close) => {
+      const f = { time: el("input", {id:"m-time", type:"time", value:m.regularTime || "19:00"}),
+        location: el("input", {id:"m-loc", value:m.location || "Church"}),
+        chairman: nameField("m-chair", m.chairman, "Choose"), minutes: nameField("m-min", m.minutes, "Choose") };
+      const err = el("div", {class:"err", role:"alert"});
+      return form(async () => {
+        try { await saveMeetingConfig({ regularTime:f.time.value || "19:00", location:f.location.value.trim(), chairman:f.chairman.value, minutes:f.minutes.value }); close(); toast("Regular schedule saved"); }
+        catch (x) { err.textContent = writeError(x); }
+      },
+        el("p", {class:"lede"}, "The leadership meeting is on the first Wednesday of every month. To move or skip one month, use the ••• button beside it."),
+        el("div", {class:"row2"}, el("label", {for:"m-time"}, "Time", f.time), el("label", {for:"m-loc"}, "Location", f.location)),
+        el("div", {class:"row2"}, el("label", {for:"m-chair"}, "Chairman", f.chairman), el("label", {for:"m-min"}, "Minutes", f.minutes)),
+        err, btns(close, "Save"));
+    });
+  }
+
+
+  // ================= Team =================
+  // The team (names, emails, invites, PINs) is managed by the server; S.teamList is what it sends.
+  // Everyone gets names; admins also get email + invite status.
+  const member = (n) => (S.teamList || []).find(u => u.name === n) || {};
+  function initials(n) { return n.split(/\s+/).filter(Boolean).map(w => w[0]).slice(0,2).join("").toUpperCase(); }
+  function renderTeam() {
+    const box = $("view-team"); box.replaceChildren();
+    const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
+    wrap.append(el("p", {class:"lede"}, S.isAdmin
+      ? "The current leadership team. Names here fill every dropdown in the app. Invite each person; they choose their own PIN to get in. Removing someone ends their access right away."
+      : "The current leadership team."));
+    const team = S.teamList || [];
+    if (!team.length) wrap.append(el("div", {class:"empty"}, "No one on the team yet."));
+    team.forEach((m) => {
+      const n = m.name;
+      const state = m.hasPin ? el("span", {class:"state ok"}, "Has access") : m.invitedAt ? el("span", {class:"state sent"}, `Invited ${msDate(m.invitedAt)}`) : el("span", {class:"state"}, "Not invited");
+      const row = el("div", {class:"member"}, el("span", {class:"avatar", "aria-hidden":"true"}, initials(n)),
+        el("span", {class:"name"}, n, m.admin ? el("span", {class:"tag", style:"margin-left:6px"}, "Admin") : null),
+        el("span", {class:"sub"}, S.isAdmin ? (m.email || "No email yet") : null, S.isAdmin ? state : null));
+      if (S.isAdmin) row.append(el("div", {class:"actions"},
+        el("button", {type:"button", onclick:() => openInviteSheet(m)}, m.invitedAt || m.hasPin ? "New invite" : "Invite"),
+        el("button", {type:"button", onclick:() => openMemberSheet(m)}, "Edit"),
+        m.id === S.myId ? null : el("button", {type:"button", class:"danger", onclick:() => confirmSheet(`Remove ${n}?`, `${n} comes off the leadership team and can't sign in anymore. Past minutes still show their name.`, "Remove", () => teamCall("team-remove", { id:m.id }))}, "Remove")));
+      wrap.append(row);
+    });
+    if (S.isAdmin) wrap.append(el("button", {type:"button", class:"primary", style:"align-self:flex-start", onclick:() => openMemberSheet(null)}, "+ Add a leader"));
+
+    // default Sunday rotation: who usually has the message / moderates on the 1st..5th Sunday
+    const rot = (S.meeting && S.meeting.rotation) || {};
+    const canEdit = S.isAdmin && S.canWrite;
+    const rows = el("div", {class:"sched-list"});
+    ["1","2","3","4","5"].forEach((k) => {
+      const r = rot[k] || {};
+      const cell = (key, label) => {
+        const id = `rot-${key}-${k}`;
+        if (!canEdit) return el("div", null, el("label", null, label), el("div", {class:"ro"}, r[key] || "—"));
+        const sel = nameField(id, r[key], "—");
+        sel.addEventListener("change", () => setRotation(k, key, sel.value));
+        return el("label", {for:id}, label, sel);
+      };
+      rows.append(el("div", {class:"sun"}, el("div", {class:"d"}, `${ORD[+k]} Sunday${k === "5" ? " (when there is one)" : ""}`), cell("message", "Message"), cell("moderator", "Moderator")));
+    });
+    wrap.append(el("section", {class:"step", style:"margin-top:14px"},
+      el("div", {class:"sec-head"}, el("h2", null, "Default Sunday rotation")),
+      el("p", {class:"lede"}, "Who usually brings the message and moderates on each Sunday of the month. When you plan a month, every Sunday starts with these names, and you change only the ones that don't work."),
+      rows));
+    if (S.isAdmin) {
+      const em = el("input", {type:"checkbox", id:"email-minutes", checked: !!(S.meeting && S.meeting.emailMinutes), style:"width:22px;height:22px;accent-color:var(--accent)"});
+      em.addEventListener("change", () => write(saveMeetingConfig({ emailMinutes: em.checked })));
+      wrap.append(el("section", {class:"card", style:"border-top-width:1px;margin-top:14px"},
+        el("h3", {style:"font-size:18px;margin-bottom:8px"}, "Email"),
+        S.emailReady
+          ? el("label", {for:"email-minutes", style:"flex-direction:row;align-items:center;gap:10px"}, em, "Email the minutes to the team after each meeting")
+          : el("p", {class:"lede"}, "Email isn't set up yet, so invites are links you copy and send yourself, and no to-do emails or reminders go out. Setup steps are in apps-script/Agenda.gs.")));
+    }
+    wrap.append(el("div", {class:"count", style:"margin-top:10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"},
+      `Signed in as ${S.myName || "you"}`, el("button", {type:"button", class:"link", onclick:signOut}, "Sign out")));
+    box.append(wrap);
+  }
+  const ORD = ["", "1st", "2nd", "3rd", "4th", "5th"];
+  let rotChain = Promise.resolve();
+  function setRotation(k, key, value) {
+    const m = S.meeting || {};
+    const rotation = JSON.parse(JSON.stringify(m.rotation || {}));
+    rotation[k] = { ...(rotation[k] || {}), [key]: value };
+    rotChain = rotChain.then(() => saveMeetingConfig({ rotation })).then(() => toast("Default saved"), (x) => toast(writeError(x)));
+  }
+  async function teamCall(action, data) {
+    const r = await api(action, data);
+    applyServer(r);
+    return r;
+  }
+  function openMemberSheet(m) {
+    m = m || null;
+    openSheet(m ? `Edit ${m.name}` : "Add a leader", (close) => {
+      const n = el("input", {id:"tm-name", value:m ? m.name : "", placeholder:"Full name", autocomplete:"off"});
+      const e = el("input", {id:"tm-email", type:"email", value:(m && m.email) || "", placeholder:"name@example.com", autocomplete:"off"});
+      const ad = el("input", {id:"tm-admin", type:"checkbox", checked: !!(m && m.admin), style:"width:22px;height:22px;accent-color:var(--accent)"});
+      const err = el("div", {class:"err", role:"alert"});
+      return form(async () => {
+        try {
+          await teamCall(m ? "team-update" : "team-add", { id: m && m.id, name:n.value, email:e.value, admin:ad.checked });
+          close(); toast(m ? "Saved" : `${n.value.trim()} added to the team`);
+        } catch (x) { err.textContent = writeError(x); }
+      },
+        el("label", {for:"tm-name"}, "Name", n),
+        el("label", {for:"tm-email"}, el("span", null, "Email ", el("small", null, "(for invites and to-do reminders; only admins see it)")), e),
+        el("label", {for:"tm-admin", style:"flex-direction:row;align-items:center;gap:10px"}, ad, "Admin (can manage the team and meeting settings)"),
+        err, btns(close, m ? "Save" : "Add to team"));
+    });
+  }
+  function openInviteSheet(m) {
+    openSheet(`Invite ${m.name}`, (close) => {
+      const body = el("div", {style:"display:flex;flex-direction:column;gap:14px"},
+        el("p", {style:"margin:0"}, `This makes a private link for ${m.name}. They open it on their phone, choose a 4–6 digit PIN, and they're in.${m.hasPin ? " It replaces their current PIN, and signs them out of their phone until they set a new one." : ""} The link works for 14 days.`));
+      const err = el("div", {class:"err", role:"alert"});
+      const go = el("button", {type:"button", class:"primary", onclick: async () => {
+        go.disabled = true;
+        try {
+          const r = await teamCall("team-invite", { id:m.id });
+          const link = r.invite.link;
+          const box = el("input", {id:"inv-link", value:link, readonly:true, style:"font-size:14px"});
+          const copy = el("button", {type:"button", onclick: async () => { try { await navigator.clipboard.writeText(link); copy.textContent = "Copied"; } catch { box.select(); } }}, "Copy link");
+          body.replaceChildren(
+            el("div", {class:"notice"}, r.invite.emailed ? `Emailed to ${m.email}. You can also copy the link and text it.` : `Copy this link and text or email it to ${m.name}.`),
+            el("div", {style:"display:flex;gap:8px"}, box, copy),
+            el("div", {class:"btns"}, el("button", {type:"button", class:"primary", onclick:close}, "Done")));
+        } catch (x) { go.disabled = false; err.textContent = writeError(x); }
+      }}, m.email && S.emailReady ? "Send invite" : "Make invite link");
+      body.append(err, el("div", {class:"btns"}, el("button", {type:"button", onclick:close}, "Cancel"), go));
+      return body;
+    });
+  }
+
+  function openAdjournSheet() {
+    const L = S.live;
+    const resolved = S.items.filter(i => i.status === "resolved" && i.resolvedLive === L.startedAt);
+    const discussed = open().filter(i => (drafts["notes-" + i.id] ?? i.discussNotes ?? "").trim());
+    const newTodos = S.todos.filter(t => t.liveId === L.startedAt && !t.archived);
+    const doneTodos = openTodos().filter(t => t.done);
+    openSheet("Adjourn the meeting?", (close) => {
+      const err = el("div", {class:"err", role:"alert"});
+      const go = el("button", {type:"button", class:"primary", onclick: async () => {
+        go.disabled = true;
+        try { await adjourn(); close(); location.hash = "#minutes"; toast("Minutes saved"); }
+        catch (x) { go.disabled = false; err.textContent = writeError(x); }
+      }}, "Adjourn and save minutes");
+      return el("div", {style:"display:flex;flex-direction:column;gap:12px"},
+        el("ul", {style:"margin:0;padding-left:20px;color:var(--ink)"},
+          el("li", null, `${plural(resolved.length, "item")} resolved`),
+          el("li", null, `${plural(discussed.length, "item")} discussed and carried over`),
+          el("li", null, `${plural(newTodos.length, "new to-do")}, ${plural(doneTodos.length, "to-do")} completed`)),
+        el("p", {style:"margin:0;font-size:15px"}, "The minutes go to the Minutes tab. The meeting date is cleared so you can set next month's."),
+        err, el("div", {class:"btns"}, el("button", {type:"button", onclick:close}, "Keep meeting"), go));
+    });
+  }
+
+  // ================= printable handout (PDF in the old paper layout) =================
+  function buildHandout() {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit:"pt", format:"letter" });
+    const L = S.live, T = typeOf(L.type), isLead = T === "leadership";
+    const W = 612, M = 50, R = W - M, BOTTOM = 742;
+    let y = 58;
+    const ink = () => doc.setTextColor(30, 30, 30), mute = () => doc.setTextColor(110, 110, 110), red = () => doc.setTextColor(156, 63, 43);
+    const ensure = (h) => { if (y + h > BOTTOM) { doc.addPage(); y = 58; } };
+    const line = (x1, y1, x2, y2, w = 0.6) => { doc.setLineWidth(w); doc.setDrawColor(150, 150, 150); doc.line(x1, y1, x2, y2); };
+
+    // title
+    doc.setFont("helvetica", "bold"); doc.setFontSize(16); ink();
+    doc.text((L.title || (isLead ? "Pastor Leadership Meeting" : TYPES[T].label)).toUpperCase(), W / 2, y, { align:"center" });
+    y += 16; doc.setFont("helvetica", "normal"); doc.setFontSize(10); mute();
+    doc.text("Mt. Zion House of Prayer", W / 2, y, { align:"center" });
+    y += 22;
+
+    // header box: Present | Absent | details (like the old Google Doc)
+    doc.setFontSize(11);
+    const details = [["Date", longDate(L.date || todayISO())], ["Location", L.location || ""], ...(isLead ? [["Chairman", L.chairman || ""], ["Minutes", L.minutes || ""]] : [["Led by", L.leader || ""]]), ["Called to order", ""], ["Adjourned", ""]];
+    const names = isLead ? leaders() : [];
+    const boxH = Math.max(names.length, details.length) * 17 + 34;
+    const c1 = M, c2 = M + 150, c3 = M + 280;
+    doc.setDrawColor(60, 60, 60); doc.setLineWidth(0.8); doc.rect(M, y, R - M, boxH);
+    if (isLead) { doc.line(c2, y, c2, y + boxH); doc.line(c3, y, c3, y + boxH); }
+    let by = y + 20;
+    if (isLead) {
+      doc.setFont("helvetica", "bold"); ink(); doc.text("Present:", c1 + 10, by); doc.text("Absent:", c2 + 10, by);
+      doc.setFont("helvetica", "normal");
+      names.forEach((nm, i) => { const yy = by + 18 + i * 17; doc.setDrawColor(90, 90, 90); doc.rect(c1 + 10, yy - 8.5, 9, 9); doc.text(nm, c1 + 25, yy); });
+    }
+    const dx = isLead ? c3 + 10 : M + 12;
+    details.forEach(([k, v], i) => {
+      const yy = by + i * 17;
+      doc.setFont("helvetica", "bold"); ink(); doc.text(k + ":", dx, yy);
+      const kw = doc.getTextWidth(k + ": ");
+      doc.setFont("helvetica", "normal");
+      if (v) doc.text(String(v), dx + kw, yy, { maxWidth: R - dx - kw - 8 }); else line(dx + kw, yy + 2, R - 12, yy + 2);
+    });
+    if (!isLead) { doc.setFont("helvetica", "bold"); doc.text("Attendance:", M + 300, by); line(M + 370, by + 2, R - 12, by + 2); }
+    y += boxH + 26;
+
+    // service schedule (leadership)
+    if (isLead) {
+      const ym = schedMonth(), rows = effectiveMonth(ym);
+      ensure(40 + rows.length * 22);
+      doc.setFont("helvetica", "bold"); doc.setFontSize(12); ink(); doc.text(`Service Schedule: ${ymLabel(ym)}`, M, y); y += 8;
+      const cols = [M, M + 120, M + 320, R];
+      const hdr = ["Sunday", "Message", "Moderator"];
+      doc.setFontSize(10.5);
+      doc.setDrawColor(60, 60, 60); doc.setLineWidth(0.6);
+      const rowH = 22;
+      [hdr, ...rows.map(r => [shortDate(r.date), r.message || "", r.moderator || ""])].forEach((cells, ri) => {
+        doc.rect(M, y, R - M, rowH);
+        cols.slice(1, -1).forEach(x => doc.line(x, y, x, y + rowH));
+        doc.setFont("helvetica", ri === 0 ? "bold" : "normal");
+        cells.forEach((c, ci) => doc.text(c, cols[ci] + 8, y + 15));
+        y += rowH;
+      });
+      y += 26;
+    }
+
+    // agenda with writing lines
+    const items = openFor(T);
+    const picked = (Array.isArray(L.picked) ? L.picked : []).map(id => items.find(i => i.id === id)).filter(Boolean);
+    const agenda = picked.length ? picked : items;
+    ensure(40);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(12); ink(); doc.text("Agenda:", M, y); y += 20;
+    doc.setFontSize(11);
+    if (!agenda.length) { doc.setFont("helvetica", "italic"); mute(); doc.text("No agenda items.", M + 14, y); y += 20; }
+    agenda.forEach((it, i) => {
+      const txt = doc.splitTextToSize(it.text, R - M - 26);
+      const note = it.note ? doc.splitTextToSize(it.note, R - M - 26) : [];
+      ensure(txt.length * 14 + note.length * 13 + 64);
+      doc.setFont("helvetica", "bold"); red(); doc.text(`${i + 1}.`, M + 2, y);
+      ink(); doc.text(txt, M + 22, y); y += txt.length * 14;
+      if (note.length) { doc.setFont("helvetica", "normal"); doc.setFontSize(10); mute(); doc.text(note, M + 22, y); y += note.length * 13; doc.setFontSize(11); }
+      for (let k = 0; k < 3; k++) { y += 18; line(M + 22, y, R, y, 0.4); }
+      y += 20;
+    });
+
+    // open to-dos (leadership)
+    const tds = isLead ? openTodos().filter(t => !t.done) : [];
+    if (tds.length) {
+      ensure(44);
+      doc.setFont("helvetica", "bold"); doc.setFontSize(12); ink(); doc.text("Open To-dos:", M, y); y += 18;
+      doc.setFontSize(10.5);
+      tds.forEach(t => {
+        const txt = doc.splitTextToSize(t.text, R - M - 190);
+        ensure(txt.length * 13 + 8);
+        doc.setDrawColor(90, 90, 90); doc.rect(M + 2, y - 8.5, 9, 9);
+        doc.setFont("helvetica", "normal"); ink(); doc.text(txt, M + 20, y);
+        mute(); doc.text([t.owner || "Unassigned", t.due ? `due ${shortDate(t.due)}` : ""].filter(Boolean).join(" · "), R, y, { align:"right" });
+        y += txt.length * 13 + 6;
+      });
+      y += 18;
+    }
+
+    // other notes
+    ensure(120);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(12); ink(); doc.text("Other Notes:", M, y);
+    while (y + 24 < BOTTOM) { y += 22; line(M, y, R, y, 0.4); }
+    return doc;
+  }
+  async function saveHandout(btn) {
+    if (!window.jspdf) { toast("The handout tool didn't load. Check your connection and reload."); return; }
+    btn.disabled = true;
+    try {
+      const L = S.live;
+      const blob = buildHandout().output("blob");
+      const url = URL.createObjectURL(blob);
+      const a = el("a", {href:url, download:`Mt Zion ${TYPES[typeOf(L.type)].short} Meeting ${L.date || todayISO()}.pdf`, target:"_blank", rel:"noopener"});
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      toast("Handout ready. Open it to print or share.");
+    } catch { toast("The handout couldn't be made. Try again."); }
+    finally { btn.disabled = false; }
+  }
+
+  // ================= writes =================
+  function writeError(x) { return (x && x.message) || "That didn't save. Check your connection and try again."; }
+  async function write(p) { try { await p; } catch (x) { toast(writeError(x)); } }
+
+  const timers = {}, pending = {};
+  function queueSave(id, value, fn, label) {
+    drafts[id] = value; pending[id] = { fn, label };
+    if (label) label.textContent = "· typing…";
+    clearTimeout(timers[id]); timers[id] = setTimeout(() => flush(id), 900);
+  }
+  const inflight = {};
+  async function flush(id) {
+    clearTimeout(timers[id]);
+    const p = pending[id]; if (!p) return;
+    if (inflight[id]) { await inflight[id]; return flush(id); } // one write at a time per field
+    delete pending[id];
+    const v = drafts[id];
+    inflight[id] = p.fn(v).then(() => { if (p.label?.isConnected) p.label.textContent = "· saved"; if (!pending[id] && drafts[id] === v) delete drafts[id]; },
+      (x) => { if (p.label?.isConnected) p.label.textContent = "· not saved"; toast(writeError(x)); });
+    await inflight[id]; delete inflight[id];
+  }
+
+  let moving = false;
+  async function move(list, i, dir) {
+    if (moving) return; moving = true;
+    const a = list[i], b = list[i+dir];
+    const ao = a.order ?? i, bo = b.order ?? i+dir;
+    await write(S.db.doc("items/" + a.id).update({ order: bo === ao ? ao + dir : bo }));
+    await write(S.db.doc("items/" + b.id).update({ order: ao }));
+    moving = false;
+  }
+
+  async function startMeeting(o) {
+    if (!o) return;
+    S.schedMonth = null; // the schedule defaults to the month after the meeting
+    await write(S.db.doc("live/current").set({ startedAt: Date.now(), type: o.type, title: o.title || "", date: o.date, time: o.time, location: o.location,
+      chairman: o.chairman || "", minutes: o.minutes || "", extraId: o.extraId || null, present: [], notes: "", startedBy: S.myId || null }));
+  }
+
+  async function adjourn() {
+    for (const id of Object.keys(pending)) await flush(id);
+    const L = S.live, T = typeOf(L.type), isLead = T === "leadership";
+    const present = Array.isArray(L.present) ? L.present : [];
+    const resolved = S.items.filter(i => i.status === "resolved" && i.resolvedLive === L.startedAt);
+    const stillOpen = openFor(T);
+    const discussed = stillOpen.filter(i => (i.discussNotes || "").trim());
+    const dropped = S.items.filter(i => i.status === "dropped" && i.droppedLive === L.startedAt);
+    const handed = S.items.filter(i => i.status === "handed" && i.handedLive === L.startedAt);
+    const newTodos = S.todos.filter(t => t.liveId === L.startedAt && !t.archived);
+    const doneTodos = isLead ? openTodos().filter(t => t.done) : [];
+    const plannedMonth = isLead ? schedMonth() : null;
+    const date = L.date || todayISO();
+    const id = date + "-" + Date.now().toString(36);
+    await S.db.doc("past/" + id).set({
+      type: T, title: L.title || "", date, time: L.time || "", location: L.location || "",
+      chairman: isLead ? (L.chairman || "") : "", minutes: isLead ? (L.minutes || "") : "",
+      present: isLead ? present : [], absent: isLead ? leaders().filter(nm => !present.includes(nm)) : [],
+      headcount: isLead ? null : (L.headcount ?? null), leader: L.leader || "", topic: L.topic || "",
+      startedAt: L.startedAt, adjournedAt: Date.now(), closedAt: Date.now(),
+      scheduleMonth: plannedMonth, schedule: isLead ? effectiveMonth(plannedMonth).map(r => ({ date:r.date, message:r.message, moderator:r.moderator })) : [], notes: L.notes || "",
+      resolved: resolved.map(i => ({ text:i.text, resolution:i.resolution || "", notes:i.discussNotes || "", who:i.who || "" })),
+      discussed: discussed.map(i => ({ text:i.text, notes:i.discussNotes })),
+      dropped: dropped.map(i => ({ text:i.text, reason:i.dropReason || "" })),
+      handedOff: handed.map(i => ({ text:i.text, to:i.handedTo || "", notes:i.discussNotes || "" })),
+      newTodos: newTodos.map(t => ({ text:t.text, owner:t.owner || "", due:t.due || "" })),
+      doneTodos: doneTodos.map(t => ({ text:t.text, owner:t.owner || "" })),
+      carried: stillOpen.map(i => i.text) });
+    for (const i of [...resolved, ...handed]) await S.db.doc("items/" + i.id).update({ status:"archived", meetingId:id });
+    for (const i of discussed) await S.db.doc("items/" + i.id).update({ history:[...(Array.isArray(i.history) ? i.history : []), { date, notes:i.discussNotes }], discussNotes:"" });
+    for (const t of doneTodos) await S.db.doc("todos/" + t.id).update({ archived:true, meetingId:id });
+    if (L.extraId) await saveMeetingConfig({ extras: ((S.meeting && S.meeting.extras) || []).filter(e => e.id !== L.extraId) });
+    await S.db.doc("live/current").delete();
+  }
+
+  // ================= server connection =================
+  // The page keeps the same small-documents model as before; this layer sends each change to
+  // /api/agenda and refreshes from the server every few seconds while the page is open.
+  async function api(action, data = {}) {
+    let res;
+    try { res = await fetch("/api/agenda", { method:"POST", credentials:"same-origin", headers:{ "content-type":"application/json" }, body: JSON.stringify({ action, ...data }) }); }
+    catch { const e = new Error("Can't reach the agenda. Check your connection and try again."); e.offline = true; throw e; }
+    const out = await res.json().catch(() => ({}));
+    if (res.status === 401 && action !== "login" && action !== "admin-setup" && S.signedIn) { S.signedIn = false; showSignIn(); }
+    if (!res.ok) { const e = new Error(out.error || "That didn't save. Try again."); e.status = res.status; throw e; }
+    return out;
+  }
+  const subs = [];
+  S.docs = {};
+  function snapDoc(p) { const d = S.docs[p]; return { id: p.split("/").pop(), exists: !!d, data: () => d, metadata: { fromCache:false, hasPendingWrites:false } }; }
+  function runSub(s) {
+    if (s.doc) return s.cb(snapDoc(s.path));
+    let docs = Object.keys(S.docs).filter(k => k.startsWith(s.path + "/")).map(snapDoc);
+    if (s.ord) docs.sort((a, b) => { const x = a.data()[s.ord[0]] ?? 0, y = b.data()[s.ord[0]] ?? 0; return (x > y ? 1 : x < y ? -1 : 0) * (s.ord[1] === "desc" ? -1 : 1); });
+    if (s.lim) docs = docs.slice(0, s.lim);
+    s.cb({ docs, size: docs.length, empty: !docs.length, metadata: { fromCache:false } });
+  }
+  const notifyAll = () => subs.forEach(runSub);
+  let inFlight = 0;
+  function applyServer(r) {
+    if (!r || !r.docs) return;
+    S.rev = r.rev; S.teamList = r.team || []; S.emailReady = !!r.emailReady;
+    if (r.me) { S.myId = r.me.id; S.myName = r.me.name; S.isAdmin = !!r.me.admin; }
+    if (inFlight === 0) S.docs = r.docs; // don't overwrite changes that are still on their way
+    notifyAll();
+  }
+  async function send(op) {
+    // show it right away, then save
+    if (op.op === "delete") delete S.docs[op.path];
+    else if (op.op === "set") S.docs[op.path] = { ...op.data };
+    else S.docs[op.path] = { ...(S.docs[op.path] || {}), ...op.data };
+    notifyAll();
+    inFlight++;
+    try { const r = await api("write", { ops:[op] }); inFlight--; applyServer(r); }
+    catch (e) { inFlight--; refresh(); throw e; }
+  }
+  const ref = (p) => ({ id: p.split("/").pop(), path: p,
+    onSnapshot(cb) { const s = { doc:true, path:p, cb }; subs.push(s); runSub(s); return () => {}; },
+    set: (data) => send({ op:"set", path:p, data }),
+    update: (data) => send({ op:"update", path:p, data }),
+    delete: () => send({ op:"delete", path:p }) });
+  const newDocId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const coll = (c, ord, lim) => ({
+    orderBy: (f, dir) => coll(c, [f, dir || "asc"], lim), limit: (n) => coll(c, ord, n),
+    onSnapshot(cb) { const s = { path:c, ord, lim, cb }; subs.push(s); runSub(s); return () => {}; },
+    doc: (id) => ref(c + "/" + (id || newDocId())),
+    async add(data) { const r = ref(c + "/" + newDocId()); await r.set(data); return r; } });
+  const localDb = { doc: ref, collection: (c) => coll(c) };
+
+  let refreshing = false;
+  async function refresh() {
+    if (refreshing || !S.signedIn || inFlight) return;
+    refreshing = true;
+    try { const r = await api("state"); S.offline = false; if (r.rev !== S.rev || !S.loadedOnce) { S.loadedOnce = true; applyServer(r); } }
+    catch (e) { if (e.offline) { S.offline = true; renderStatus(); } }
+    finally { refreshing = false; }
+  }
+  setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 8000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
+
+  async function signOut() {
+    try { await api("logout"); } catch {}
+    location.href = "/agenda/";
+  }
+
+  // ================= sign in =================
+  function showSignIn(view) {
+    $("app").hidden = true; $("fab").hidden = true;
+    const box = $("signin"); box.hidden = false; box.replaceChildren();
+    const params = new URLSearchParams(location.search);
+    const invite = params.get("invite");
+    const card = el("div", {class:"card signin-card"});
+    box.append(card);
+    const err = el("div", {class:"err", role:"alert"});
+    const pinInput = (id, label) => el("label", {for:id}, label, el("input", {id, type:"password", inputmode:"numeric", pattern:"[0-9]*", maxlength:"6", autocomplete: id === "pin" ? "current-password" : "new-password"}));
+
+    if (invite && view !== "login") {
+      card.append(el("h2", null, "Welcome"), el("p", {class:"lede"}, "Checking your invite…"));
+      api("invite-info", { token:invite }).then((r) => {
+        card.replaceChildren(
+          el("div", {class:"eyebrow"}, "Leadership agenda"),
+          el("h2", null, `Hi, ${r.name.split(" ")[0]}`),
+          el("p", {class:"lede"}, "Choose a 4 to 6 digit PIN. You'll use it to sign in on this phone; after that it remembers you."),
+          form(async () => {
+            const a = $("pin1").value, b = $("pin2").value;
+            if (!/^\d{4,6}$/.test(a)) { err.textContent = "Your PIN needs to be 4 to 6 digits."; return; }
+            if (a !== b) { err.textContent = "The two PINs don't match."; return; }
+            try { await api("set-pin", { token:invite, pin:a }); history.replaceState(null, "", "/agenda/"); afterJoin(r.name); }
+            catch (x) { err.textContent = x.message; }
+          }, pinInput("pin1", "New PIN"), pinInput("pin2", "Type it again"), err,
+            el("div", {class:"btns"}, el("button", {type:"submit", class:"primary"}, "Save my PIN"))));
+      }, (x) => {
+        card.replaceChildren(el("h2", null, "This invite doesn't work"), el("p", {class:"lede"}, x.message),
+          el("button", {type:"button", class:"link", onclick:() => { history.replaceState(null, "", "/agenda/"); showSignIn("login"); }}, "Sign in with your PIN instead"));
+      });
+      return;
+    }
+
+    if (view === "setup") {
+      const names = el("select", {id:"su-name"}, (S.allNames || []).map(n => el("option", {value:n}, n)));
+      card.append(el("div", {class:"eyebrow"}, "First-time setup"), el("h2", null, "Admin sign-in"),
+        el("p", {class:"lede"}, "For team admins, using the website's Admin password, to set your own PIN."),
+        form(async () => {
+          try { await api("admin-setup", { password:$("su-pw").value, name:names.value, pin:$("su-pin").value }); location.href = "/agenda/"; }
+          catch (x) { err.textContent = x.message; }
+        }, el("label", {for:"su-name"}, "Your name", names),
+          el("label", {for:"su-pw"}, "Website admin password", el("input", {id:"su-pw", type:"password", autocomplete:"off"})),
+          pinInput("su-pin", "Choose your PIN (4–6 digits)"), err,
+          el("div", {class:"btns", style:"justify-content:space-between"},
+            el("button", {type:"button", class:"link", onclick:() => showSignIn("login")}, "Back"),
+            el("button", {type:"submit", class:"primary"}, "Set PIN and sign in"))));
+      return;
+    }
+
+    const names = S.signinNames || [];
+    const who = el("select", {id:"si-name"}, el("option", {value:""}, "Choose your name"), names.map(n => el("option", {value:n, selected: n === store.get("mz-name")}, n)));
+    card.append(el("div", {class:"eyebrow"}, "Leadership agenda"), el("h2", null, "Sign in"),
+      names.length ? form(async () => {
+        if (!who.value) { err.textContent = "Choose your name."; return; }
+        try { await api("login", { name:who.value, pin:$("pin").value }); store.set("mz-name", who.value); location.reload(); }
+        catch (x) { err.textContent = x.message; $("pin").value = ""; }
+      }, el("label", {for:"si-name"}, "Name", who), pinInput("pin", "PIN"), err,
+        el("div", {class:"btns"}, el("button", {type:"submit", class:"primary"}, "Sign in")))
+      : el("p", {class:"lede"}, "No one has set a PIN yet. Open the invite link you were sent."),
+      el("p", {class:"count", style:"margin-top:14px"}, "New here? Open the invite link Austin sent you. Forgot your PIN? Ask for a new invite."),
+      el("button", {type:"button", class:"link", style:"margin-top:4px", onclick:() => showSignIn("setup")}, "Team admin first-time setup"));
+  }
+
+  function afterJoin(name) {
+    const box = $("signin"); box.replaceChildren();
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    box.append(el("div", {class:"card signin-card"},
+      el("div", {class:"eyebrow"}, "You're in"),
+      el("h2", null, `Welcome, ${name.split(" ")[0]}`),
+      el("p", {class:"lede"}, "Put the agenda on your home screen so it opens like an app:"),
+      el("ol", {style:"margin:0;padding-left:20px;color:var(--ink);display:flex;flex-direction:column;gap:6px"},
+        ios ? [el("li", null, "Tap the Share button (the square with an arrow) at the bottom of Safari."), el("li", null, "Tap “Add to Home Screen”, then “Add”."), el("li", null, "Open it from the new icon and sign in once with your name and PIN.")]
+            : [el("li", null, "Tap the ⋮ menu in Chrome."), el("li", null, "Tap “Add to Home screen” or “Install app”."), el("li", null, "Open it from the new icon. Sign in once if it asks.")]),
+      el("div", {class:"btns", style:"margin-top:8px"}, el("button", {type:"button", class:"primary", onclick:() => location.reload()}, "Go to the agenda"))));
+  }
+
+  // ================= boot =================
+  route();
+  (async () => {
+    let me;
+    try { me = await api("me"); } catch (e) { $("signin").hidden = false; $("signin").textContent = e.message; return; }
+    if (!me.user || new URLSearchParams(location.search).get("invite")) {
+      S.signinNames = me.names || []; S.allNames = me.adminNames || [];
+      showSignIn(); return;
+    }
+    S.signedIn = true; S.myId = me.user.id; S.myName = me.user.name; S.isAdmin = me.user.admin;
+    if (!store.get("mz-name")) store.set("mz-name", me.user.name);
+    $("signin").hidden = true; $("app").hidden = false;
+    S.db = localDb; S.dbChecked = true;
+    const db = localDb;
+    db.doc("config/meeting").onSnapshot((s) => { S.meeting = s.exists ? s.data() : null; S.loaded.meeting = S.loadedOnce; renderAll(); });
+    db.doc("config/schedule").onSnapshot((s) => { S.schedule = s.exists && Array.isArray(s.data().rows) ? s.data().rows : []; });
+    db.doc("live/current").onSnapshot((s) => { S.live = s.exists ? s.data() : null; S.loaded.live = S.loadedOnce; });
+    db.collection("items").orderBy("order").onSnapshot((q) => { S.items = q.docs.map(d => ({ id:d.id, ...d.data() })); S.loaded.items = S.loadedOnce; });
+    db.collection("todos").onSnapshot((q) => { S.todos = q.docs.map(d => ({ id:d.id, ...d.data() })); S.loaded.todos = S.loadedOnce; });
+    db.collection("past").orderBy("closedAt", "desc").limit(60).onSnapshot((q) => { S.past = q.docs.map(d => ({ id:d.id, ...d.data() })); });
+    subs.push({ doc:true, path:"__render", cb:() => renderAll() }); // one render after every change
+    await refresh();
+  })();
+})();
+</script>
+</body>
+</html>

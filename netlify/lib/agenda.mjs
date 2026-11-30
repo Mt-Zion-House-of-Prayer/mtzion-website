@@ -1,0 +1,198 @@
+// Leadership agenda app (/agenda/): storage, sign-in, and the meeting calendar.
+// No npm dependencies, like the rest of netlify/.
+//
+// Storage: the PRIVATE R2 bucket (R2_PRIVATE_BUCKET), under a prefix:
+//   agenda/            production site
+//   agenda-preview/    deploy previews and branch deploys (so testing never touches real data)
+//   AGENDA_PREFIX      overrides both;  AGENDA_LOCAL_DIR stores files on disk instead (local dev)
+// Two objects:
+//   state.json   {rev, docs: {"items/abc": {...}, "config/meeting": {...}, ...}}  what the app shows
+//   users.json   {users: [...]}  team members, PIN hashes, invite tokens. Never sent to the browser.
+//
+// Optional settings (Netlify environment variables):
+//   AGENDA_SCRIPT_URL, AGENDA_SCRIPT_SECRET   the church Google Apps Script (apps-script/Agenda.gs)
+//                                             that sends email and writes the schedule sheet.
+//                                             Without them, invites are copy-a-link and no email goes out.
+//   AGENDA_SECRET                             signs sign-in cookies (falls back to a key derived
+//                                             from R2_SECRET_ACCESS_KEY)
+
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { presign, privateBucket, HttpError } from "./shared.mjs";
+
+const env = n => process.env[n] || "";
+
+export const prefix = () => env("AGENDA_PREFIX") || (env("CONTEXT") === "production" ? "agenda/" : "agenda-preview/");
+
+// ---------- object storage (R2, or local files for development) ----------
+
+async function getObj(name) {
+  const key = prefix() + name;
+  if (env("AGENDA_LOCAL_DIR")) {
+    try {
+      const raw = await fs.readFile(path.join(env("AGENDA_LOCAL_DIR"), key), "utf8");
+      return { data: JSON.parse(raw), etag: createHash("md5").update(raw).digest("hex") };
+    } catch (e) { if (e.code === "ENOENT") return null; throw e; }
+  }
+  const res = await fetch(presign("GET", key, { bucket: privateBucket(), expires: 60 }));
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Agenda read ${key} failed: ${res.status}`);
+  return { data: await res.json(), etag: res.headers.get("etag") };
+}
+
+// Returns false if someone else wrote first (etag mismatch), so the caller can retry.
+async function putObj(name, data, etag) {
+  const key = prefix() + name;
+  const body = JSON.stringify(data);
+  if (env("AGENDA_LOCAL_DIR")) {
+    const file = path.join(env("AGENDA_LOCAL_DIR"), key);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    if (etag) {
+      try { const cur = await fs.readFile(file, "utf8"); if (createHash("md5").update(cur).digest("hex") !== etag) return false; }
+      catch (e) { if (e.code !== "ENOENT") throw e; }
+    }
+    await fs.writeFile(file, body);
+    return true;
+  }
+  const headers = { "content-type": "application/json" };
+  if (etag) headers["if-match"] = etag; else headers["if-none-match"] = "*";
+  const res = await fetch(presign("PUT", key, { bucket: privateBucket(), expires: 60 }), { method: "PUT", headers, body });
+  if (res.status === 412) return false;
+  if (!res.ok) throw new Error(`Agenda write ${key} failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
+  return true;
+}
+
+// Read-modify-write with retry, so two people saving at once don't erase each other.
+async function change(name, init, fn) {
+  for (let i = 0; i < 6; i++) {
+    const cur = await getObj(name);
+    const data = cur ? cur.data : init();
+    const result = await fn(data);
+    if (await putObj(name, data, cur && cur.etag)) return { data, result };
+    await new Promise(r => setTimeout(r, 80 + Math.random() * 200));
+  }
+  throw new HttpError(409, "Someone else was saving at the same moment. Please try again.");
+}
+
+// ---------- the team (users.json) ----------
+
+const SEED_TEAM = ["Cris Geiser", "Brendan Miller", "Austin Miller", "Larry Troyer", "Matt Miller", "Brandon Yoder"];
+const newId = () => "u" + randomBytes(6).toString("hex");
+const initUsers = () => ({ users: SEED_TEAM.map(name => ({ id: newId(), name, email: "", admin: name === "Austin Miller", ver: 1 })) });
+
+export async function readUsers() { return (await getObj("users.json"))?.data || initUsers(); }
+export const changeUsers = fn => change("users.json", initUsers, fn);
+
+// What the app may see about each person. Emails only for admins.
+export const publicTeam = (users, forAdmin) => users.map(u => ({
+  id: u.id, name: u.name, admin: !!u.admin,
+  ...(forAdmin ? { email: u.email || "", invitedAt: u.invitedAt || null, joinedAt: u.joinedAt || null, hasPin: !!u.pinHash } : {}),
+}));
+
+// ---------- PINs ----------
+
+export function checkPinFormat(pin) {
+  if (!/^\d{4,6}$/.test(String(pin || ""))) throw new HttpError(400, "Your PIN needs to be 4 to 6 digits.");
+  return String(pin);
+}
+export function setPin(u, pin) {
+  u.pinSalt = randomBytes(16).toString("hex");
+  u.pinHash = scryptSync(pin, u.pinSalt, 32).toString("hex");
+  u.fails = 0; u.lockedUntil = 0;
+}
+export function pinMatches(u, pin) {
+  if (!u.pinHash) return false;
+  const a = scryptSync(String(pin), u.pinSalt, 32), b = Buffer.from(u.pinHash, "hex");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+// ---------- invite links ----------
+
+const hashToken = t => createHash("sha256").update(t).digest("hex");
+export function newInvite(u) {
+  const token = randomBytes(18).toString("base64url");
+  u.invite = { hash: hashToken(token), exp: Date.now() + 14 * 86400000 };
+  u.invitedAt = Date.now();
+  return token;
+}
+export const findByInvite = (users, token) => {
+  const h = hashToken(String(token || ""));
+  return users.find(u => u.invite && u.invite.hash === h && u.invite.exp > Date.now()) || null;
+};
+
+// ---------- sign-in cookie (stays signed in; renewed whenever the app is used) ----------
+
+export const SESSION_DAYS = 30;
+const COOKIE = "mz_agenda";
+const secret = () => createHash("sha256").update("mz-agenda-session|" + (env("AGENDA_SECRET") || env("R2_SECRET_ACCESS_KEY") || (env("AGENDA_LOCAL_DIR") ? "local-dev" : ""))).digest();
+const sign = s => createHmac("sha256", secret()).update(s).digest("base64url");
+
+export function sessionCookie(u, secure) {
+  if (!env("AGENDA_SECRET") && !env("R2_SECRET_ACCESS_KEY") && !env("AGENDA_LOCAL_DIR")) throw new HttpError(500, "Sign-in isn't set up yet.");
+  const payload = Buffer.from(JSON.stringify({ u: u.id, v: u.ver || 1, exp: Date.now() + SESSION_DAYS * 86400000 })).toString("base64url");
+  return `${COOKIE}=${payload}.${sign(payload)}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
+}
+export const clearCookie = secure => `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
+
+// Returns {user, renew} or null. Removing someone (or bumping ver) ends their sessions at once.
+export function readSession(req, users) {
+  const m = /(?:^|;\s*)mz_agenda=([^;]+)/.exec(req.headers.get("cookie") || "");
+  if (!m) return null;
+  const [payload, sig] = m[1].split(".");
+  if (!payload || !sig) return null;
+  const good = Buffer.from(sign(payload)), given = Buffer.from(sig);
+  if (good.length !== given.length || !timingSafeEqual(good, given)) return null;
+  let s; try { s = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")); } catch { return null; }
+  if (!s || s.exp < Date.now()) return null;
+  const user = users.find(u => u.id === s.u && (u.ver || 1) === s.v);
+  if (!user) return null;
+  return { user, renew: s.exp - Date.now() < (SESSION_DAYS - 1) * 86400000 };
+}
+
+// ---------- shared app data (state.json) ----------
+
+const initState = () => ({ rev: 0, docs: {
+  "config/meeting": { location: "Church", regularTime: "19:00", chairman: "Austin Miller", minutes: "Austin Miller", leaders: SEED_TEAM.slice() },
+} });
+export async function readState() { return (await getObj("state.json"))?.data || initState(); }
+export const changeState = fn => change("state.json", initState, async s => { const r = await fn(s); s.rev = (s.rev || 0) + 1; return r; });
+
+// ---------- meeting calendar (same rules as the page): 1st Wednesday, plus one-month changes ----------
+
+const iso = d => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+export function firstWednesday(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1, 1));
+  d.setUTCDate(1 + ((3 - d.getUTCDay() + 7) % 7));
+  return iso(d);
+}
+// Leadership meetings from `fromIso` on, for the next few months.
+export function leadershipMeetings(meeting, fromIso, months = 3) {
+  const out = [];
+  const [y, m] = fromIso.split("-").map(Number);
+  for (let i = 0; i < months; i++) {
+    const d = new Date(Date.UTC(y, m - 1 + i, 1));
+    const ym = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+    const o = (meeting.overrides || {})[ym] || {};
+    const date = o.date || firstWednesday(ym);
+    if (!o.skip && date >= fromIso) out.push({ ym, date, time: o.time || meeting.regularTime || "19:00" });
+  }
+  return out;
+}
+export const todayET = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date()); // yyyy-mm-dd
+
+// ---------- the church Google Apps Script: email + schedule sheet ----------
+
+export const scriptReady = () => !!(env("AGENDA_SCRIPT_URL") && env("AGENDA_SCRIPT_SECRET"));
+export async function callScript(payload) {
+  if (!scriptReady()) return { skipped: true };
+  const res = await fetch(env("AGENDA_SCRIPT_URL"), {
+    method: "POST", headers: { "content-type": "application/json" }, redirect: "follow",
+    body: JSON.stringify({ ...payload, secret: env("AGENDA_SCRIPT_SECRET") }),
+  });
+  const out = await res.json().catch(() => ({ ok: false, error: `Script answered ${res.status}` }));
+  if (!out.ok) console.error("Agenda script error:", out.error || res.status);
+  return out;
+}
+export const sendEmail = (to, subject, body) => to ? callScript({ kind: "email", to, subject, body }) : Promise.resolve({ skipped: true });
