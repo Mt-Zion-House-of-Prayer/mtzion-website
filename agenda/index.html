@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#9c3f2b">
+<meta name="color-scheme" content="light">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Mt Zion Agenda">
@@ -25,24 +26,14 @@ img{max-width:100%}
   --ok:#3f6b4a; --ok-soft:#e6eee7; --danger:#9c3f2b; --header:#ffffff;
   --display:"Marcellus",Georgia,serif;
   --body:"Source Sans 3",Arial,sans-serif;
+  color-scheme:light; /* always light, like the church website */
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#1b1918; --surface:#24211f; --tile:#2b2725; --ink:#efebe7; --text:#cfc8c2; --muted:#9d958e; --line:#3b3633;
-  --accent:#d9735c; --accent-dark:#e88a74; --accent-ink:#1b1918; --accent-soft:#3a2722; --gold:#d9735c;
-  --ok:#86c294; --ok-soft:#22302500; --danger:#ef8a74; --header:#24211f; color-scheme:dark}}
-:root[data-theme="dark"]{
-  --bg:#1b1918; --surface:#24211f; --tile:#2b2725; --ink:#efebe7; --text:#cfc8c2; --muted:#9d958e; --line:#3b3633;
-  --accent:#d9735c; --accent-dark:#e88a74; --accent-ink:#1b1918; --accent-soft:#3a2722; --gold:#d9735c;
-  --ok:#86c294; --ok-soft:#223025; --danger:#ef8a74; --header:#24211f; color-scheme:dark}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ok-soft:#223025}}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--text);font:500 17px/1.55 var(--body);margin:0}
 .site-header{background:var(--header);box-shadow:0 1px 0 rgb(0 0 0 / .08)}
 .site-header .in{max-width:560px;margin:0 auto;padding-block:12px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;align-items:center;justify-content:space-between;gap:12px}
 .logo{height:46px;width:auto;display:block}
 .logo.on-dark{display:none}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .logo.on-light{display:none}:root:not([data-theme="light"]) .logo.on-dark{display:block}}
-:root[data-theme="dark"] .logo.on-light{display:none} :root[data-theme="dark"] .logo.on-dark{display:block}
 .wrap{max-width:560px;margin:0 auto;padding-block:22px 120px;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
   display:flex;flex-direction:column;gap:22px}
