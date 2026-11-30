@@ -89,3 +89,9 @@
     X-Robots-Tag = "noindex, nofollow"
     Cache-Control = "no-store"
     Referrer-Policy = "no-referrer"
+
+# Footer "Sound" link: friendly address for the sermon upload page
+[[redirects]]
+  from = "/sound"
+  to = "/admin/"
+  status = 301
