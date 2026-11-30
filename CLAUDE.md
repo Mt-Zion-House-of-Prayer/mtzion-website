@@ -58,7 +58,7 @@ where times appear). Grep for the old text to find every copy.
 
 ## Admin page (sermon + bulletin uploads)
 
-`/admin/` (linked as "Admin" in the footer) lets volunteers post without Claude:
+`/admin/` (linked as "Sound" in the footer; `/sound` redirects here) lets volunteers post without Claude:
 one shared password (kept in the church's 1Password vault) plus their name, which
 is recorded in each commit message.
 
@@ -86,6 +86,8 @@ Tokens are 128-bit random. Turning a link off or issuing a new link kills old li
 immediately; copied raw audio URLs expire within 6 hours.
 
 ## Leadership agenda app (/agenda/)
+
+Linked as "Admin" in the footer (Austin may add more leadership tools here later).
 
 A private app for the leadership team's monthly meeting (also members' and men's meetings):
 a running agenda list anyone on the team can add to, to-dos with owners, a step-by-step live

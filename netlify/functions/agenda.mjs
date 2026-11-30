@@ -187,6 +187,12 @@ function applyOp(s, op, me, users, effects) {
     if (!me.admin) throw new HttpError(403, "Only team admins can change meeting settings.");
   }
   if (coll === "live" && id !== "current") throw new HttpError(400, "That change couldn't be saved.");
+  if (coll === "live" || coll === "past") {
+    // only the chairman / minutes taker (or an admin) runs the meeting; everyone else follows along
+    const m = s.docs["config/meeting"] || {}, L = s.docs["live/current"] || {};
+    const runners = [m.chairman, m.minutes, L.chairman, L.minutes, ...Object.values(m.overrides || {}).flatMap(o => [o.chairman, o.minutes])];
+    if (!me.admin && !runners.includes(me.name)) throw new HttpError(403, "Only the chairman or the minutes taker can change the meeting.");
+  }
   const before = s.docs[p];
   if (op.op === "delete") { delete s.docs[p]; return; }
   if (!op.data || typeof op.data !== "object" || Array.isArray(op.data)) throw new HttpError(400, "That change couldn't be saved.");

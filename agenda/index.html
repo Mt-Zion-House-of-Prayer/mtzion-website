@@ -281,6 +281,10 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
   const open = () => S.items.filter(i => (i.status || "open") === "open");
   const openTodos = () => S.todos.filter(t => !t.archived);
   const leaders = () => (S.meeting && Array.isArray(S.meeting.leaders)) ? S.meeting.leaders : [];
+  // Roles: the chairman starts the meeting; the minutes taker (or chairman) takes the notes.
+  // Admins can step in for either. Everyone else follows along.
+  const canRunNow = () => S.canWrite && (S.isAdmin || [S.live ? S.live.chairman : S.meeting?.chairman, S.live ? S.live.minutes : S.meeting?.minutes].includes(S.myName));
+  const mayStart = (o) => S.canWrite && !!o && (S.isAdmin || (o.type === "leadership" ? o.chairman : S.meeting?.chairman) === S.myName);
 
   // ================= routing =================
   const VIEWS = ["agenda","todos","meeting","minutes","team"];
@@ -480,8 +484,9 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
         el("div", {class:"hero-k"}, "Mt. Zion meetings"),
         el("div", {class:"hero-h"}, "No meeting in progress"),
         nx ? el("div", {class:"hero-s"}, `Next: ${occTitle(nx)}, ${DAYS[nd.getDay()]} ${MONTHS[nd.getMonth()]} ${nd.getDate()} at ${niceTime(nx.time)}${dd === 0 ? " · today" : dd === 1 ? " · tomorrow" : dd > 1 ? ` · in ${dd} days` : ""}`) : null,
+        nx && !mayStart(nx) ? el("div", {class:"hero-s", style:"font-size:14px;opacity:.9"}, `${(nx.type === "leadership" ? nx.chairman : S.meeting?.chairman) || "The chairman"} starts the meeting. Once it begins, it opens here for everyone.`) : null,
         el("div", {class:"hero-btns"},
-          el("button", {type:"button", class:"primary hero-btn", disabled: !nx || !S.canWrite || !S.loaded.live, onclick:() => startMeeting(nx)}, "Start a meeting"),
+          el("button", {type:"button", class:"primary hero-btn", disabled: !mayStart(nx) || !S.loaded.live, onclick:() => startMeeting(nx)}, "Start a meeting"),
           S.isAdmin ? el("button", {type:"button", class:"hero-btn ghost", onclick:openScheduleMeetingSheet}, "Schedule a meeting") : null))));
 
     const tbody = el("tbody");
@@ -497,7 +502,7 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
             : o.type === "leadership" ? el("div", {class:"up-sub"}, `Chairman ${o.chairman || "—"} · Minutes ${o.minutes || "—"}${o.changed ? " · changed" : ""}`)
             : el("div", {class:"up-sub"}, o.location)),
         el("td", {class:"up-act"},
-          o.skip ? null : el("button", {type:"button", class: canStart ? "primary" : null, disabled: !canStart || !S.canWrite || !S.loaded.live, onclick:() => startMeeting(o)}, "Start"),
+          o.skip ? null : el("button", {type:"button", class: canStart ? "primary" : null, disabled: !canStart || !mayStart(o) || !S.loaded.live, onclick:() => startMeeting(o)}, "Start"),
           S.isAdmin ? el("button", {type:"button", class:"more", "aria-label":`Change ${occTitle(o)} on ${MONTHS[d.getMonth()]} ${d.getDate()}`, onclick:() => o.extraId ? openScheduleMeetingSheet(o) : openOccurrenceSheet(o)}, "•••") : null)));
     }
     wrap.append(el("section", {class:"card", style:"border-top-width:1px;padding:16px 16px 6px"},
@@ -656,10 +661,11 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
     if (!S.live) { wrap.append(meetingHome()); return; }
     // ----- live meeting (steps depend on the kind of meeting) -----
     const L = S.live, T = typeOf(L.type), isLead = T === "leadership";
+    const canRun = canRunNow();
     const present = Array.isArray(L.present) ? L.present : [];
     let n = 0; const nextN = () => ++n;
     const liveField = (id, key, placeholder, rows) => {
-      const f = rows ? el("textarea", {id, rows:String(rows), placeholder, disabled: !S.canWrite}) : el("input", {id, placeholder, disabled: !S.canWrite});
+      const f = rows ? el("textarea", {id, rows:String(rows), placeholder, disabled: !canRun}) : el("input", {id, placeholder, disabled: !canRun});
       f.value = drafts[id] ?? L[key] ?? "";
       const s = el("span", {class:"saved"});
       f.addEventListener("input", () => queueSave(id, f.value, (v) => S.db.doc("live/current").update({ [key]: v }), s));
@@ -669,18 +675,19 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
     wrap.append(el("div", {class:"live-bar"},
       el("span", null, el("span", {class:"dot"}), el("strong", null, `${L.title || TYPES[T].label} in progress`)),
       el("span", {style:"font-size:15px"}, `Called to order ${clock(L.startedAt)}`)));
+    if (!canRun) wrap.append(el("div", {class:"notice"}, `You're following along. ${L.minutes || L.chairman || "The minutes taker"} is taking the minutes; this page updates every few seconds. You can still add an agenda item with the button below.`));
     wrap.append(el("p", {class:"lede", style:"margin-top:-14px"}, [longDate(L.date || todayISO()), L.location, isLead && L.chairman && `Chairman: ${L.chairman}`, isLead && L.minutes && `Minutes: ${L.minutes}`].filter(Boolean).join(" · ")));
 
     // attendance
     if (isLead) {
       const chips = el("div", {class:"chips"}, leaders().map(nm => el("button", {type:"button", class:"chip", "aria-pressed": present.includes(nm) ? "true" : "false",
-        disabled: !S.canWrite, onclick:() => {
+        disabled: !canRun, onclick:() => {
           const next = present.includes(nm) ? present.filter(x => x !== nm) : [...present, nm];
           write(S.db.doc("live/current").update({ present: leaders().filter(x => next.includes(x)) }));
         }}, present.includes(nm) ? "✓ " : "", nm)));
       wrap.append(step(nextN(), "Attendance", el("p", {class:"lede"}, `Tap each person who is here. Anyone not checked is recorded as absent. ${present.length} of ${leaders().length} present.`), chips));
     } else {
-      const hc = el("input", {id:"live-headcount", type:"number", min:"0", inputmode:"numeric", style:"max-width:140px", disabled: !S.canWrite});
+      const hc = el("input", {id:"live-headcount", type:"number", min:"0", inputmode:"numeric", style:"max-width:140px", disabled: !canRun});
       hc.value = drafts["live-headcount"] ?? (L.headcount ?? "");
       hc.addEventListener("input", () => queueSave("live-headcount", hc.value, (v) => S.db.doc("live/current").update({ headcount: v === "" ? null : Number(v) })));
       hc.addEventListener("blur", () => flush("live-headcount"));
@@ -698,14 +705,14 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
     const pickRows = el("ol", {class:"pick-list"});
     items.forEach((it) => {
       const pos = picked.indexOf(it.id);
-      const cb = el("input", {type:"checkbox", id:"pick-" + it.id, checked: pos >= 0, disabled: !S.canWrite, class:"pick"});
+      const cb = el("input", {type:"checkbox", id:"pick-" + it.id, checked: pos >= 0, disabled: !canRun, class:"pick"});
       cb.addEventListener("change", () => setPicked(pos >= 0 ? picked.filter(x => x !== it.id) : [...picked, it.id]));
       pickRows.append(el("li", {class:"pick-row" + (pos >= 0 ? " on" : "")},
         cb,
         el("label", {for:"pick-" + it.id},
           el("span", {class:"pick-text"}, pos >= 0 ? el("span", {class:"pos"}, String(pos + 1)) : null, it.text),
           el("span", {class:"pick-meta"}, itemMeta(it), waitingTag(it))),
-        S.canWrite ? el("button", {type:"button", class:"link drop", onclick:() => openDropSheet(it)}, "Drop") : null));
+        canRun ? el("button", {type:"button", class:"link drop", onclick:() => openDropSheet(it)}, "Drop") : null));
     });
     wrap.append(step(nextN(), "Set today's agenda",
       el("p", {class:"lede"}, items.length
@@ -728,7 +735,7 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
     const list = el("ol", {class:"items"});
     chosen.forEach((it, i) => {
       const nid = "notes-" + it.id;
-      const ta = el("textarea", {id:nid, rows:"3", placeholder:"Minutes for this item…", disabled: !S.canWrite});
+      const ta = el("textarea", {id:nid, rows:"3", placeholder:"Minutes for this item…", disabled: !canRun});
       ta.value = drafts[nid] ?? it.discussNotes ?? "";
       const saved = el("span", {class:"saved", id:"saved-" + it.id});
       ta.addEventListener("input", () => queueSave(nid, ta.value, (v) => S.db.doc("items/" + it.id).update({ discussNotes: v }), saved));
@@ -744,9 +751,9 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
         linked.length ? el("div", {class:"linked"}, linked.map(t => todoRow(t, {compact:true, hideIssue:true}))) : null,
         el("div", {class:"actions", style:"grid-column:1/-1;justify-content:space-between"},
           el("span", {style:"display:flex;gap:6px;flex-wrap:wrap"},
-            el("button", {type:"button", class:"primary", disabled: !S.canWrite, onclick:() => openResolveSheet(it)}, "Resolved"),
-            el("button", {type:"button", disabled: !S.canWrite, onclick:() => openTodoSheet({ issueId:it.id, issueText:it.text })}, "+ To-do")),
-          el("button", {type:"button", class:"link", disabled: !S.canWrite, onclick:() => setPicked(picked.filter(x => x !== it.id))}, "Not today"))));
+            el("button", {type:"button", class:"primary", disabled: !canRun, onclick:() => openResolveSheet(it)}, "Resolved"),
+            el("button", {type:"button", disabled: !canRun, onclick:() => openTodoSheet({ issueId:it.id, issueText:it.text })}, "+ To-do")),
+          el("button", {type:"button", class:"link", disabled: !canRun, onclick:() => setPicked(picked.filter(x => x !== it.id))}, "Not today"))));
     });
     wrap.append(step(nextN(), "Work through the agenda",
       el("p", {class:"lede"}, chosen.length
@@ -763,8 +770,8 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
     wrap.append(step(nextN(), "Adjourn", el("div", {class:"card", style:"border-top-width:1px"},
       el("p", {style:"margin:0 0 12px;font-size:15px"}, `${plural(resolvedNow, "item")} resolved so far. Adjourning saves the minutes to the Minutes tab; unresolved items${isLead ? " and open to-dos" : ""} carry over.`),
       el("div", {class:"btns", style:"justify-content:space-between"},
-        el("button", {type:"button", class:"link", style:"color:var(--danger)", disabled: !S.canWrite, onclick:() => confirmSheet("Cancel this meeting?", "The meeting is discarded without saving minutes. Notes typed on agenda items stay with the items.", "Cancel meeting", () => S.db.doc("live/current").delete())}, "Cancel meeting"),
-        el("button", {type:"button", class:"primary", disabled: !S.canWrite, onclick:openAdjournSheet}, "Adjourn meeting")))));
+        el("button", {type:"button", class:"link", style:"color:var(--danger)", disabled: !canRun, onclick:() => confirmSheet("Cancel this meeting?", "The meeting is discarded without saving minutes. Notes typed on agenda items stay with the items.", "Cancel meeting", () => S.db.doc("live/current").delete())}, "Cancel meeting"),
+        el("button", {type:"button", class:"primary", disabled: !canRun, onclick:openAdjournSheet}, "Adjourn meeting")))));
   }
 
   // ================= Minutes =================
@@ -855,7 +862,7 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
             const max = S.items.reduce((m,i) => Math.max(m, i.order || 0), 0);
             const ref = await S.db.collection("items").add({ text:t, note:note.value.trim(), who:who.value, meeting:mt.value, by:S.myId || null, createdAt:Date.now(), order:max + 1, status:"open" });
             // added during a meeting of the same kind: put it straight on today's agenda
-            if (S.live && typeOf(S.live.type) === mt.value) await S.db.doc("live/current").update({ picked: [...(Array.isArray(S.live.picked) ? S.live.picked : []), ref.id] });
+            if (S.live && canRunNow() && typeOf(S.live.type) === mt.value) await S.db.doc("live/current").update({ picked: [...(Array.isArray(S.live.picked) ? S.live.picked : []), ref.id] });
             if (who.value) store.set("mz-name", who.value);
           }
           close(); toast(existing ? "Saved" : "Added to the agenda");
@@ -950,7 +957,10 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
       const n = m.name;
       const state = m.hasPin ? el("span", {class:"state ok"}, "Has access") : m.invitedAt ? el("span", {class:"state sent"}, `Invited ${msDate(m.invitedAt)}`) : el("span", {class:"state"}, "Not invited");
       const row = el("div", {class:"member"}, el("span", {class:"avatar", "aria-hidden":"true"}, initials(n)),
-        el("span", {class:"name"}, n, m.admin ? el("span", {class:"tag", style:"margin-left:6px"}, "Admin") : null),
+        el("span", {class:"name"}, n,
+          S.meeting?.chairman === n ? el("span", {class:"tag", style:"margin-left:6px"}, "Chairman") : null,
+          S.meeting?.minutes === n ? el("span", {class:"tag", style:"margin-left:6px"}, "Minutes") : null,
+          m.admin ? el("span", {class:"tag", style:"margin-left:6px;background:var(--tile);color:var(--text)"}, "Admin") : null),
         el("span", {class:"sub"}, S.isAdmin ? (m.email || "No email yet") : null, S.isAdmin ? state : null));
       if (S.isAdmin) row.append(el("div", {class:"actions"},
         el("button", {type:"button", onclick:() => openInviteSheet(m)}, m.invitedAt || m.hasPin ? "New invite" : "Invite"),
@@ -960,9 +970,22 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
     });
     if (S.isAdmin) wrap.append(el("button", {type:"button", class:"primary", style:"align-self:flex-start", onclick:() => openMemberSheet(null)}, "+ Add a leader"));
 
+    // meeting roles
+    const canEdit = S.isAdmin && S.canWrite;
+    const roleCell = (key, label) => {
+      const id = `role-${key}`;
+      if (!canEdit) return el("div", null, el("label", null, label), el("div", {class:"ro"}, (S.meeting && S.meeting[key]) || "—"));
+      const sel = nameField(id, S.meeting && S.meeting[key], "—");
+      sel.addEventListener("change", () => write(saveMeetingConfig({ [key]: sel.value })).then(() => toast(`${label} saved`)));
+      return el("label", {for:id}, label, sel);
+    };
+    wrap.append(el("section", {class:"step", style:"margin-top:14px"},
+      el("div", {class:"sec-head"}, el("h2", null, "Meeting roles")),
+      el("p", {class:"lede"}, "The chairman starts and adjourns the meeting. The minutes taker types the notes. Everyone else can open the meeting and follow along. Admins can step in for either. To use someone else for one month, tap ••• beside that meeting."),
+      el("div", {class:"sun"}, roleCell("chairman", "Chairman"), roleCell("minutes", "Minutes"))));
+
     // default Sunday rotation: who usually has the message / moderates on the 1st..5th Sunday
     const rot = (S.meeting && S.meeting.rotation) || {};
-    const canEdit = S.isAdmin && S.canWrite;
     const rows = el("div", {class:"sched-list"});
     ["1","2","3","4","5"].forEach((k) => {
       const r = rot[k] || {};
