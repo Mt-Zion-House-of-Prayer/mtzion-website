@@ -105,8 +105,11 @@ robots-disallowed, no-store.
   Message/Moderator names into the year tab of Master Information Lists after a leadership
   meeting is adjourned. Setup steps are at the top of the file.
 
-**Data** lives in the PRIVATE R2 bucket: `agenda/` on production, `agenda-preview/` on deploy
-previews/branch deploys (so testing never touches real data). `state.json` = everything the app
+**Data** lives in the PRIVATE R2 bucket: `agenda/` on production, `agenda-test/` on deploy
+previews/branch deploys (so testing never touches real data). The prefix comes from
+`context.deploy.context` at request time — `process.env.CONTEXT` is build-time only and is unset
+in functions. The first launch (Nov 30 2026) saved under `agenda-preview/` by mistake; production
+falls back to reading that until each file is re-saved under `agenda/`, then it can be deleted. `state.json` = everything the app
 shows; `users.json` = team, PIN hashes (scrypt), invite-token hashes — never sent to the browser.
 
 **Sign-in:** an admin taps Invite on the Team tab → a 14-day link (emailed if the Apps Script is set

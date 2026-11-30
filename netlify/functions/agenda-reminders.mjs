@@ -1,14 +1,15 @@
 // Every morning: if a leadership meeting is 2 days away (Monday for a Wednesday meeting),
 // email each person their open to-dos, once per meeting. Needs the church Apps Script
 // (AGENDA_SCRIPT_URL / AGENDA_SCRIPT_SECRET); without it this does nothing.
-import { readUsers, readState, changeState, leadershipMeetings, todayET, scriptReady, sendEmail } from "../lib/agenda.mjs";
+import { readUsers, readState, changeState, leadershipMeetings, todayET, scriptReady, sendEmail, setDeployContext } from "../lib/agenda.mjs";
 
 export const config = { schedule: "0 12 * * *" }; // 12:00 UTC = 7 or 8 AM Eastern
 
 const SITE = "https://mtzionhouseofprayer.org";
 const DAYS_BEFORE = 2;
 
-export default async () => {
+export default async (req, context) => {
+  setDeployContext(context?.deploy?.context || "production"); // scheduled runs only happen on the live site
   if (!scriptReady()) return new Response("email not set up");
   const today = todayET();
   const state = await readState();
