@@ -6,6 +6,26 @@
   directory = "netlify/functions"
 
 # Internal files that live in the repo but shouldn't be served as web pages
+# The old WordPress podcast feed (Apple Podcasts reads it through FeedBurner at
+# feeds.feedburner.com/MtZionHouseOfPrayer). Send any old feed address to the new
+# feed; its <itunes:new-feed-url> tells Apple/Spotify to switch to it for good.
+[[redirects]]
+  from = "/"
+  query = {feed = ":feed"}
+  to = "/podcast.xml"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/feed"
+  to = "/podcast.xml"
+  status = 301
+
+[[redirects]]
+  from = "/feed/*"
+  to = "/podcast.xml"
+  status = 301
+
 [[redirects]]
   from = "/CLAUDE.md"
   to = "/404.html"

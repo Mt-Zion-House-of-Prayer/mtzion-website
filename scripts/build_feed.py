@@ -56,6 +56,7 @@ feed = f"""<?xml version="1.0" encoding="UTF-8"?>
     <title>{escape(cfg['title'])}</title>
     <link>{site}/sermons.html</link>
     <atom:link href="{site}/podcast.xml" rel="self" type="application/rss+xml"/>
+    <itunes:new-feed-url>{site}/podcast.xml</itunes:new-feed-url>
     <language>{cfg['language']}</language>
     <description>{escape(cfg['description'])}</description>
     <itunes:subtitle>{escape(cfg['subtitle'])}</itunes:subtitle>

@@ -93,6 +93,13 @@ Apple Podcasts / Spotify poll that feed. Each sermon's `guid` is its permanent
 episode ID — never change or reuse one, or apps re-download/duplicate episodes.
 `size` (bytes) and `length` should be set for every entry.
 
+The show already exists on Apple Podcasts (id1484747751, created under WordPress) and
+used to read `feeds.feedburner.com/MtZionHouseOfPrayer`, whose source was the old
+WordPress feed. `netlify.toml` 301-redirects old feed addresses (`/?feed=...`, `/feed/*`)
+to `/podcast.xml`, and the feed carries `<itunes:new-feed-url>` so apps move to it for
+good. The 10 episodes Apple already had keep their old WordPress guids
+(`https://mtzionhouseofprayer.org/?post_type=wpfc_sermon&p=...`) so they don't duplicate.
+
 "Subscribe: Apple Podcasts · Spotify" links appear on the Sermons page, the home
 page's Latest sermon box, and the footer — but only once `apple_url` /
 `spotify_url` are filled in `data/podcast.json` (show-level links, not per sermon). Cover art:
