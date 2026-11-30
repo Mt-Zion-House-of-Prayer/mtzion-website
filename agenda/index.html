@@ -34,7 +34,7 @@ body{background:var(--bg);color:var(--text);font:500 17px/1.55 var(--body);margi
 .site-header .in{max-width:560px;margin:0 auto;padding-block:12px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;align-items:center;justify-content:space-between;gap:12px}
 .logo{height:46px;width:auto;display:block}
 .logo.on-dark{display:none}
-.wrap{max-width:560px;margin:0 auto;padding-block:22px 120px;
+.wrap{max-width:560px;margin:0 auto;padding-block:22px 180px;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
   display:flex;flex-direction:column;gap:22px}
 h1,h2,h3{font-family:var(--display);font-weight:400;color:var(--ink);margin:0;text-wrap:balance;line-height:1.25}
@@ -82,12 +82,12 @@ button.link:hover{text-decoration:underline}
 button:disabled{opacity:.45;cursor:default}
 .empty{background:var(--tile);border-radius:12px;padding:20px;text-align:center;color:var(--muted);font-style:italic}
 .empty strong{font-style:normal;color:var(--ink)}
-.fab{position:fixed;left:0;right:0;bottom:0;padding:12px max(16px,env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
-  background:linear-gradient(to top,var(--bg) 60%,transparent);display:flex;justify-content:center;z-index:5}
+.fab{position:fixed;left:0;right:0;bottom:0;padding:12px max(16px,env(safe-area-inset-right,0px)) calc(72px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px)); /* room for Netlify's free-plan badge below */
+  background:linear-gradient(to top,var(--bg) 75%,transparent);display:flex;justify-content:center;z-index:5}
 .fab button{width:100%;max-width:528px;font-size:16px;padding:18px;border-radius:4px;box-shadow:0 6px 20px rgb(0 0 0 / .18)}
 .sheet-bg{position:fixed;inset:0;background:rgb(20 15 12 / .5);z-index:20;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:var(--surface);width:100%;max-width:560px;max-height:92%;overflow:auto;border-radius:16px 16px 0 0;border-top:4px solid var(--accent);
-  padding:20px max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:14px}
+  padding:20px max(16px,env(safe-area-inset-right,0px)) calc(76px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:14px}
 .sheet h3{font-size:24px}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:15px;color:var(--ink)}
 label small{font-weight:400;color:var(--muted)}
@@ -97,7 +97,7 @@ textarea{min-height:90px;resize:vertical}
 .btns{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
 .notice{background:var(--accent-soft);border-radius:12px;padding:12px 14px;font-size:15px;color:var(--ink)}
 .err{color:var(--danger);font-size:14px}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:600;z-index:30}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:600;z-index:30}
 .past{display:flex;flex-direction:column;gap:12px}
 .past details{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 .past summary{cursor:pointer;font:400 19px/1.3 var(--display);color:var(--ink)}
