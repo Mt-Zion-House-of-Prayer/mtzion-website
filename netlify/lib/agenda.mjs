@@ -43,7 +43,9 @@ async function getObj(name) {
       return { data: JSON.parse(raw), etag: createHash("md5").update(raw).digest("hex") };
     } catch (e) { if (e.code === "ENOENT") return null; throw e; }
   }
-  const res = await fetch(presign("GET", key, { bucket: privateBucket(), expires: 60 }));
+  // identity: R2 gzips these on the fly and then returns a weak ETag (W/"…"), which If-Match
+  // never accepts, so every save after the first would fail. Uncompressed reads get a strong ETag.
+  const res = await fetch(presign("GET", key, { bucket: privateBucket(), expires: 60 }), { headers: { "accept-encoding": "identity" } });
   if (res.status === 404) {
     if (!isProduction() || env("AGENDA_PREFIX")) return null;
     // not yet moved: read the copy saved under the old prefix; the next save writes it under agenda/
