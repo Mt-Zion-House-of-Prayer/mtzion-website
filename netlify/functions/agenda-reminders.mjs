@@ -16,7 +16,8 @@ export default async (req, context) => {
   const meeting = state.docs["config/meeting"] || {};
   const target = new Date(today + "T12:00:00Z"); target.setUTCDate(target.getUTCDate() + DAYS_BEFORE);
   const targetIso = target.toISOString().slice(0, 10);
-  const next = leadershipMeetings(meeting, today, 2).find(m => m.date === targetIso);
+  const held = Object.entries(state.docs).filter(([p, v]) => p.startsWith("past/") && (v.type || "leadership") === "leadership").map(([, v]) => v);
+  const next = leadershipMeetings(meeting, today, 2).find(m => m.date === targetIso && !held.some(p => p.ym ? p.ym === m.ym : p.date === m.date)); // not if it already met early
   if (!next) return new Response("no meeting in " + DAYS_BEFORE + " days");
   if ((state.docs["config/reminders"] || {}).sentFor === next.date) return new Response("already sent");
 

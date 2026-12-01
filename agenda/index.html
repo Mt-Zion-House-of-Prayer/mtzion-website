@@ -457,7 +457,8 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
   function upcoming(n) {
     const today = todayISO(), out = [];
     let ym = ymOf(new Date());
-    for (let i = 0; i < 8; i++, ym = ymAdd(ym, 1)) { const o = occurrence(ym); if (o.date >= today) out.push(o); } // yyyy-mm-dd compare
+    const held = (o) => (S.past || []).some(p => typeOf(p.type) === "leadership" && (p.ym ? p.ym === o.ym : p.date === o.date));
+    for (let i = 0; i < 8; i++, ym = ymAdd(ym, 1)) { const o = occurrence(ym); if (o.date >= today && !held(o)) out.push(o); } // yyyy-mm-dd compare
     for (const x of ((S.meeting && S.meeting.extras) || [])) if (x.date >= today)
       out.push({ key:"x-" + x.id, extraId:x.id, type:typeOf(x.type), date:x.date, time:x.time || "19:00", location:x.location || "Church", title:x.title || "", chairman:"", minutes:"" });
     out.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
@@ -901,6 +902,13 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
       const group = (title, ...kids) => el("div", {style: "display:flex;flex-direction:column;gap:10px"}, el("h4", {style: "margin:6px 0 0"}, title), ...kids);
       const label = (id, top, field) => el("label", {for: id}, el("span", null, top), field);
       const kids = [], read = [];
+      const dt = el("input", {id: "pe-date", type: "date", value: p.date || ""});
+      kids.push(label("pe-date", "Meeting date", dt));
+      read.push(o => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dt.value)) return;
+        if (lead && !p.ym && p.date) o.ym = p.date.slice(0, 7); // keep which month's meeting this was
+        o.date = dt.value;
+      });
       if (lead) {
         const names = [...new Set([...leaders(), ...(p.present || []), ...(p.absent || [])])];
         const boxes = names.map((n, i) => ({ n, cb: el("input", {type: "checkbox", id: "pe-present-" + i, checked: (p.present || []).includes(n), style: "width:22px;height:22px;accent-color:var(--accent)"}) }));
@@ -1312,8 +1320,18 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
   async function startMeeting(o) {
     if (!o) return;
     S.schedMonth = null; // the schedule defaults to the month after the meeting
-    await write(S.db.doc("live/current").set({ startedAt: Date.now(), type: o.type, title: o.title || "", date: o.date, time: o.time, location: o.location,
+    const today = todayISO(), moved = o.date !== today;
+    // Meeting on a different day than planned (e.g. Monday instead of Wednesday): it happens today,
+    // so the minutes get today's date and that month's meeting moves to today in the calendar.
+    if (moved && o.ym) {
+      const overrides = { ...((S.meeting && S.meeting.overrides) || {}) };
+      overrides[o.ym] = { ...(overrides[o.ym] || {}), date: today };
+      delete overrides[o.ym].skip;
+      await write(saveMeetingConfig({ overrides }));
+    }
+    await write(S.db.doc("live/current").set({ startedAt: Date.now(), type: o.type, title: o.title || "", date: today, time: o.time, location: o.location, ym: o.ym || null,
       chairman: o.chairman || "", minutes: o.minutes || "", extraId: o.extraId || null, present: [], notes: "", startedBy: S.myId || null }));
+    if (moved) toast(`Started today. The ${o.ym ? MONTHS[parseISO(o.date).getMonth()] + " " : ""}meeting is now dated ${shortDate(today)}.`);
   }
 
   async function adjourn() {
@@ -1331,7 +1349,7 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
     const date = L.date || todayISO();
     const id = date + "-" + Date.now().toString(36);
     await S.db.doc("past/" + id).set({
-      type: T, title: L.title || "", date, time: L.time || "", location: L.location || "",
+      type: T, title: L.title || "", date, ym: L.ym || null, time: L.time || "", location: L.location || "",
       chairman: isLead ? (L.chairman || "") : "", minutes: isLead ? (L.minutes || "") : "",
       present: isLead ? present : [], absent: isLead ? leaders().filter(nm => !present.includes(nm)) : [],
       headcount: isLead ? null : (L.headcount ?? null), leader: L.leader || "", topic: L.topic || "",
