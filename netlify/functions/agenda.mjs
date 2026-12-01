@@ -193,6 +193,8 @@ function applyOp(s, op, me, users, effects) {
     // only the chairman / minutes taker (or an admin) runs the meeting; everyone else follows along
     const m = s.docs["config/meeting"] || {}, L = s.docs["live/current"] || {};
     const runners = [m.chairman, m.minutes, L.chairman, L.minutes, ...Object.values(m.overrides || {}).flatMap(o => [o.chairman, o.minutes])];
+    const was = s.docs[p];
+    if (coll === "past" && was) runners.push(was.chairman, was.minutes); // whoever ran that meeting can fix its minutes later
     if (!me.admin && !runners.includes(me.name)) throw new HttpError(403, "Only the chairman or the minutes taker can change the meeting.");
   }
   const before = s.docs[p];

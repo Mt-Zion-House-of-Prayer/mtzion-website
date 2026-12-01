@@ -274,6 +274,7 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
   const leaders = () => (S.meeting && Array.isArray(S.meeting.leaders)) ? S.meeting.leaders : [];
   // Roles: the chairman starts the meeting; the minutes taker (or chairman) takes the notes.
   // Admins can step in for either. Everyone else follows along.
+  const canEditPast = (p) => S.canWrite && (S.isAdmin || [S.meeting?.chairman, S.meeting?.minutes, p.chairman, p.minutes].includes(S.myName));
   const canRunNow = () => S.canWrite && (S.isAdmin || [S.live ? S.live.chairman : S.meeting?.chairman, S.live ? S.live.minutes : S.meeting?.minutes].includes(S.myName));
   const mayStart = (o) => S.canWrite && !!o && (S.isAdmin || (o.type === "leadership" ? o.chairman : S.meeting?.chairman) === S.myName);
 
@@ -795,6 +796,8 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
       el("ul", null, p.doneTodos.map(t => el("li", null, t.text, t.owner ? el("span", {class:"decision"}, t.owner) : null)))));
     if (p.notes) box.append(el("div", null, el("h4", null, "Other notes"), el("div", {style:"white-space:pre-wrap;color:var(--ink)"}, p.notes)));
     if (p.carried?.length) box.append(el("div", {class:"k"}, `${plural(p.carried.length, "item")} carried over to the next meeting.`));
+    if (p.editedAt) box.append(el("div", {class:"k"}, `Edited${p.editedBy ? " by " + p.editedBy : ""} on ${shortDate(iso(new Date(p.editedAt)))}`));
+    if (canEditPast(p)) box.append(el("div", null, el("button", {type:"button", onclick: () => openPastSheet(p)}, "Edit minutes")));
     return box;
   }
   function renderMinutes() {
@@ -886,6 +889,53 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
         el("label", {for:"f-text"}, "What should we talk about?", text),
         el("label", {for:"f-note"}, el("span", null, "Details ", el("small", null, "(optional)")), note),
         el("div", {class:"row2"}, el("label", {for:"f-meeting"}, "For", mt), el("label", {for:"f-who"}, "From", who)), err, btns(close, existing ? "Save changes" : "Add to agenda"));
+    });
+  }
+
+  // Fix the minutes after a meeting: attendance, decisions, notes. The service schedule isn't
+  // here because it was already written to the spreadsheet when the meeting adjourned.
+  function openPastSheet(p) {
+    openSheet("Edit minutes", (close) => {
+      const lead = typeOf(p.type) === "leadership";
+      const area = (id, v, rows, ph) => { const t = el("textarea", {id, rows: String(rows || 2), maxlength: "4000", placeholder: ph || "", style: "min-height:52px"}); t.value = v || ""; return t; };
+      const group = (title, ...kids) => el("div", {style: "display:flex;flex-direction:column;gap:10px"}, el("h4", {style: "margin:6px 0 0"}, title), ...kids);
+      const label = (id, top, field) => el("label", {for: id}, el("span", null, top), field);
+      const kids = [], read = [];
+      if (lead) {
+        const names = [...new Set([...leaders(), ...(p.present || []), ...(p.absent || [])])];
+        const boxes = names.map((n, i) => ({ n, cb: el("input", {type: "checkbox", id: "pe-present-" + i, checked: (p.present || []).includes(n), style: "width:22px;height:22px;accent-color:var(--accent)"}) }));
+        kids.push(group("Present", el("div", {style: "display:flex;flex-wrap:wrap;gap:8px 18px"},
+          boxes.map(({n, cb}) => el("label", {for: cb.id, style: "flex-direction:row;align-items:center;gap:8px"}, cb, n)))));
+        read.push(o => { o.present = boxes.filter(b => b.cb.checked).map(b => b.n); o.absent = boxes.filter(b => !b.cb.checked).map(b => b.n); });
+      } else {
+        const hc = el("input", {id: "pe-head", type: "number", min: "0", inputmode: "numeric", value: p.headcount ?? ""});
+        const ld = el("input", {id: "pe-leader", maxlength: "100", value: p.leader || ""});
+        const tp = el("input", {id: "pe-topic", maxlength: "300", value: p.topic || ""});
+        kids.push(el("div", {class: "row2"}, label("pe-head", "Attendance", hc), label("pe-leader", "Led by", ld)),
+          label("pe-topic", typeOf(p.type) === "mens" ? "Topic" : "Purpose", tp));
+        read.push(o => { o.headcount = hc.value === "" ? null : Math.max(0, parseInt(hc.value, 10) || 0); o.leader = ld.value.trim(); o.topic = tp.value.trim(); });
+      }
+      const listEdit = (key, title, fields) => {
+        const rows = p[key] || []; if (!rows.length) return;
+        const ui = rows.map((r, i) => fields.map(([f, top, ph]) => [f, area(`pe-${key}-${i}-${f}`, r[f], 2, ph), top]));
+        kids.push(group(title, rows.map((r, i) => el("div", {style: "display:flex;flex-direction:column;gap:8px;padding-left:10px;border-left:3px solid var(--line)"},
+          el("div", {style: "font-weight:600"}, r.text), ui[i].map(([, t, top]) => label(t.id, top, t))))));
+        read.push(o => { o[key] = rows.map((r, i) => { const n = { ...r }; for (const [f, t] of ui[i]) n[f] = t.value.trim(); return n; }); });
+      };
+      listEdit("resolved", "Resolved", [["resolution", "Decision"], ["notes", "Notes"]]);
+      listEdit("discussed", "Discussed, still open", [["notes", "Notes"]]);
+      listEdit("handedOff", "Handed off to a to-do", [["notes", "Notes"]]);
+      listEdit("dropped", "Dropped", [["reason", "Why"]]);
+      const notes = area("pe-notes", p.notes, 4, "Anything else from the meeting");
+      kids.push(group("Other notes", notes));
+      read.push(o => { o.notes = notes.value.trim(); });
+      const err = el("div", {class: "err", role: "alert"});
+      return form(async () => {
+        const o = {}; read.forEach(f => f(o));
+        o.editedAt = Date.now(); o.editedBy = S.myName || "";
+        try { await S.db.doc("past/" + p.id).update(o); close(); toast("Minutes saved"); }
+        catch (x) { err.textContent = writeError(x); }
+      }, ...kids, err, btns(close, "Save minutes"));
     });
   }
 
