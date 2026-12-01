@@ -132,6 +132,7 @@ td.up-act button{margin-left:4px}
 tr.skipped .up-date,tr.skipped .up-title{color:var(--muted);text-decoration:line-through}
 .tag{font:700 10px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;padding:3px 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
 .filters .chip{padding:8px 12px;font-size:14px}
+.update-bar{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));z-index:60;background:var(--accent);color:var(--accent-ink);border:0;border-radius:12px;padding:14px 16px;font:600 15px/1.3 var(--body);text-transform:none;letter-spacing:0;box-shadow:0 6px 20px rgba(0,0,0,.18)}
 .seg{gap:0}.seg .chip{flex:1;border-radius:0;justify-content:center}.seg .chip:first-child{border-radius:999px 0 0 999px}.seg .chip:last-child{border-radius:0 999px 999px 0}
 .item .pick{width:24px;height:24px;margin:2px 0 0;padding:0;accent-color:var(--accent)}
 .item.unpicked{background:var(--tile);border-color:transparent}
@@ -1135,7 +1136,7 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
           : el("p", {class:"lede"}, "Email isn't set up yet, so invites are links you copy and send yourself, and no to-do emails or reminders go out. Setup steps are in apps-script/Agenda.gs.")));
     }
     wrap.append(el("div", {class:"count", style:"margin-top:10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"},
-      `Signed in as ${S.myName || "you"}`, el("button", {type:"button", class:"link", onclick:signOut}, "Sign out")));
+      `Signed in as ${S.myName || "you"}`, el("button", {type:"button", class:"link", onclick:() => location.reload()}, "Refresh app"), el("button", {type:"button", class:"link", onclick:signOut}, "Sign out")));
     box.append(wrap);
   }
   const ORD = ["", "1st", "2nd", "3rd", "4th", "5th"];
@@ -1483,7 +1484,27 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
     finally { refreshing = false; }
   }
   setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 8000);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { refresh(); checkForUpdate(); } });
+  addEventListener("pageshow", (e) => { if (e.persisted) checkForUpdate(); });
+
+  // New version of the app? A phone's home-screen app doesn't reload when it's reopened (iOS keeps
+  // the old page in memory and has no pull-to-refresh), so the page checks its own ETag whenever it
+  // comes back to the front, and reloads itself when it's safe (nothing being typed, no sheet open).
+  let pageTag = null, updateReady = false;
+  const pageTagNow = async () => { try { const r = await fetch("/agenda/", { method:"HEAD", cache:"no-store" }); return r.ok ? r.headers.get("etag") : null; } catch { return null; } };
+  const busy = () => Object.keys(pending).length > 0 || !!$("sheet-root").firstChild || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "");
+  async function checkForUpdate() {
+    const t = await pageTagNow(); if (!t) return;
+    if (!pageTag) { pageTag = t; return; }
+    if (t === pageTag) return;
+    if (!busy()) { location.reload(); return; }
+    if (updateReady) return;
+    updateReady = true;
+    const bar = el("button", {type:"button", class:"update-bar", onclick:() => location.reload()}, "A new version of the agenda is ready. Tap to refresh.");
+    document.body.append(bar);
+  }
+  checkForUpdate();
+  setInterval(() => { if (document.visibilityState === "visible") checkForUpdate(); }, 5 * 60000);
 
   async function signOut() {
     try { await api("logout"); } catch {}
