@@ -66,6 +66,7 @@ ol.items{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;g
 .item .text{font-weight:600;color:var(--ink);overflow-wrap:anywhere;padding-top:3px}
 .item .note{grid-column:2;color:var(--text);font-size:15px;overflow-wrap:anywhere;white-space:pre-wrap}
 .item .meta{grid-column:2;color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.item.closed{grid-template-columns:minmax(0,1fr)}.item.closed>*{grid-column:1}
 .item.done{background:var(--ok-soft);border-color:transparent}
 .item.done .text{text-decoration:line-through;text-decoration-thickness:1px;color:var(--muted)}
 .item.done .num{color:var(--ok);background:var(--surface)}
@@ -131,6 +132,7 @@ td.up-act button{margin-left:4px}
 tr.skipped .up-date,tr.skipped .up-title{color:var(--muted);text-decoration:line-through}
 .tag{font:700 10px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;padding:3px 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
 .filters .chip{padding:8px 12px;font-size:14px}
+.seg{gap:0}.seg .chip{flex:1;border-radius:0;justify-content:center}.seg .chip:first-child{border-radius:999px 0 0 999px}.seg .chip:last-child{border-radius:0 999px 999px 0}
 .item .pick{width:24px;height:24px;margin:2px 0 0;padding:0;accent-color:var(--accent)}
 .item.unpicked{background:var(--tile);border-color:transparent}
 .item.picked{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
@@ -145,6 +147,7 @@ tr.skipped .up-date,tr.skipped .up-title{color:var(--muted);text-decoration:line
 .pos{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font:700 12px/1 var(--body);margin-right:6px;vertical-align:1px}
 .link.drop{color:var(--muted);font-size:14px}
 .tag.old{background:var(--tile);color:var(--danger)}
+.tag.muted{background:var(--tile);color:var(--muted,#6b6b6b)}
 .handout{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--tile);border-radius:12px;padding:12px 14px}
 .handout strong{color:var(--ink)}
 .member{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
@@ -370,17 +373,34 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
   }
 
   // ================= Agenda (running list) =================
+  // Items that came off the agenda: resolved, handed off to a to-do, or dropped. Newest first.
+  const closedAt = (i) => i.resolvedAt || i.handedAt || i.droppedAt || 0;
+  const closedItems = () => S.items.filter(i => ["resolved", "handed", "dropped", "archived"].includes(i.status)).sort((a, b) => closedAt(b) - closedAt(a));
+  function closedKind(i) {
+    if (i.status === "dropped") return { tag: "Dropped", line: i.dropReason ? "Why: " + i.dropReason : "", when: i.droppedAt };
+    if (i.handedTo && (i.status === "handed" || !i.resolvedAt)) return { tag: "Handed off", line: `To-do for ${i.handedTo}`, when: i.handedAt };
+    return { tag: "Resolved", line: i.resolution ? "Decision: " + i.resolution : "", when: i.resolvedAt };
+  }
+  function showMinutes(id) { S.minutesOpen = id; location.hash = "#minutes"; }
+
   function renderAgenda() {
     const box = $("view-agenda"); box.replaceChildren();
-    const f = S.agendaFilter || "all";
-    const items = f === "all" ? open() : openFor(f);
+    const f = S.agendaFilter || "all", done = S.agendaView === "resolved";
+    const byType = (list) => f === "all" ? list : list.filter(i => typeOf(i.meeting) === f);
     const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
-    wrap.append(el("p", {class:"lede"}, "Anyone can add an item any time. Items stay here until they're marked resolved in a meeting."));
+    const nClosed = closedItems().length;
+    wrap.append(el("div", {class:"chips seg", role:"group", "aria-label":"Which items"},
+      [["open", "Open", open().length], ["resolved", "Resolved", nClosed]].map(([k, lbl, c]) =>
+        el("button", {type:"button", class:"chip", "aria-pressed": (done ? "resolved" : "open") === k ? "true" : "false", onclick:() => { S.agendaView = k; renderAll(); }}, `${lbl} ${c}`))));
+    wrap.append(el("p", {class:"lede"}, done ? "Everything that has come off the agenda, newest first: resolved, handed off to a to-do, or dropped."
+      : "Anyone can add an item any time. Items stay here until they're marked resolved in a meeting."));
     wrap.append(el("div", {class:"chips filters", role:"group", "aria-label":"Show items for"},
       [["all", "All"], ...Object.entries(TYPES).map(([k, t]) => [k, t.short])].map(([k, lbl]) => {
-        const c = k === "all" ? open().length : openFor(k).length;
+        const c = k === "all" ? (done ? nClosed : open().length) : (done ? closedItems().filter(i => typeOf(i.meeting) === k).length : openFor(k).length);
         return el("button", {type:"button", class:"chip", "aria-pressed": f === k ? "true" : "false", onclick:() => { S.agendaFilter = k; renderAll(); }}, `${lbl} ${c}`);
       })));
+    if (done) { renderResolved(wrap, byType(closedItems())); box.append(wrap); return; }
+    const items = byType(open());
     if (!S.loaded.items) wrap.append(el("div", {class:"empty"}, "Loading items…"));
     else if (!items.length) wrap.append(el("div", {class:"empty"}, "Nothing on the agenda. Tap ", el("strong", null, "Add an agenda item"), " when something comes to mind."));
     else {
@@ -409,6 +429,36 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
       wrap.append(ol);
     }
     box.append(wrap);
+  }
+
+  function renderResolved(wrap, all) {
+    const search = el("input", {id:"r-search", type:"search", placeholder:"Search past items", autocomplete:"off", value: S.resolvedQuery || ""});
+    search.addEventListener("input", () => { S.resolvedQuery = search.value; renderAll(); });
+    wrap.append(search);
+    const q = (S.resolvedQuery || "").trim().toLowerCase();
+    const list = q ? all.filter(i => [i.text, i.note, i.resolution, i.dropReason, i.handedTo, i.who, ...(Array.isArray(i.history) ? i.history.map(h => h.notes) : [])].filter(Boolean).join(" ").toLowerCase().includes(q)) : all;
+    if (!S.loaded.items) { wrap.append(el("div", {class:"empty"}, "Loading items…")); return; }
+    if (!list.length) { wrap.append(el("div", {class:"empty"}, q ? "Nothing matches that search." : "Nothing resolved yet. Items show up here once a meeting resolves, hands off, or drops them.")); return; }
+    const shown = list.slice(0, S.resolvedMore ? 1000 : 50);
+    const ol = el("ol", {class:"items"});
+    for (const it of shown) {
+      const k = closedKind(it), t = typeOf(it.meeting);
+      const past = it.meetingId && (S.past || []).find(p => p.id === it.meetingId);
+      const li = el("li", {class:"item closed"},
+        el("span", {class:"text"}, it.text, " ", el("span", {class:"tag" + (k.tag === "Resolved" ? "" : " muted")}, k.tag)),
+        k.line ? el("span", {class:"note"}, k.line) : null,
+        historyBlock(it),
+        el("span", {class:"meta"}, [t !== "leadership" ? TYPES[t].label : null, k.when ? `${k.tag} ${msDate(k.when)}` : null, it.who ? `From ${it.who}` : null].filter(Boolean).join(" · ")));
+      const acts = [];
+      if (past) acts.push(el("button", {type:"button", onclick:() => showMinutes(past.id)}, "See minutes"));
+      if (S.isAdmin && it.status !== "resolved" && it.status !== "handed")
+        acts.push(el("button", {type:"button", onclick:() => confirmSheet("Put this back on the agenda?", `“${it.text}” goes back on the open list.`, "Put it back",
+          () => S.db.doc("items/" + it.id).update({ status:"open", order: S.items.reduce((m, i) => Math.max(m, i.order || 0), 0) + 1 }))}, "Put back on agenda"));
+      if (acts.length) li.append(el("div", {class:"actions"}, acts));
+      ol.append(li);
+    }
+    wrap.append(ol);
+    if (list.length > shown.length) wrap.append(el("button", {type:"button", onclick:() => { S.resolvedMore = true; renderAll(); }}, `Show all ${list.length}`));
   }
 
   // ================= To-dos =================
@@ -806,10 +856,11 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
     const wrap = el("div", {class:"past"});
     if (!S.past.length) wrap.append(el("div", {class:"empty"}, "Minutes from each meeting show up here after you adjourn."));
     S.past.forEach((p, i) => {
-      const d = el("details", {open: i === 0 ? true : null}, el("summary", null, longDate(p.date) || "Meeting", el("div", {class:"up-sub", style:"font-family:var(--body);font-size:14px"}, p.title || TYPES[typeOf(p.type)].label)), el("div", {style:"margin-top:12px"}, minutesView(p)));
+      const d = el("details", {open: (S.minutesOpen ? p.id === S.minutesOpen : i === 0) ? true : null, id: "past-" + p.id}, el("summary", null, longDate(p.date) || "Meeting", el("div", {class:"up-sub", style:"font-family:var(--body);font-size:14px"}, p.title || TYPES[typeOf(p.type)].label)), el("div", {style:"margin-top:12px"}, minutesView(p)));
       wrap.append(d);
     });
     box.append(wrap);
+    if (S.minutesOpen && view === "minutes") { const t = $("past-" + S.minutesOpen); S.minutesOpen = null; if (t) setTimeout(() => t.scrollIntoView({block:"start"}), 0); }
   }
 
   // ================= sheets =================
