@@ -629,8 +629,7 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
         const id = `sun-${key}-${r.date}`;
         const tag = r.fromDefault[key] ? el("span", {class:"saved", style:"text-transform:none;letter-spacing:0"}, " · default") : null;
         if (!canEdit) return el("div", null, el("label", null, label, tag), el("div", {class:"ro"}, r[key] || "—"));
-        const sel = nameField(id, r[key], "—");
-        sel.addEventListener("change", () => setSunday(r.date, key, sel.value));
+        const sel = nameOrOther(id, r[key], (v) => setSunday(r.date, key, v));
         return el("label", {for:id}, el("span", null, label, tag), sel);
       };
       list.append(el("div", {class:"sun"}, el("div", {class:"d"}, `Sunday, ${MONTHS[d.getMonth()]} ${d.getDate()}`, el("span", {class:"saved", style:"margin-left:8px"}, `${ORD[Math.ceil(d.getDate() / 7)]} Sunday`)), cell("message", "Message"), cell("moderator", "Moderator")));
@@ -826,6 +825,31 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
       el("div", {class:"btns"}, el("button", {type:"button", onclick:close}, "Go back"),
         el("button", {type:"button", class:"primary", onclick: async () => { close(); await write(fn()); }}, yes))));
   }
+  // A name dropdown that also allows "Someone else…" (a guest speaker, another church member).
+  // While someone is typing a custom name, `typingOther` keeps the text box through live refreshes.
+  const typingOther = {};
+  function nameOrOther(id, current, onPick) {
+    if (id in typingOther) {
+      const box = el("input", {id, value: typingOther[id], placeholder: "Type a name", autocomplete: "off", enterkeyhint: "done"});
+      const done = () => {
+        if (!(id in typingOther)) return;
+        const v = box.value.trim(); delete typingOther[id];
+        if (v && v !== current) onPick(v); else renderAll();
+      };
+      box.addEventListener("input", () => { typingOther[id] = box.value; });
+      box.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); done(); } if (e.key === "Escape") { delete typingOther[id]; renderAll(); } });
+      box.addEventListener("blur", done);
+      setTimeout(() => { if (document.activeElement !== box && id in typingOther && !box.value) box.focus(); }, 0);
+      return box;
+    }
+    const sel = nameField(id, current, "—");
+    sel.append(el("option", {value: "__other"}, "Someone else…"));
+    sel.addEventListener("change", () => {
+      if (sel.value === "__other") { typingOther[id] = ""; renderAll(); }
+      else onPick(sel.value);
+    });
+    return sel;
+  }
   function nameField(id, current, placeholder) {
     const names = leaders();
     if (!names.length) return el("input", {id, value: current || "", placeholder: placeholder || "Name"});
@@ -983,8 +1007,7 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
       const cell = (key, label) => {
         const id = `rot-${key}-${k}`;
         if (!canEdit) return el("div", null, el("label", null, label), el("div", {class:"ro"}, r[key] || "—"));
-        const sel = nameField(id, r[key], "—");
-        sel.addEventListener("change", () => setRotation(k, key, sel.value));
+        const sel = nameOrOther(id, r[key], (v) => setRotation(k, key, v));
         return el("label", {for:id}, label, sel);
       };
       rows.append(el("div", {class:"sun"}, el("div", {class:"d"}, `${ORD[+k]} Sunday${k === "5" ? " (when there is one)" : ""}`), cell("message", "Message"), cell("moderator", "Moderator")));
