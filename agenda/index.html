@@ -254,6 +254,9 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .svc-num{font:700 15px/38px var(--body);color:var(--accent);min-width:18px;text-align:right}
 .svc-pf{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .svc-move{display:flex;flex-direction:column;gap:4px}.svc-move button{min-width:38px;padding:6px 8px}
+.svc-mini{grid-column:2;display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:10px 12px;background:var(--bg)}
+.svc-mini-h{font-weight:700;color:var(--ink);display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline}
+.svc-mini ol{margin:4px 0 0;padding-left:20px;font-size:14px}
 .svc-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 @media (max-width:430px){.pages{gap:4px}.pages a{font-size:13.5px;padding:9px 10px}.pages .lg{display:none}.pages .sm{display:inline}}
 .board{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
@@ -649,7 +652,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
         can("meetings") ? (item ? el("span", { class: "count" }, "On the meeting agenda") : el("button", { type: "button", onclick: async () => {
           const max = S.items.reduce((m, i) => Math.max(m, i.order || 0), 0);
           try {
-            const r = await S.db.collection("items").add({ text: `Plan the ${s.name} (${shortDate(s.date)})`, note: "The order of service is on the Special services page.", who: S.myName || "", meeting: "leadership", by: S.myId || null, createdAt: Date.now(), order: max + 1, status: "open" });
+            const r = await S.db.collection("items").add({ text: `${s.name} (${shortDate(s.date)})`, note: "", serviceId: id, who: S.myName || "", meeting: "leadership", by: S.myId || null, createdAt: Date.now(), order: max + 1, status: "open" });
             await save({ agendaItemId: r.id }); toast("Added to the meeting agenda.");
           } catch (x) { toast(writeError(x)); }
         } }, "Add to meeting agenda")) : null,
@@ -659,6 +662,28 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
           async () => { await write(S.db.doc("services/" + id).delete()); SV.open = null; renderServices(); }) }, "Delete")));
     }
     box.append(wrap);
+  }
+
+  // One line each: when/where, moderator, food, then the order of service (for the agenda PDF and the item card).
+  function svcSummary(s) {
+    const parts = (s.parts || []).filter(p => p.part);
+    return [
+      [s.date ? svcWhen(s) : null, s.time ? niceTime(s.time) : null, s.location].filter(Boolean).join(" · "),
+      s.moderator ? `Moderator: ${s.moderator}` : "Moderator: not chosen yet",
+      s.food && s.food !== "None" ? `Food: ${s.food}${s.foodNote ? ` (${s.foodNote})` : ""} · ${s.foodContact ? `${s.foodContact} lets the food people know` : "No one chosen to let the food people know"}` : "Food: none",
+      parts.length ? "Order of service: " + parts.map((p, i) => `${i + 1}. ${p.part}${p.who ? ` (${p.who})` : ""}`).join("  ") : "No order of service yet",
+    ];
+  }
+  function svcAgendaCard(it) {
+    if (!it.serviceId) return null;
+    const s = S.docs["services/" + it.serviceId];
+    if (!s) return el("span", {class:"note"}, "This special service was deleted.");
+    const [when, mod, food] = svcSummary(s), parts = (s.parts || []).filter(p => p.part);
+    return el("div", {class:"svc-mini"},
+      el("div", {class:"svc-mini-h"}, s.name, el("span", {class:"count"}, when)),
+      el("div", {class:"count"}, mod), el("div", {class:"count"}, food),
+      parts.length ? el("ol", null, parts.map(p => el("li", null, p.part, p.who ? el("span", {class:"count"}, ` · ${p.who}`) : null))) : el("div", {class:"count"}, "No order of service yet."),
+      can("services") ? el("button", {type:"button", class:"link", style:"align-self:flex-start", onclick:() => { SV.open = it.serviceId; location.hash = "#services"; scrollTo(0, 0); }}, "Open the plan →") : null);
   }
 
   function printService(s) {
@@ -1181,6 +1206,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
           el("span", {class:"num"}, String(i+1)),
           el("span", {class:"text"}, it.text),
           it.note ? el("span", {class:"note"}, it.note) : null,
+          svcAgendaCard(it),
           historyBlock(it),
           el("span", {class:"meta"}, itemMeta(it), waitingTag(it)));
         const acts = [];
@@ -1557,6 +1583,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
         el("span", {class:"num"}, String(i+1)),
         el("span", {class:"text"}, it.text),
         it.note ? el("span", {class:"note"}, it.note) : null,
+        svcAgendaCard(it),
         historyBlock(it),
         el("span", {class:"meta"}, itemMeta(it)),
         el("label", {class:"notes-field", for:nid}, el("span", null, "Minutes ", saved), ta),
@@ -2168,7 +2195,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     if (!agenda.length) { doc.setFont("helvetica", "italic"); mute(); doc.text("No agenda items.", M + 14, y); y += 20; }
     agenda.forEach((it, i) => {
       const txt = doc.splitTextToSize(it.text, R - M - 26);
-      const note = it.note ? doc.splitTextToSize(it.note, R - M - 26) : [];
+      const svc = it.serviceId && S.docs["services/" + it.serviceId];
+      const note = doc.splitTextToSize([it.note, ...(svc ? svcSummary(svc) : [])].filter(Boolean).join("\n"), R - M - 26);
       ensure(txt.length * 14 + note.length * 13 + 64);
       doc.setFont("helvetica", "bold"); red(); doc.text(`${i + 1}.`, M + 2, y);
       ink(); doc.text(txt, M + 22, y); y += txt.length * 14;
