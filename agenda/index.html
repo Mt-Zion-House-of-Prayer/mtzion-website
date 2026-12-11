@@ -920,6 +920,8 @@ details.fold:not([open]){gap:0}
     return out;
   }
   const isMember = (p) => !!(p.joined || "").trim();
+  // a family is named after its first person (usually the father): "Jack Carter family"
+  const famName = (f) => `${(f[0].name || "").trim()} family`;
   function dirView(wrap) {
     if (PD.err) { wrap.append(el("div", { class: "notice" }, PD.err, " ", el("button", { type: "button", class: "link", onclick: dirLoad }, "Try again"))); return; }
     if (!PD.people) { wrap.append(el("div", { class: "empty" }, "Opening the member list…")); return; }
@@ -940,7 +942,7 @@ details.fold:not([open]){gap:0}
       const bits = [p.cell || p.home, p.email, p.birth ? `Birthday ${p.birth}` : null, p.anniv ? `Anniversary ${p.anniv}` : null].filter(Boolean);
       return el("li", { class: "dir-p", tabindex: "0", role: "button", onclick: () => openPersonSheet(p), onkeydown: (e) => { if (e.key === "Enter") openPersonSheet(p); } },
         el("span", { class: "nm" }, p.name || "(no name)", isMember(p) ? el("span", { class: "badge" }, `Member${/\d/.test(p.joined) ? " · " + p.joined : ""}`) : null),
-        showFamily ? el("span", { class: "sub" }, `${lastName(showFamily[0].name)} family`) : null,
+        showFamily ? el("span", { class: "sub" }, `${famName(showFamily)}`) : null,
         bits.length ? el("span", { class: "sub" }, bits.join(" · ")) : null);
     };
     if (PD.view === "families") {
@@ -948,10 +950,10 @@ details.fold:not([open]){gap:0}
         const addr = (f.find(p => p.address) || {}).address || "";
         const text = f.map(p => Object.values(p).join(" ")).join(" ").toLowerCase();
         results.append(el("section", { class: "card dir-fam", "data-text": text, hidden: q && !text.includes(q) ? true : null },
-          el("div", { class: "dir-fh" }, el("h3", null, `${lastName(f[0].name)} family`), addr ? el("span", { class: "sub" }, addr) : null),
+          el("div", { class: "dir-fh" }, el("h3", null, `${famName(f)}`), addr ? el("span", { class: "sub" }, addr) : null),
           el("ul", { class: "dir-list" }, f.map(p => personLine(p))),
           el("div", { style: "display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap" },
-            el("button", { type: "button", class: "link", onclick: () => openPersonSheet(null, f) }, `+ Add to the ${lastName(f[0].name)} family`),
+            el("button", { type: "button", class: "link", onclick: () => openPersonSheet(null, f) }, `+ Add to the ${famName(f)}`),
             el("button", { type: "button", class: "link", style: "color:var(--muted)", onclick: () => confirmRemoveFamily(f) }, `Remove the whole family`))));
       }
     } else {
@@ -974,7 +976,7 @@ details.fold:not([open]){gap:0}
   // p: the person to edit (null = add). fam: the family to add to (null = a new family, or pick one)
   function openPersonSheet(p, fam) {
     const fams = dirFamilies();
-    openSheet(p ? p.name || "Person" : fam ? `Add to the ${lastName(fam[0].name)} family` : "Add a person", (close) => {
+    openSheet(p ? p.name || "Person" : fam ? `Add to the ${famName(fam)}` : "Add a person", (close) => {
       const err = el("div", { class: "err", role: "alert" });
       const ins = {};
       const fields = DIR_FIELDS.map(([k, label, help]) => {
@@ -989,7 +991,7 @@ details.fold:not([open]){gap:0}
       fields.splice(1, 0, el("label", { for: "dp-member", style: "flex-direction:row;align-items:center;gap:10px" }, memBox, "Member of Mt Zion"));
       const joinedOut = () => memBox.checked ? (ins.joined.value.trim() || (p && p.joined && !/\d/.test(p.joined) ? p.joined : "-")) : "";
       let famSel = null;
-      if (!p && !fam) famSel = el("select", { id: "dp-fam" }, el("option", { value: "" }, "A new family"), fams.map((f, i) => el("option", { value: String(i) }, `${lastName(f[0].name)} family (${f.map(x => x.name.split(" ")[0]).join(", ")})`)));
+      if (!p && !fam) famSel = el("select", { id: "dp-fam" }, el("option", { value: "" }, "A new family"), fams.map((f, i) => el("option", { value: String(i) }, `${famName(f)} (${f.map(x => x.name.split(" ")[0]).join(", ")})`)));
       return form(async () => {
         if (!ins.name.value.trim()) { err.textContent = "Type their name."; return; }
         try {
@@ -1002,7 +1004,7 @@ details.fold:not([open]){gap:0}
           } else {
             const f = fam || (famSel && famSel.value !== "" ? fams[+famSel.value] : null), lastP = f ? f[f.length - 1] : null;
             await dirSave({ op: "add", values: Object.fromEntries(DIR_FIELDS.map(([k]) => [k, k === "joined" ? joinedOut() : ins[k].value.trim()])), ...(lastP ? { after: { row: lastP.row, name: lastP.name } } : {}) });
-            toast(f ? `Added to the ${lastName(f[0].name)} family` : "Added as a new family");
+            toast(f ? `Added to the ${famName(f)}` : "Added as a new family");
           }
           close(); dirLoad();
         } catch (x) { err.textContent = x.message; }
@@ -1015,7 +1017,7 @@ details.fold:not([open]){gap:0}
     });
   }
   function confirmRemoveFamily(f) {
-    const fam = `${lastName(f[0].name)} family`;
+    const fam = `${famName(f)}`;
     openSheet(`Remove the ${fam}?`, (close) => {
       const err = el("div", { class: "err", role: "alert" });
       return el("div", { style: "display:flex;flex-direction:column;gap:14px" },
@@ -1301,26 +1303,32 @@ details.fold:not([open]){gap:0}
         oninput: (e) => { const t = e.target.value.toLowerCase(); for (const n of results.querySelectorAll("[data-text]")) n.hidden = !!t && !n.dataset.text.includes(t); } }),
       el("button", { type: "button", class: "link", onclick: () => rgLoad(true) }, RG.loading ? "Reading…" : "Re-read the spreadsheet")));
     const now = new Date(), nowN = now.getFullYear() * 100 + now.getMonth() + 1;
-    // one compact line per seat: office, then who holds it; term info underneath
-    const seatLine = (s) => {
-      const open = rgVacant(s.occupant), w = rgWhen(s.expires), past = w && w < nowN;
-      return el("li", { class: "dir-p", tabindex: "0", role: "button", "data-text": (s.office + " " + s.occupant).toLowerCase(), onclick: () => openOfficeSheet(s), onkeydown: (e) => { if (e.key === "Enter") openOfficeSheet(s); } },
-        el("span", { class: "nm" }, el("span", { class: "off-o" }, s.office),
-          el("span", { style: open ? "color:var(--muted);font-weight:400" : null }, open ? (s.occupant || "Empty") : s.occupant),
-          past ? el("span", { class: "badge" }, "Term ended") : null),
-        el("span", { class: "sub" }, [offEnds(s), s.term && !offIndef(s.term) ? `${s.term} term` : ""].filter(Boolean).join(" · ")));
-    };
     wrap.append(el("div", { class: "chips", role: "group", "aria-label": "Sort" }, [["office", "By office"], ["ending", "Ending soonest"], ["term", "Shortest term"]].map(([k, t]) =>
       el("button", { type: "button", class: "chip", "aria-pressed": String(OFF_SORT.by === k), onclick: () => { OFF_SORT.by = k; renderRecords(); } }, t)),
       el("button", { type: "button", class: "switch", role: "switch", "aria-checked": String(OFF_SORT.hideEmpty), style: "margin-left:auto", onclick: () => { OFF_SORT.hideEmpty = !OFF_SORT.hideEmpty; renderRecords(); } },
         el("span", { class: "track", "aria-hidden": "true" }, el("span", { class: "knob" })), `Hide empty seats (${offices.length - filled})`)));
-    // By office keeps the spreadsheet's order; the others put empty seats last and indefinite after dated ones
-    let list = offices.filter(s => !(OFF_SORT.hideEmpty && rgVacant(s.occupant)));
-    if (OFF_SORT.by !== "office") {
-      const key = OFF_SORT.by === "ending" ? (s) => rgWhen(s.expires) || 1e9 : (s) => offMonths(s.term);
-      list.sort((a, b) => rgVacant(a.occupant) - rgVacant(b.occupant) || key(a) - key(b) || (rgWhen(a.expires) || 1e9) - (rgWhen(b.expires) || 1e9) || a.office.localeCompare(b.office));
+    // cards like the other Records pages: by office, by when the term ends, or by term length
+    const list = offices.filter(s => !(OFF_SORT.hideEmpty && rgVacant(s.occupant)));
+    const groupsBy = [];
+    const put = (key, title, sub, s) => { let g = groupsBy.find(g => g.key === key); if (!g) groupsBy.push(g = { key, title, sub, seats: [] }); g.seats.push(s); };
+    if (OFF_SORT.by === "office") for (const s of list) put(s.office, s.office, offIndef(s.term) ? "Indefinite term" : `${s.term} term`, s);
+    else if (OFF_SORT.by === "ending") {
+      const sorted = list.slice().sort((a, b) => rgVacant(a.occupant) - rgVacant(b.occupant) || (rgWhen(a.expires) || 1e9) - (rgWhen(b.expires) || 1e9) || a.office.localeCompare(b.office));
+      for (const s of sorted) { const w = rgWhen(s.expires); put(rgVacant(s.occupant) ? "~empty" : w ? String(w) : "~indef", rgVacant(s.occupant) ? "Empty seats" : w ? `Ends ${s.expires}` : "Indefinite", w && w < nowN ? "Already ended" : "", s); }
+    } else {
+      const sorted = list.slice().sort((a, b) => rgVacant(a.occupant) - rgVacant(b.occupant) || offMonths(a.term) - offMonths(b.term) || (rgWhen(a.expires) || 1e9) - (rgWhen(b.expires) || 1e9) || a.office.localeCompare(b.office));
+      for (const s of sorted) put(rgVacant(s.occupant) ? "~empty" : offIndef(s.term) ? "~indef" : String(offMonths(s.term)), rgVacant(s.occupant) ? "Empty seats" : offIndef(s.term) ? "Indefinite term" : `${s.term} term`, "", s);
     }
-    results.append(el("ul", { class: "dir-list card" }, list.map(seatLine)));
+    const line = (s) => {
+      const open = rgVacant(s.occupant), w = rgWhen(s.expires), past = w && w < nowN, byOffice = OFF_SORT.by === "office";
+      return el("li", { class: "dir-p", tabindex: "0", role: "button", onclick: () => openOfficeSheet(s), onkeydown: (e) => { if (e.key === "Enter") openOfficeSheet(s); } },
+        el("span", { class: "nm" }, byOffice ? null : el("span", { class: "off-o" }, s.office),
+          el("span", { style: open ? "color:var(--muted);font-weight:400" : null }, open ? (s.occupant || "Empty") : s.occupant), past ? el("span", { class: "badge" }, "Term ended") : null),
+        el("span", { class: "sub" }, [byOffice || OFF_SORT.by === "term" ? offEnds(s) : "", !byOffice && OFF_SORT.by !== "term" && s.term && !offIndef(s.term) ? `${s.term} term` : ""].filter(Boolean).join(" · ")));
+    };
+    for (const g of groupsBy) results.append(el("section", { class: "card dir-fam", "data-text": (g.title + " " + g.seats.map(s => s.office + " " + s.occupant).join(" ")).toLowerCase() },
+      el("div", { class: "dir-fh" }, el("h3", null, g.title), el("span", { class: "sub" }, [g.sub, OFF_SORT.by === "office" ? "" : `${g.seats.length}`].filter(Boolean).join(" · "))),
+      el("ul", { class: "dir-list" }, g.seats.map(line))));
     wrap.append(results);
   }
   function openOfficeSheet(s) {
