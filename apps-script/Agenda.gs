@@ -380,7 +380,9 @@ function calDelete_(req) {
 }
 
 // One row per person/couple for the next 12 months, plus all-day events on the EVENTS calendar
-// that look like birthdays ("Name - Month D, YYYY"), so they can be moved where they belong.
+// that look like birthdays, so they can be moved where they belong. Caught: "Name - Month D, YYYY"
+// typed loosely ("Name - July, 10 2023", "Name: Jul 10th 2023", "Name – July 10 2023"), and any
+// all-day event repeating every year whose title says birthday, bday or anniversary.
 function bdayList_() {
   const now = new Date(), start = new Date(now.getTime() - 7 * 864e5), end = new Date(now.getTime() + 366 * 864e5);
   const seen = {}, out = [];
@@ -389,10 +391,14 @@ function bdayList_() {
     out.push({ id: e.getId(), title: e.getTitle(), date: ymd_(e.isAllDayEvent() ? e.getAllDayStartDate() : e.getStartTime()), recurring: e.isRecurringEvent() });
   });
   const months = 'jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec';
-  const looks = new RegExp('^.+?\\s*[-|,\\\\]\\s*(' + months + ')[a-z]*\\.?\\s+\\d{1,2}(st|nd|rd|th)?,?\\s*(19|20)\\d\\d\\s*$', 'i');
+  const looks = new RegExp('^.+?\\s*[-|,:\\\\\u2013\u2014]\\s*(' + months + ')[a-z]*\\.?,?\\s*\\d{1,2}(st|nd|rd|th)?,?\\s*(19|20)\\d\\d\\s*$', 'i');
+  const says = /\b(birthday|bday|b-day|anniversary)\b/i;
   const misfiled = [], seen2 = {};
   cal_('events').getEvents(start, end).forEach(function (e) {
-    if (!e.isAllDayEvent() || seen2[e.getId()] || !looks.test(e.getTitle())) return; seen2[e.getId()] = 1;
+    if (!e.isAllDayEvent() || seen2[e.getId()]) return;
+    const t = e.getTitle();
+    if (!looks.test(t) && !(says.test(t) && e.isRecurringEvent())) return;
+    seen2[e.getId()] = 1;
     misfiled.push({ id: e.getId(), title: e.getTitle(), date: ymd_(e.getAllDayStartDate()), recurring: e.isRecurringEvent() });
   });
   return { ok: true, birthdays: out, misfiled: misfiled };

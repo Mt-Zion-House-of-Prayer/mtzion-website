@@ -966,8 +966,9 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 
   // "Mary Sue Miller | December 11, 1968", "Larry ♥ Marlene Troyer | February 14, 1987", "Drew Miller - December 30, 2021"
   function parseBday(title) {
-    const m = /^(.+?)\s*[-|,\\]\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*((?:19|20)\d\d))?\s*$/i.exec(String(title || "").trim());
-    if (!m) return { name: String(title || "").trim(), month: null, day: null, year: null };
+    const m = /^(.+?)\s*[-|,:\\\u2013\u2014]\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s*(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*((?:19|20)\d\d))?\s*$/i.exec(String(title || "").trim());
+    // "Stella's Birthday" with no date in the title: keep just the name.
+    if (!m) return { name: String(title || "").trim().replace(/(?:'s|’s)?\s+(?:birthday|bday|b-day|anniversary)\s*$/i, "") || String(title || "").trim(), month: null, day: null, year: null };
     return { name: m[1].trim(), month: "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(m[2].toLowerCase()) / 3, day: +m[3], year: m[4] ? +m[4] : null };
   }
   const isCouple = (name) => /♥|&|\band\b/i.test(name);
