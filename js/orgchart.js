@@ -34,6 +34,15 @@ button.mzo-head{cursor:pointer}
 .mzo-duties{display:none;margin:0;padding:4px 14px 12px 34px;font-size:13.5px;line-height:1.4;color:#333;background:#fafaf8}
 .mzo-duties li{margin:5px 0}.mzo-duties li::marker{color:rgb(0 0 0 / .35);font-size:12px}
 .mzo-card.open .mzo-duties{display:block}
+.mzo-duties:empty{display:none!important}
+.mzo-duties li{position:relative;padding-right:18px}
+.mzo-x{position:absolute;right:-6px;top:-1px;border:0;background:none;box-shadow:none;min-height:0;padding:0 4px;font-size:16px;line-height:1;color:rgb(0 0 0 / .3);cursor:pointer}
+.mzo-x:hover{color:#9c3f2b}
+.mzo-add{display:none;gap:6px;padding:4px 12px 12px;background:#fafaf8;margin:0}
+.mzo-card.open .mzo-add{display:flex}
+.mzo-add input{flex:1;min-width:0;font:inherit;font-size:13px;padding:6px 8px;border:1px solid rgb(0 0 0 / .18);border-radius:6px;background:#fff;min-height:0}
+.mzo-add button{font:inherit;font-size:12px;font-weight:600;padding:6px 10px;border:1px solid rgb(0 0 0 / .18);border-radius:6px;background:#fff;cursor:pointer;min-height:0;box-shadow:none;text-transform:none;letter-spacing:0;color:#262626}
+a.mzo-sheet{font-size:12.5px;color:#9c3f2b;text-decoration:underline}
 .mzo-card.c-cream{--mzo-c:#d8c48c;--mzo-t:#f5eedb}.mzo-card.c-green{--mzo-c:#8db487;--mzo-t:#e4efe1}.mzo-card.c-pink{--mzo-c:#d99b9b;--mzo-t:#f7e4e4}
 .mzo-card.c-tan{--mzo-c:#b5a374;--mzo-t:#e9e1cb}.mzo-card.c-blue{--mzo-c:#8eabd4;--mzo-t:#e1e9f4}.mzo-card.c-gray{--mzo-c:#aeaba4;--mzo-t:#ecebe8}
 `;
@@ -104,15 +113,41 @@ button.mzo-head{cursor:pointer}
       }
       head.append(txt); c.append(head);
       const toggle = () => { c.classList.toggle("open"); lines(); };
+      const canAdd = !!opts.onAddDuty, fromSheet = !!o.dutiesFrom;
       if (duties.length) {
         const foot = mk("button", "mzo-foot"); foot.type = "button";
         foot.setAttribute("aria-expanded", "false");
         foot.append(mk("span", null, "≡"), mk("span", null, duties.length + (duties.length === 1 ? " duty" : " duties")), mk("span", "chev", "▾"));
-        foot.addEventListener("click", () => { toggle(); foot.setAttribute("aria-expanded", String(c.classList.contains("open"))); });
-        const ol = mk("ol", "mzo-duties"); duties.forEach(d => ol.append(mk("li", null, d)));
+        foot.addEventListener("click", () => {
+          toggle(); const open = c.classList.contains("open");
+          foot.setAttribute("aria-expanded", String(open));
+          if (opts.openIds) open ? opts.openIds.add(o.id) : opts.openIds.delete(o.id);
+          if (open) c.querySelector(".mzo-add input")?.focus();
+        });
+        const ol = mk("ol", "mzo-duties");
+        duties.forEach((d, i) => {
+          const li = mk("li", null, d);
+          if (canAdd && !fromSheet) {
+            const x = mk("button", "mzo-x", "×"); x.type = "button"; x.title = "Remove this duty"; x.setAttribute("aria-label", "Remove " + d);
+            x.addEventListener("click", () => opts.onRemoveDuty(o.id, i));
+            li.append(x);
+          }
+          ol.append(li);
+        });
         c.append(foot, ol);
-        if (opts.openIds && opts.openIds.has(o.id)) c.classList.add("open");
-        if (opts.openIds) foot.addEventListener("click", () => c.classList.contains("open") ? opts.openIds.add(o.id) : opts.openIds.delete(o.id));
+        if (canAdd && fromSheet) {
+          const a = mk("a", "mzo-add mzo-sheet", "Add or change these in the spreadsheet ↗");
+          a.href = opts.sheetUrl || "#"; a.target = "_blank"; a.rel = "noopener";
+          c.append(a);
+        } else if (canAdd) {
+          const f = mk("form", "mzo-add"), inp = mk("input"), go = mk("button", null, "Add");
+          inp.placeholder = "Type a duty, then Enter"; inp.maxLength = 300; inp.setAttribute("aria-label", "New duty for " + o.title);
+          go.type = "submit";
+          f.append(inp, go);
+          f.addEventListener("submit", (e) => { e.preventDefault(); const t = inp.value.trim(); if (t) opts.onAddDuty(o.id, t); });
+          c.append(f);
+        }
+        if (opts.openIds && opts.openIds.has(o.id)) { c.classList.add("open"); foot.setAttribute("aria-expanded", "true"); }
       }
       if (opts.onClick) { head.type = "button"; head.title = "Change this office"; head.addEventListener("click", () => opts.onClick(o.id)); }
       else if (duties.length) { head.type = "button"; head.addEventListener("click", () => c.querySelector(".mzo-foot").click()); }
@@ -135,7 +170,7 @@ button.mzo-head{cursor:pointer}
         if (!c || !p || o.parent === o.id) continue;
         const x1 = p.offsetLeft + p.offsetWidth / 2, y1 = p.offsetTop + p.offsetHeight;
         const x2 = c.offsetLeft + c.offsetWidth / 2, y2 = c.offsetTop;
-        const ym = Math.abs(x1 - x2) < 2 ? y1 : Math.max(y1 + 10, y2 - 16);
+        const ym = Math.abs(x1 - x2) < 2 ? y1 : Math.min(y1 + 16, y2 - 8);
         const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
         path.setAttribute("d", `M${x1} ${y1} V${ym} H${x2} V${y2 - 1}`);
         path.setAttribute("fill", "none"); path.setAttribute("stroke", "#6f6f6f"); path.setAttribute("stroke-width", "1.3");

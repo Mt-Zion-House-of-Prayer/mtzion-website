@@ -464,6 +464,16 @@ body.xwide .wrap{max-width:1240px}
     catch (x) { O.sheetErr = x.message; }
   }
   const orgShown = () => MZOrg.applySheet(orgAll(), O.sheet);
+  // Duties typed right on an opened card (only for offices whose duties aren't from the spreadsheet)
+  async function orgAddDuty(id, text) {
+    const o = S.docs["org/" + id]; if (!o) return;
+    O.focusDuty = id;
+    await write(S.db.doc("org/" + id).update({ duties: [...(o.duties || []), text].slice(0, 40) }));
+  }
+  async function orgRemoveDuty(id, i) {
+    const o = S.docs["org/" + id]; if (!o) return;
+    await write(S.db.doc("org/" + id).update({ duties: (o.duties || []).filter((_, k) => k !== i) }));
+  }
   // the spreadsheet's offices, each with its rows (seats), in sheet order
   function orgSheetOffices() {
     const m = new Map();
@@ -498,8 +508,11 @@ body.xwide .wrap{max-width:1240px}
         orgWide.matches ? null : el("span", {class:"count"}, "· drag to move, pinch to zoom")), scroller);
       box.append(wrap);
       const edit = S.isAdmin && S.canWrite;
-      const chart = MZOrg.draw(holder, { levels: orgLevels(), offices: orgShown() }, { openIds: O.openIds || (O.openIds = new Set()), onClick: edit ? (id) => openOrgSheet(id) : null, onLevelClick: edit ? (id) => openOrgLevelSheet(id) : null });
+      const chart = MZOrg.draw(holder, { levels: orgLevels(), offices: orgShown() }, { openIds: O.openIds || (O.openIds = new Set()), onClick: edit ? (id) => openOrgSheet(id) : null,
+        onAddDuty: edit ? orgAddDuty : null, onRemoveDuty: edit ? orgRemoveDuty : null,
+        sheetUrl: "https://docs.google.com/spreadsheets/d/1ldaIZcdiW0gOlv33Tzvx0VTb-rgQmhUkp8-y_6wCwII/edit#gid=579566062", onLevelClick: edit ? (id) => openOrgLevelSheet(id) : null });
       var z = MZOrg.zoomer(scroller, chart, label, O);
+      if (O.focusDuty) { const id = O.focusDuty; O.focusDuty = null; requestAnimationFrame(() => { const i = [...chart.querySelectorAll(".mzo-card")].find(c => c.querySelector("input[aria-label]") && c.classList.contains("open") && c.querySelector(".t").textContent === (S.docs["org/" + id] || {}).title)?.querySelector(".mzo-add input"); i && i.focus({ preventScroll: true }); }); }
     }
     if (S.isAdmin && O.err) wrap.append(el("p", {class:"count"}, "Couldn't read the Attendee List for names (" + O.err + "). You can still type names."));
     box.append(wrap);
