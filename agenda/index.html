@@ -241,6 +241,13 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .sched-facts dd{margin:2px 0 0;font-weight:600;color:var(--ink);font-size:15px;overflow-wrap:anywhere}
 .sched-facts dd.struck{text-decoration:line-through;color:var(--muted);font-weight:500}
 .evt.sched .when{grid-row:span 2}
+.switch{display:inline-flex;align-items:center;gap:8px;background:none;border:0;padding:4px 0;font:500 13px var(--body);color:var(--muted);cursor:pointer;min-height:0;text-transform:none;letter-spacing:0}
+.switch .track{position:relative;width:38px;height:22px;border-radius:999px;background:var(--line);transition:background .15s;flex:none}
+.switch .knob{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s}
+.switch[aria-checked="true"] .track{background:var(--accent)}
+.switch[aria-checked="true"] .knob{left:19px}
+.switch[aria-checked="true"]{color:var(--ink)}
+.switch:focus-visible .track{outline:2px solid var(--accent);outline-offset:2px}
 .off-o{color:var(--muted);font-weight:600}
 .off-o::after{content:" ·"}
 .rec-tabs{display:flex;flex-wrap:wrap;gap:8px}
@@ -1257,7 +1264,8 @@ details.fold:not([open]){gap:0}
     };
     wrap.append(el("div", { class: "chips", role: "group", "aria-label": "Sort" }, [["office", "By office"], ["ending", "Ending soonest"], ["term", "Shortest term"]].map(([k, t]) =>
       el("button", { type: "button", class: "chip", "aria-pressed": String(OFF_SORT.by === k), onclick: () => { OFF_SORT.by = k; renderRecords(); } }, t)),
-      el("button", { type: "button", class: "chip", style: "margin-left:auto", "aria-pressed": String(OFF_SORT.hideEmpty), onclick: () => { OFF_SORT.hideEmpty = !OFF_SORT.hideEmpty; renderRecords(); } }, `Hide empty seats (${offices.length - filled})`)));
+      el("button", { type: "button", class: "switch", role: "switch", "aria-checked": String(OFF_SORT.hideEmpty), style: "margin-left:auto", onclick: () => { OFF_SORT.hideEmpty = !OFF_SORT.hideEmpty; renderRecords(); } },
+        el("span", { class: "track", "aria-hidden": "true" }, el("span", { class: "knob" })), `Hide empty seats (${offices.length - filled})`)));
     // By office keeps the spreadsheet's order; the others put empty seats last and indefinite after dated ones
     let list = offices.filter(s => !(OFF_SORT.hideEmpty && rgVacant(s.occupant)));
     if (OFF_SORT.by !== "office") {
