@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leadership · Mt Zion House of Prayer</title>
+<meta name="description" content="How Mt Zion House of Prayer is organized: the leadership team, elected offices and volunteer positions.">
+<link rel="icon" href="images/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- HEADER (same on every page) -->
+<header class="site-header">
+  <div class="wrap">
+    <a class="logo" href="index.html"><img src="images/logo.png" alt="Mt Zion House of Prayer, Mennonite Church" width="1500" height="682"></a>
+    <button class="menu-btn" aria-label="Menu" aria-expanded="false"><span></span><span></span><span></span></button>
+    <nav class="site-nav">
+      <a href="visit.html">Visit</a>
+      <div class="nav-group">
+        <a href="beliefs.html" class="nav-parent" aria-haspopup="true">Beliefs</a>
+        <div class="nav-sub">
+          <a href="beliefs.html">Statement of Faith</a>
+          <a href="constitution.html">Constitution</a>
+          <a href="leadership.html" aria-current="page">Leadership</a>
+        </div>
+      </div>
+      <a href="sermons.html">Sermons</a>
+      <a href="bulletins.html">Bulletins</a>
+      <a href="calendar.html">Calendar</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero small">
+    <div class="wrap"><h1>Leadership</h1><p>How Mt Zion is organized, and who serves where.</p></div>
+  </section>
+
+  <section>
+    <div class="org-wrap">
+      <div class="org-key" id="org-key"></div>
+      <div class="org-zoom" id="org-zoom" hidden>
+        <button type="button" data-z="out" aria-label="Zoom out">−</button>
+        <button type="button" data-z="in" aria-label="Zoom in">+</button>
+        <button type="button" data-z="fit">Fit</button>
+        <span id="org-pct"></span><span class="hint">Drag to move, pinch to zoom</span>
+      </div>
+      <div class="org-scroll" id="org-scroll"><div id="org-chart"><p class="org-msg">Loading…</p></div></div>
+    </div>
+  </section>
+</main>
+
+<style>
+.org-wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.org-msg{text-align:center;color:#777}
+.org-key{display:flex;flex-wrap:wrap;gap:8px 18px;justify-content:center;font-size:15px;margin-bottom:22px}
+.org-key span{display:inline-flex;align-items:center;gap:7px}
+.org-key i{width:15px;height:15px;border-radius:4px;border:1px solid rgb(0 0 0 / .2);display:inline-block}
+.org-scroll{overflow:auto;padding:10px;border:1px solid #ddd;border-radius:12px;background:#fff;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}
+@media (max-width:899px){.org-scroll{max-height:75vh}}
+.org-zoom{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.org-zoom button{font:700 16px/1 inherit;min-width:44px;padding:9px 12px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;color:#262626}
+.org-zoom span{font-size:14px;color:#777}
+@media (min-width:900px){.org-zoom .hint{display:none}}
+.org-node{display:flex;flex-direction:column;align-items:stretch;min-width:0}
+.org-card{border:1px solid rgb(0 0 0 / .22);border-radius:8px;padding:10px 12px;color:#262626;box-shadow:0 1px 2px rgb(0 0 0 / .06);line-height:1.3}
+.org-card .lv{display:block;font-weight:700;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:rgb(0 0 0 / .45);margin-bottom:3px}
+.org-card .t{display:block;font-weight:700;font-size:15.5px}
+.org-card .p{display:block;font-size:14.5px;margin-top:2px}
+.org-card .p.open{font-style:italic;color:rgb(0 0 0 / .45)}
+.c-cream{background:#f7f2e2}.c-green{background:#e6f0e3}.c-pink{background:#f8e6e6}.c-tan{background:#e6dfc8}.c-blue{background:#e3ebf5}.c-gray{background:#ecebe8}
+.org-list{display:flex;flex-direction:column;gap:10px;margin:10px 0 0 10px;padding-left:14px;border-left:1.5px solid #8f8f8f}
+.org-item{position:relative}
+.org-item::before{content:"";position:absolute;left:-14px;top:20px;width:12px;border-top:1.5px solid #8f8f8f}
+.org-item.dashed::before{border-top-style:dashed}
+.org-cols{display:flex;gap:14px;align-items:flex-start;justify-content:center;position:relative;padding-top:16px}
+.org-cols::before{content:"";position:absolute;top:0;left:50%;height:16px;border-left:1.5px solid #8f8f8f}
+.org-col{position:relative;flex:1 1 0;min-width:168px;padding-top:16px}
+.org-col::before{content:"";position:absolute;top:0;left:-7px;right:-7px;border-top:1.5px solid #8f8f8f}
+.org-col:first-child::before{left:50%}.org-col:last-child::before{right:50%}.org-col:only-child::before{display:none}
+.org-col::after{content:"";position:absolute;top:0;left:50%;height:16px;border-left:1.5px solid #8f8f8f}
+.org-col.dashed::after{border-left-style:dashed}
+.org-cols .org-card,.org-root.w > .org-node > .org-card{max-width:240px;margin:0 auto;width:100%}
+</style>
+<script>
+(() => {
+  const COLORS = { cream: "Pastors", green: "Elder", pink: "Deacon" };
+  const box = document.getElementById("org-chart"), key = document.getElementById("org-key");
+  const wideQ = matchMedia("(min-width: 900px)");
+  const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  let data = null;
+  function render() {
+    if (!data) return;
+    const all = data.offices, lv = Object.fromEntries(data.levels.map(l => [l.id, l.name]));
+    const ids = new Set(all.map(o => o.id));
+    const kids = id => all.filter(o => (o.parent || "") === (id || "")).sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
+    const roots = all.filter(o => !o.parent || !ids.has(o.parent)).sort((a, b) => a.order - b.order);
+    const wide = true, seen = new Set();
+    const card = o => {
+      const c = mk("div", "org-card c-" + (/^[a-z]+$/.test(o.color) ? o.color : "cream"));
+      c.append(mk("span", "lv", lv[o.level] || ""), mk("span", "t", o.title));
+      for (let i = 0; i < o.seats; i++) c.append(o.people[i] ? mk("span", "p", o.people[i]) : mk("span", "p open", "Open"));
+      return c;
+    };
+    const node = o => {
+      const n = mk("div", "org-node"); if (seen.has(o.id)) return n; seen.add(o.id);
+      n.append(card(o));
+      const ks = kids(o.id); if (!ks.length) return n;
+      const branching = ks.filter(k => kids(k.id).length).length >= 2;
+      if (wide && (branching || ks.length === 1)) {
+        const cols = mk("div", "org-cols");
+        for (const k of ks) { const col = mk("div", "org-col" + (k.line === "dashed" ? " dashed" : "")); col.append(node(k)); cols.append(col); }
+        n.append(cols);
+      } else {
+        const list = mk("div", "org-list");
+        for (const k of ks) { const it = mk("div", "org-item" + (k.line === "dashed" ? " dashed" : "")); it.append(node(k)); list.append(it); }
+        n.append(list);
+      }
+      return n;
+    };
+    const root = mk("div", "org-root w"); root.style.cssText = "min-width:1000px;width:max-content;margin:0 auto";
+    roots.forEach(r => root.append(node(r)));
+    box.replaceChildren(root);
+    zoomTo(null);
+    document.getElementById("org-zoom").hidden = false;
+    const used = new Set(all.map(o => o.color));
+    key.replaceChildren(...Object.entries(COLORS).filter(([c]) => used.has(c)).map(([c, name]) => { const s = mk("span"); s.append(mk("i", "c-" + c), name); return s; }),
+      ...[["solid", "Reports to"], ["dashed", "Works alongside"]].map(([st, name]) => { const s = mk("span"), i = mk("i"); i.style.cssText = `border:0;border-top:1.5px ${st} #8f8f8f;border-radius:0;height:0;width:22px`; s.append(i, name); return s; }));
+  }
+  fetch("/api/org-chart").then(r => r.ok ? r.json() : Promise.reject()).then(d => { data = d; render(); })
+    .catch(() => { box.replaceChildren(mk("p", "org-msg", "The chart couldn't load right now. Please try again later.")); });
+  // Zoom: phones start with the whole chart shrunk to fit; pinch or − / + to zoom, drag to move around.
+  const sc = document.getElementById("org-scroll"), pct = document.getElementById("org-pct");
+  let zoom = 1;
+  const rootEl = () => box.firstElementChild;
+  const natural = () => { const r = rootEl(), prev = r.style.zoom; r.style.zoom = 1; const w = r.scrollWidth; r.style.zoom = prev; return w; };
+  const fit = () => Math.max(0.15, Math.min(1, (sc.clientWidth - 22) / natural()));
+  function zoomTo(z, cx, cy) {
+    const r = rootEl(); if (!r) return;
+    if (z == null) { zoom = fit(); r.style.zoom = zoom; pct.textContent = Math.round(zoom * 100) + "%"; sc.scrollLeft = 0; sc.scrollTop = 0; return; }
+    z = Math.max(0.15, Math.min(2, z));
+    cx = cx ?? sc.clientWidth / 2; cy = cy ?? sc.clientHeight / 2;
+    const ax = (sc.scrollLeft + cx) / zoom, ay = (sc.scrollTop + cy) / zoom;
+    zoom = z; r.style.zoom = z; pct.textContent = Math.round(z * 100) + "%";
+    sc.scrollLeft = ax * z - cx; sc.scrollTop = ay * z - cy;
+  }
+  document.getElementById("org-zoom").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.z === "in") zoomTo(zoom * 1.25); else if (b.dataset.z === "out") zoomTo(zoom / 1.25); else zoomTo(null);
+  });
+  let pinch = null;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  sc.addEventListener("touchstart", e => { if (e.touches.length === 2) { const b = sc.getBoundingClientRect(); pinch = { d: dist(e.touches), z: zoom, cx: (e.touches[0].clientX + e.touches[1].clientX) / 2 - b.left, cy: (e.touches[0].clientY + e.touches[1].clientY) / 2 - b.top }; } }, { passive: true });
+  sc.addEventListener("touchmove", e => { if (pinch && e.touches.length === 2) { e.preventDefault(); zoomTo(pinch.z * dist(e.touches) / pinch.d, pinch.cx, pinch.cy); } }, { passive: false });
+  sc.addEventListener("touchend", () => { pinch = null; });
+  wideQ.addEventListener?.("change", () => zoomTo(null));
+})();
+</script>
+
+<!-- FOOTER (same on every page) -->
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="cols">
+      <div>
+        <h4>Come for a visit!</h4>
+        <p>Whether you've followed Jesus for years or are just curious, you're welcome at Mt Zion. Join us Sunday morning for Sunday School and worship.</p>
+      </div>
+      <div>
+        <h4>Sundays</h4>
+        <p>Sunday School · 9:30 AM<br>Worship · 10:30 AM</p>
+      </div>
+      <div>
+        <h4>Find us</h4>
+        <p>20875 Clutter Rd<br>Utica, OH 43080<br><a href="https://www.google.com/maps/dir/?api=1&destination=20875+Clutter+Rd+Utica+OH+43080">Directions</a> · <a href="https://www.facebook.com/MtZionHOP/">Facebook</a><span class="footer-podcast"></span></p>
+      </div>
+    </div>
+    <p class="fine">Mt Zion House of Prayer · Mennonite Church · Utica, Ohio · <a href="agenda/" rel="nofollow">Admin</a> · <a href="admin/" rel="nofollow">Sound</a></p>
+  </div>
+</footer>
+
+<script src="js/site.js"></script>
+</body>
+</html>

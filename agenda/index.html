@@ -245,6 +245,42 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .pages{position:sticky;top:0;z-index:15;background:var(--bg);padding-top:max(6px,env(safe-area-inset-top,0px));margin-top:-6px}
 .pages.stuck{box-shadow:0 6px 10px -8px rgb(0 0 0 / .25)}
 .pages::-webkit-scrollbar{display:none}
+body.xwide .wrap{max-width:1240px}
+/* Org chart */
+.org-key{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:14px}
+.org-key span{display:inline-flex;align-items:center;gap:6px}
+.org-key i{width:14px;height:14px;border-radius:4px;border:1px solid rgb(0 0 0 / .2);display:inline-block}
+.org-scroll{overflow:auto;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface);touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}
+@media (max-width:899px){.org-scroll{max-height:72vh}}
+.org-zoom{display:flex;gap:8px;align-items:center}
+.org-zoom button{min-width:44px;font-size:18px;padding:7px 12px}
+.org-zoom .count{margin-left:4px}
+.org-node{display:flex;flex-direction:column;align-items:stretch;min-width:0}
+.org-card{display:block;width:100%;text-align:left;font:inherit;border:1px solid rgb(0 0 0 / .22);border-radius:8px;padding:9px 11px;color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0 / .06);text-transform:none;letter-spacing:0;min-height:0}
+button.org-card{cursor:pointer}
+button.org-card:hover{box-shadow:0 0 0 2px var(--accent)}
+.org-card .lv{display:block;font:700 10px/1.2 var(--body);letter-spacing:.08em;text-transform:uppercase;color:rgb(0 0 0 / .45);margin-bottom:3px}
+.org-card .t{display:block;font-weight:700;font-size:15px;line-height:1.25}
+.org-card .p{display:block;font-weight:500;font-size:14px;line-height:1.35;margin-top:2px}
+.org-card .p.open{font-style:italic;color:rgb(0 0 0 / .45)}
+.c-cream{background:#f7f2e2}.c-green{background:#e6f0e3}.c-pink{background:#f8e6e6}.c-tan{background:#e6dfc8}.c-blue{background:#e3ebf5}.c-gray{background:#ecebe8}
+.org-list{display:flex;flex-direction:column;gap:10px;margin:10px 0 0 10px;padding-left:14px;border-left:1.5px solid #8f8f8f}
+.org-item{position:relative}
+.org-item::before{content:"";position:absolute;left:-14px;top:20px;width:12px;border-top:1.5px solid #8f8f8f}
+.org-item.dashed::before{border-top-style:dashed}
+.org-cols{display:flex;gap:14px;align-items:flex-start;justify-content:center;position:relative;padding-top:16px}
+.org-cols::before{content:"";position:absolute;top:0;left:50%;height:16px;border-left:1.5px solid #8f8f8f}
+.org-col{position:relative;flex:1 1 0;min-width:168px;padding-top:16px}
+.org-col::before{content:"";position:absolute;top:0;left:-7px;right:-7px;border-top:1.5px solid #8f8f8f}
+.org-col:first-child::before{left:50%}.org-col:last-child::before{right:50%}.org-col:only-child::before{display:none}
+.org-col::after{content:"";position:absolute;top:0;left:50%;height:16px;border-left:1.5px solid #8f8f8f}
+.org-col.dashed::after{border-left-style:dashed}
+.org-cols .org-card,.org-root.w > .org-node > .org-card{max-width:240px;margin:0 auto}
+.org-cols.one{padding-top:0}.org-cols.one::before{display:none}
+.org-seat{display:flex;gap:8px;align-items:center}
+.org-seat select,.org-seat input{flex:1;min-width:0}
+@media print{body.xwide{background:#fff}body.xwide .site-header,body.xwide #page-nav,body.xwide #status,body.xwide .org-tools,body.xwide #view-org .lede,body.xwide #me-line,body.xwide #fab,body.xwide footer{display:none!important}
+  body.xwide .wrap{max-width:none;padding:0}body.xwide .org-scroll{overflow:visible}body.xwide .org-card{break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 .pages a{flex:none;font:700 14px/1 var(--body);letter-spacing:.03em;text-transform:uppercase;color:var(--text);text-decoration:none;padding:10px 0 12px;border-bottom:3px solid transparent;margin-bottom:-1px}
 .pages a[aria-current="page"]{color:var(--accent);border-bottom-color:var(--accent)}
 .pages .sm{display:none}
@@ -262,7 +298,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .svc-mini-h{font-weight:700;color:var(--ink);display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline}
 .svc-mini ol{margin:4px 0 0;padding-left:20px;font-size:14px}
 .svc-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-@media (max-width:640px){.pages{gap:0;justify-content:space-between}.pages a{flex:1 0 auto;text-align:center;font-size:12px;letter-spacing:0;padding-inline:4px}.pages .lg{display:none}.pages .sm{display:inline}}
+@media (max-width:900px){.pages{gap:0;justify-content:space-between}.pages a{flex:1 0 auto;text-align:center;font-size:12px;letter-spacing:0;padding-inline:4px}.pages .lg{display:none}.pages .sm{display:inline}}
 #group-bar{margin:4px 0 14px}
 #group-bar label{flex-direction:row;align-items:center;gap:10px;font:700 13px/1 var(--body);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
 #group-pick{font:400 22px/1.2 var(--display);color:var(--ink);padding:8px 40px 8px 12px;border-radius:10px;max-width:100%;flex:1;min-width:0}
@@ -301,6 +337,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     <a href="#docs" id="pg-docs"><span class="lg">Documents</span><span class="sm">Docs</span></a>
     <a href="#calendar" id="pg-calendar">Calendar</a>
     <a href="#services" id="pg-services">Services</a>
+    <a href="#org" id="pg-org"><span class="lg">Org chart</span><span class="sm">Org</span></a>
     <a href="#team" id="pg-team">People</a>
   </nav>
   <header>
@@ -319,6 +356,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   <main id="view-docs" hidden></main>
   <main id="view-calendar" hidden></main>
   <main id="view-services" hidden></main>
+  <main id="view-org" hidden></main>
   <main id="view-agenda"></main>
   <main id="view-todos" hidden></main>
   <main id="view-meeting" hidden></main>
@@ -417,16 +455,230 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 
   // Pages a person can open (admins: all). The Team tab lives with Meetings.
   const can = (p) => S.isAdmin || S.pages.includes(p);
-  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents", calendar: "Calendar events", birthdays: "Birthdays & anniversaries", services: "Special services" };
+  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents", calendar: "Calendar events", birthdays: "Birthdays & anniversaries", services: "Special services", org: "Org chart" };
   const canCal = () => can("calendar") || can("birthdays");   // both live on the Calendar screen
 
+  // ================= org chart =================
+  // One doc per office (org/<id>): title, level, parent, line ("solid" | "dashed"), color, seats, people, order.
+  // Leaders edit it; anyone with the Org chart page can look. Names come from the Attendee List in the sheet.
+  const ORG_COLORS = [["cream","Cream (pastors)"],["green","Green (Elder)"],["pink","Pink (Deacon)"],["tan","Tan (Overseer)"],["blue","Blue"],["gray","Gray"]];
+  const O = { names: null, loading: false, err: "" };
+  const orgLevels = () => (S.docs["config/org"] && S.docs["config/org"].levels) || [];
+  const orgLevelName = id => (orgLevels().find(l => l.id === id) || {}).name || "";
+  const orgAll = () => Object.entries(S.docs).filter(([k]) => k.startsWith("org/")).map(([k, d]) => ({ id: k.slice(4), ...d }));
+  const orgKids = (id, all = orgAll()) => all.filter(o => (o.parent || "") === (id || "")).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.title.localeCompare(b.title));
+  function orgRoots(all = orgAll()) { const ids = new Set(all.map(o => o.id)); return all.filter(o => !o.parent || !ids.has(o.parent)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)); }
+  function orgDescendants(id, all = orgAll()) { const out = new Set(), walk = (x) => { for (const k of orgKids(x, all)) if (!out.has(k.id)) { out.add(k.id); walk(k.id); } }; walk(id); return out; }
+  const orgLabel = o => o.title + ((o.people || []).filter(Boolean).length ? " · " + o.people.filter(Boolean).join(", ") : "");
+  async function orgEnsure() {
+    if (O.names || O.loading) return;
+    O.loading = true;
+    try { const r = await api("people-list"); O.names = r.names || []; O.err = ""; }
+    catch (x) { O.names = []; O.err = x.message; }
+    O.loading = false; renderOrg();
+  }
+  const orgPeople = () => [...new Set([...(O.names || []), ...leaders(), ...(S.teamList || []).map(m => m.name)])];
+  let orgWide = matchMedia("(min-width: 900px)");
+  orgWide.addEventListener?.("change", () => { O.zoom = null; renderOrg(); });
+  // Zoom: the whole chart is always drawn; on a phone it starts shrunk to fit and can be pinched or zoomed with − / +.
+  function orgZoomer(scroller, root, label) {
+    const natural = () => { const prev = root.style.zoom; root.style.zoom = 1; const w = root.scrollWidth; root.style.zoom = prev; return w; };
+    const fit = () => Math.max(0.15, Math.min(1, (scroller.clientWidth - 18) / natural()));
+    const apply = (z, cx, cy) => {
+      const old = O.zoom || 1; z = Math.max(0.15, Math.min(2, z)); O.zoom = z;
+      const ax = (scroller.scrollLeft + (cx ?? scroller.clientWidth / 2)) / old, ay = (scroller.scrollTop + (cy ?? scroller.clientHeight / 2)) / old;
+      root.style.zoom = z;
+      scroller.scrollLeft = ax * z - (cx ?? scroller.clientWidth / 2); scroller.scrollTop = ay * z - (cy ?? scroller.clientHeight / 2);
+      label.textContent = Math.round(z * 100) + "%";
+    };
+    requestAnimationFrame(() => {   // keep the zoom and place across refreshes
+      const z = O.zoom ?? fit(); O.zoom = z; root.style.zoom = z; label.textContent = Math.round(z * 100) + "%";
+      scroller.scrollLeft = O.sl || 0; scroller.scrollTop = O.st || 0;
+    });
+    scroller.addEventListener("scroll", () => { O.sl = scroller.scrollLeft; O.st = scroller.scrollTop; }, {passive:true});
+    let pinch = null;
+    const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    scroller.addEventListener("touchstart", e => { if (e.touches.length === 2) { const r = scroller.getBoundingClientRect(); pinch = { d: dist(e.touches), z: O.zoom || 1, cx: (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, cy: (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top }; } }, {passive:true});
+    scroller.addEventListener("touchmove", e => { if (pinch && e.touches.length === 2) { e.preventDefault(); apply(pinch.z * dist(e.touches) / pinch.d, pinch.cx, pinch.cy); } }, {passive:false});
+    scroller.addEventListener("touchend", () => { pinch = null; });
+    return { in: () => apply((O.zoom || 1) * 1.25), out: () => apply((O.zoom || 1) / 1.25), fit: () => { apply(fit()); scroller.scrollLeft = 0; scroller.scrollTop = 0; } };
+  }
+
+  function orgCard(o) {
+    const seats = Math.max(1, +o.seats || 1), ppl = o.people || [];
+    const kids = [el("span", {class:"lv"}, orgLevelName(o.level)), el("span", {class:"t"}, o.title)];
+    for (let i = 0; i < seats; i++) kids.push(ppl[i] ? el("span", {class:"p"}, ppl[i]) : el("span", {class:"p open"}, "Open seat"));
+    const cls = "org-card c-" + (o.color || "cream");
+    return S.isAdmin && S.canWrite ? el("button", {type:"button", class:cls, title:"Change this office", onclick:() => openOrgSheet(o.id)}, kids) : el("div", {class:cls}, kids);
+  }
+  function orgNode(o, all, wide, seen) {
+    if (seen.has(o.id)) return el("div"); seen.add(o.id);
+    const node = el("div", {class:"org-node"}, orgCard(o));
+    const kids = orgKids(o.id, all);
+    if (!kids.length) return node;
+    const branching = kids.filter(k => orgKids(k.id, all).length).length >= 2;
+    if (wide && (branching || kids.length === 1)) {
+      node.append(el("div", {class:"org-cols" + (kids.length === 1 && !wide ? " one" : "")},
+        kids.map(k => el("div", {class:"org-col" + (k.line === "dashed" ? " dashed" : "")}, orgNode(k, all, wide, seen)))));
+    } else {
+      node.append(el("div", {class:"org-list"}, kids.map(k => el("div", {class:"org-item" + (k.line === "dashed" ? " dashed" : "")}, orgNode(k, all, wide, seen)))));
+    }
+    return node;
+  }
+  function renderOrg() {
+    const box = $("view-org"); if (!box) return; box.replaceChildren();
+    if (!S.signedIn || !can("org")) return;
+    const all = orgAll(), wide = true, seen = new Set();
+    const wrap = el("div", {style:"display:flex;flex-direction:column;gap:16px"});
+    const used = new Set(all.map(o => o.color || "cream"));
+    wrap.append(el("p", {class:"lede", style:"margin:0"}, S.isAdmin ? "How the church is organized. Tap an office to change it, fill a seat or move it under someone else." : "How the church is organized and who serves where."),
+      el("div", {class:"org-key"}, ORG_COLORS.filter(([c]) => used.has(c)).map(([c, n]) => el("span", null, el("i", {class:"c-" + c}), n)),
+        el("span", null, el("i", {style:"border:0;border-top:1.5px solid #8f8f8f;border-radius:0;height:0;width:22px"}), "Reports to"),
+        el("span", null, el("i", {style:"border:0;border-top:1.5px dashed #8f8f8f;border-radius:0;height:0;width:22px"}), "Works alongside")));
+    if (S.isAdmin && S.canWrite) wrap.append(el("div", {class:"org-tools", style:"display:flex;gap:10px;flex-wrap:wrap"},
+      el("button", {type:"button", class:"primary", onclick:() => openOrgSheet(null)}, "+ Add an office"),
+      el("button", {type:"button", class:"ghost", onclick: openOrgLevelsSheet}, "Levels"),
+      el("button", {type:"button", class:"ghost", onclick:() => window.print()}, "Print")));
+    if (!S.loadedOnce) wrap.append(el("p", {class:"empty"}, "Loading…"));
+    else if (!all.length) wrap.append(el("p", {class:"empty"}, "No offices yet." + (S.isAdmin ? " Tap Add an office to start." : "")));
+    else {
+      const root = el("div", {class:"org-root w", style:"min-width:1000px;width:max-content;margin:0 auto"}, orgRoots(all).map(r => orgNode(r, all, wide, seen)));
+      const scroller = el("div", {class:"org-scroll"}, root), label = el("span", {class:"count"});
+      const z = orgZoomer(scroller, root, label);
+      wrap.append(el("div", {class:"org-zoom"},
+        el("button", {type:"button", "aria-label":"Zoom out", onclick: z.out}, "−"),
+        el("button", {type:"button", "aria-label":"Zoom in", onclick: z.in}, "+"),
+        el("button", {type:"button", onclick: z.fit}, "Fit"), label,
+        orgWide.matches ? null : el("span", {class:"count"}, "· drag to move, pinch to zoom")), scroller);
+    }
+    if (S.isAdmin && O.err) wrap.append(el("p", {class:"count"}, "Couldn't read the Attendee List for names (" + O.err + "). You can still type names."));
+    box.append(wrap);
+  }
+
+  // Pick a person for a seat: the Attendee List, "Someone else…", or open.
+  function orgSeatField(id, cur) {
+    const names = orgPeople(), custom = !!cur && !names.includes(cur);
+    const sel = el("select", {id, "aria-label":"Who"}, el("option", {value:""}, "— Open seat —"),
+      names.map(n => el("option", {value:n, selected: n === cur}, n)), el("option", {value:"__other", selected: custom}, "Someone else…"));
+    const other = el("input", {id: id + "-other", value: custom ? cur : "", placeholder:"Type a name", maxlength:"80", hidden: !custom, "aria-label":"Name"});
+    sel.addEventListener("change", () => { other.hidden = sel.value !== "__other"; if (!other.hidden) other.focus(); });
+    return { node: el("div", {style:"display:flex;flex-direction:column;gap:6px;flex:1;min-width:0"}, sel, other), value: () => sel.value === "__other" ? other.value.trim() : sel.value };
+  }
+  function openOrgSheet(id, parentFor) {
+    const all = orgAll(), o = id ? all.find(x => x.id === id) : null;
+    if (id && !o) return;
+    const parent0 = o ? (o.parent || "") : (parentFor || "");
+    const par0 = all.find(x => x.id === parent0);
+    openSheet(o ? "Change this office" : "Add an office", (close) => {
+      const title = el("input", {id:"o-title", value: o ? o.title : "", maxlength:"80", placeholder:"e.g. Sunday School Superintendent"});
+      const levels = orgLevels();
+      const level = el("select", {id:"o-level"}, levels.map(l => el("option", {value:l.id, selected: l.id === (o ? o.level : (levels[2] || levels[0] || {}).id)}, l.name)));
+      const banned = o ? new Set([o.id, ...orgDescendants(o.id, all)]) : new Set();
+      const parent = el("select", {id:"o-parent"}, el("option", {value:""}, "Nobody (top of the chart)"),
+        all.filter(x => !banned.has(x.id)).sort((a, b) => orgLabel(a).localeCompare(orgLabel(b))).map(x => el("option", {value:x.id, selected: x.id === parent0}, orgLabel(x))));
+      const line = el("select", {id:"o-line"}, el("option", {value:"solid", selected: !o || o.line !== "dashed"}, "Solid line: reports to them"),
+        el("option", {value:"dashed", selected: !!o && o.line === "dashed"}, "Dashed line: works alongside them"));
+      const color = el("select", {id:"o-color"}, ORG_COLORS.map(([c, n]) => el("option", {value:c, selected: c === (o ? o.color : (par0 && par0.color) || "cream")}, n)));
+      const seats = el("input", {id:"o-seats", type:"number", min:"1", max:"12", value: String(o ? Math.max(1, +o.seats || 1) : 1), inputmode:"numeric", style:"max-width:90px"});
+      const seatBox = el("div", {style:"display:flex;flex-direction:column;gap:8px"});
+      let fields = [];
+      const drawSeats = () => {
+        const n = Math.min(12, Math.max(1, parseInt(seats.value, 10) || 1));
+        const keep = fields.map(f => f.value());
+        const start = keep.length ? keep : (o ? o.people || [] : []);
+        fields = Array.from({length:n}, (_, i) => orgSeatField("o-seat-" + i, start[i] || ""));
+        seatBox.replaceChildren(...fields.map((f, i) => el("div", {class:"org-seat"}, el("span", {class:"count", style:"width:54px;flex:none"}, n > 1 ? `Seat ${i + 1}` : "Who"), f.node)));
+      };
+      seats.addEventListener("change", drawSeats); drawSeats();
+      const err = el("div", {class:"err", role:"alert"});
+      const extra = [];
+      if (o) {
+        const sibs = orgKids(o.parent || "", all).filter(x => all.some(y => y.id === x.id));
+        const i = sibs.findIndex(x => x.id === o.id);
+        const move = async (d) => {
+          const j = i + d; if (j < 0 || j >= sibs.length) return;
+          const list = sibs.slice(); [list[i], list[j]] = [list[j], list[i]];
+          close();
+          for (let k = 0; k < list.length; k++) if ((list[k].order ?? -1) !== k) await write(S.db.doc("org/" + list[k].id).update({ order: k }));
+          toast("Moved");
+        };
+        extra.push(el("div", {style:"display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:14px"},
+          sibs.length > 1 ? el("button", {type:"button", class:"ghost", disabled: i <= 0, onclick:() => move(-1)}, wide() ? "← Move left" : "↑ Move up") : null,
+          sibs.length > 1 ? el("button", {type:"button", class:"ghost", disabled: i >= sibs.length - 1, onclick:() => move(1)}, wide() ? "Move right →" : "↓ Move down") : null,
+          el("button", {type:"button", class:"ghost", onclick:() => { close(); openOrgSheet(null, o.id); }}, "+ Add an office under this one"),
+          el("button", {type:"button", class:"ghost danger", onclick:() => { close(); removeOrg(o); }}, "Remove")));
+      }
+      return form(async () => {
+        const t = title.value.trim(); if (!t) { err.textContent = "Give the office a name."; return; }
+        const people = fields.map(f => f.value());
+        while (people.length && !people[people.length - 1]) people.pop();
+        const data = { title: t, level: level.value, parent: parent.value, line: line.value, color: color.value, seats: fields.length, people };
+        try {
+          if (o) {
+            if (data.parent !== (o.parent || "")) data.order = orgKids(data.parent, all).length;
+            await S.db.doc("org/" + o.id).update(data);
+          } else {
+            const slug = t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "office";
+            let nid = slug; for (let k = 2; S.docs["org/" + nid]; k++) nid = slug + "-" + k;
+            await S.db.doc("org/" + nid).set({ ...data, order: orgKids(data.parent, all).length, createdAt: Date.now() });
+          }
+          close(); toast("Saved");
+        } catch (x) { err.textContent = writeError(x); }
+      },
+        el("label", {for:"o-title"}, "Office", title),
+        el("div", {class:"row2"}, el("label", {for:"o-level"}, "Level", level), el("label", {for:"o-color"}, "Color", color)),
+        el("label", {for:"o-parent"}, "Falls under", parent),
+        el("label", {for:"o-line"}, "Line to them", line),
+        el("label", {for:"o-seats", style:"flex-direction:row;align-items:center;gap:10px"}, "How many people serve in it", seats),
+        seatBox,
+        O.names && O.names.length ? el("p", {class:"count", style:"margin:0"}, "Names come from the Attendee List in Master Information Lists. Pick “Someone else…” to type one.") : null,
+        err, btns(close, o ? "Save" : "Add"), ...extra);
+    });
+  }
+  const wide = () => orgWide.matches;
+  function removeOrg(o) {
+    const kids = orgKids(o.id);
+    const where = o.parent && S.docs["org/" + o.parent] ? S.docs["org/" + o.parent].title : "the top of the chart";
+    confirmSheet(`Remove ${o.title}?`, kids.length ? `The ${kids.length === 1 ? "office" : kids.length + " offices"} under it (${kids.map(k => k.title).join(", ")}) will move up under ${where}.` : "It comes off the chart.", "Remove", async () => {
+      for (const k of kids) await write(S.db.doc("org/" + k.id).update({ parent: o.parent || "" }));
+      await write(S.db.doc("org/" + o.id).delete());
+      toast("Removed");
+    });
+  }
+  function openOrgLevelsSheet() {
+    const all = orgAll();
+    openSheet("Levels", (close) => {
+      let rows = orgLevels().map(l => ({ ...l }));
+      const list = el("div", {style:"display:flex;flex-direction:column;gap:10px"});
+      const err = el("div", {class:"err", role:"alert"});
+      const draw = () => list.replaceChildren(...rows.map((l, i) => {
+        const inp = el("input", {id:"lv-" + i, value:l.name, maxlength:"60", "aria-label":"Level name"});
+        inp.addEventListener("input", () => { l.name = inp.value; });
+        const n = all.filter(o => o.level === l.id).length;
+        return el("div", {class:"org-seat"}, inp,
+          el("button", {type:"button", class:"ghost", disabled: i === 0, title:"Move up", onclick:() => { [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; draw(); }}, "↑"),
+          el("button", {type:"button", class:"ghost", disabled: n > 0, title: n ? `${n} offices use it` : "Remove", onclick:() => { rows.splice(i, 1); draw(); }}, "Remove"));
+      }));
+      draw();
+      return form(async () => {
+        const clean = rows.map(l => ({ id: l.id, name: l.name.trim() })).filter(l => l.name);
+        if (!clean.length) { err.textContent = "Keep at least one level."; return; }
+        try { await S.db.doc("config/org").update({ levels: clean }); close(); toast("Saved"); } catch (x) { err.textContent = writeError(x); }
+      },
+        el("p", {class:"lede", style:"margin:0"}, "The levels each office belongs to, top to bottom. A level that offices use can't be removed."),
+        list,
+        el("button", {type:"button", class:"ghost", onclick:() => { rows.push({ id: "lv" + Date.now().toString(36), name: "" }); draw(); list.lastChild?.querySelector("input")?.focus(); }}, "+ Add a level"),
+        err, btns(close, "Save"));
+    });
+  }
+
   // ================= routing =================
-  const VIEWS = ["home","docs","calendar","services","team","agenda","todos","meeting","minutes","setup"];
+  const VIEWS = ["home","docs","calendar","services","org","team","agenda","todos","meeting","minutes","setup"];
   const MEET = ["agenda","todos","meeting","minutes","setup"];
-  const TITLES = { home: "Home", docs: "Documents", calendar: "Calendar", services: "Special services", team: "People & access" };
+  const TITLES = { home: "Home", docs: "Documents", calendar: "Calendar", services: "Special services", org: "Org chart", team: "People & access" };
   let view = "agenda";
-  const manyPages = () => S.isAdmin || ["meetings", "docs", "cal", "services"].filter(p => p === "cal" ? canCal() : can(p)).length > 1;
-  function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("meetings") ? "agenda" : can("docs") ? "docs" : canCal() ? "calendar" : can("services") ? "services" : "agenda"; }
+  const manyPages = () => S.isAdmin || ["meetings", "docs", "cal", "services", "org"].filter(p => p === "cal" ? canCal() : can(p)).length > 1;
+  function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("meetings") ? "agenda" : can("docs") ? "docs" : canCal() ? "calendar" : can("services") ? "services" : can("org") ? "org" : "agenda"; }
   function allowed(v) {
     if (!S.signedIn || v === "home") return true;
     if (MEET.includes(v)) return can("meetings");
@@ -437,7 +689,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   function renderPageNav() {
     const nav = $("page-nav");
     nav.hidden = !S.signedIn || !manyPages();
-    const show = { home: true, meetings: can("meetings"), docs: can("docs"), calendar: canCal(), services: can("services"), team: S.isAdmin };
+    const show = { home: true, meetings: can("meetings"), docs: can("docs"), calendar: canCal(), services: can("services"), org: can("org"), team: S.isAdmin };
     const cur = MEET.includes(view) ? "meetings" : view;
     for (const k of Object.keys(show)) {
       const a = $("pg-" + k); a.hidden = !show[k];
@@ -460,6 +712,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     if (view === "home" && S.signedIn) homeEnsure();
     if (view === "docs" && S.signedIn) docsEnsure();
     if (view === "calendar" && S.signedIn) calEnsure();
+    if (view === "org" && S.signedIn) orgEnsure();
+    document.body.classList.toggle("xwide", view === "org");
     renderFab();
   }
   addEventListener("hashchange", route);
@@ -470,7 +724,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const a = document.activeElement;
     const keep = a && a.id && (a.tagName === "TEXTAREA" || a.tagName === "INPUT") && !a.closest("#sheet-root")
       ? { id:a.id, s:a.selectionStart, e:a.selectionEnd } : null;
-    renderGroupBar(); renderStatus(); renderCounts(); renderHome(); renderDocs(); renderCalendar(); renderServices(); renderMeLine(); renderPageNav(); renderSetup(); renderAgenda(); renderTodos(); renderMeeting(); renderMinutes(); renderTeam(); renderFab();
+    renderGroupBar(); renderStatus(); renderCounts(); renderHome(); renderDocs(); renderCalendar(); renderServices(); renderOrg(); renderMeLine(); renderPageNav(); renderSetup(); renderAgenda(); renderTodos(); renderMeeting(); renderMinutes(); renderTeam(); renderFab();
     if (keep) { const n = $(keep.id); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch {} } }
   }
   // Which meeting group the Meetings tabs show (always shown, so it's clear whose agenda this is).

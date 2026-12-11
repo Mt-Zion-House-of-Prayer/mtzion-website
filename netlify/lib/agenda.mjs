@@ -105,7 +105,7 @@ export const changeUsers = fn => change("users.json", initUsers, async d => { wi
 
 // Pages a person can open. Admins get every page; others get the ones ticked on the Team tab.
 // People added before pages existed were all leadership-team members, so they keep Meetings.
-export const PAGES = ["meetings", "docs", "calendar", "birthdays", "services"];
+export const PAGES = ["meetings", "docs", "calendar", "birthdays", "services", "org"];
 export const pagesOf = u => u.admin ? PAGES.slice() : (Array.isArray(u.pages) ? u.pages.filter(p => PAGES.includes(p)) : ["meetings"]);
 export const can = (u, page) => pagesOf(u).includes(page);
 // On the leadership team (shows in attendance, roles and name dropdowns). Default yes for older entries.
@@ -206,6 +206,49 @@ export const groupName = (docs, gid) => gid === "leadership" ? "Leadership meeti
 
 // One time: members and men's meetings (once fixed kinds) become groups the leadership team is in,
 // their one-off dates move into the group, and the single live meeting moves to live/<group>.
+// ---------- Org chart ----------
+// The church structure, one doc per office: org/<id> = { title, level, parent, line, color, seats, people, order }.
+// config/org holds the levels (bands) in order. Seeded once from the church's 2026 leadership flow chart.
+export const ORG_LEVELS = [
+  { id: "acc", name: "Accountability" }, { id: "lead", name: "Leadership team" },
+  { id: "elected", name: "Elected offices" }, { id: "volunteer", name: "Volunteer/Delegated positions" }];
+const ORG_SEED = [
+  // id, title, level, parent, line, color, seats, people
+  ["overseer", "Overseer", "acc", "", "solid", "tan", 1, []],
+  ["lead-pastor", "Lead Pastor", "lead", "overseer", "solid", "cream", 1, ["Brendan Miller"]],
+  ["assoc-cris", "Associate Pastor", "lead", "lead-pastor", "dashed", "cream", 1, ["Cris Geiser"]],
+  ["assoc-brandon", "Associate Pastor", "lead", "lead-pastor", "dashed", "cream", 1, ["Brandon Yoder"]],
+  ["funeral", "Funeral Coordinator", "elected", "lead-pastor", "solid", "cream", 2, []],
+  ["assoc-austin", "Associate Pastor", "lead", "lead-pastor", "dashed", "cream", 1, ["Austin Miller"]],
+  ["elder", "Elder", "lead", "lead-pastor", "dashed", "green", 1, ["Larry Troyer"]],
+  ["deacon", "Deacon", "lead", "lead-pastor", "dashed", "pink", 1, ["Matt Miller"]],
+  ["ss-super", "Sunday School Superintendent", "elected", "assoc-cris", "solid", "cream", 1, []],
+  ["ss-teachers", "Sunday School Teachers", "elected", "ss-super", "solid", "cream", 1, []],
+  ["youth", "Youth Sponsor", "elected", "assoc-brandon", "solid", "cream", 1, []],
+  ["worship", "Worship Leader", "elected", "assoc-austin", "solid", "cream", 1, []],
+  ["song", "Song Leader", "elected", "worship", "solid", "cream", 1, []],
+  ["choir", "Children's Choir", "volunteer", "worship", "solid", "cream", 1, []],
+  ["mission", "Mission Board", "elected", "assoc-austin", "solid", "cream", 1, []],
+  ["social", "Social Events Committee", "elected", "elder", "solid", "green", 2, []],
+  ["usher", "Usher", "elected", "elder", "solid", "green", 1, []],
+  ["greeter", "Greeter", "elected", "usher", "solid", "green", 1, []],
+  ["sound", "Sound Tech", "elected", "elder", "solid", "green", 1, []],
+  ["bulletin", "Bulletin Editor", "volunteer", "elder", "solid", "green", 1, []],
+  ["food", "Food Committee", "elected", "deacon", "solid", "pink", 2, []],
+  ["trustees", "Trustees", "elected", "deacon", "solid", "pink", 2, []],
+  ["mowing", "Mowing", "volunteer", "trustees", "solid", "pink", 1, []],
+  ["cleaners", "Cleaners", "volunteer", "trustees", "solid", "pink", 1, []],
+  ["treasurer", "Treasurer/Secretary", "volunteer", "deacon", "solid", "pink", 1, []],
+];
+export function seedOrg(s) {
+  if (s.docs["config/org"]) return;
+  const now = Date.now();
+  ORG_SEED.forEach(([id, title, level, parent, line, color, seats, people], i) => {
+    if (!s.docs["org/" + id]) s.docs["org/" + id] = { title, level, parent, line, color, seats, people, order: i, createdAt: now };
+  });
+  s.docs["config/org"] = { levels: ORG_LEVELS, seededAt: now };
+}
+
 export function migrateGroups(s, users) {
   if (s.docs["config/groups"]) return;
   const now = Date.now(), m = s.docs["config/meeting"] || {};

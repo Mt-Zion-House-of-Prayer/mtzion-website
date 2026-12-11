@@ -132,6 +132,13 @@ Test locally without R2: `AGENDA_LOCAL_DIR=/tmp/agenda ADMIN_PASSWORD=x netlify 
 - After changing Agenda.gs: paste it into the "Mt Zion Agenda" project (mtzhop), then Deploy › Manage deployments › edit › New version. The URL stays the same. **The website uses the deployment whose ID starts `AKfycbxfr8Wt`** (matching `AGENDA_SCRIPT_URL`; it is now described "Calendar page", earlier "Untitled"), not the one described "Admin portal…". Edit that one and pick New version. Version 5 (Dec 11, 2026) is the loosened birthday check.
 - Copying a .gs file to paste: use `LANG=en_US.UTF-8 pbcopy < file`. Plain `pbcopy` garbles non-ASCII (the ♥ in Bulletin.gs). Compare a SHA-256 of the editor text with the file before saving.
 
+### Org chart (Dec 2026)
+- Admin page `#org` (page key `org`; staff with it can look, only leaders edit). One doc per office, `org/<id>`: title, level, parent (office id, "" = top), line `solid`|`dashed`, color (cream/green/pink/tan/blue/gray), seats, people (names), order. `config/org` = {levels:[{id,name}]}. Seeded once (`seedOrg`) from the church's 2026 "Leadership Flow Chart" image.
+- It's the structure only. The "Current Offices" sheet tab tracks terms/history and is deliberately NOT linked (Austin's decision).
+- Seat names: dropdown from the "Attendee List" column of the "Attendee/Member List" tab (Apps Script `people-list`, read only, deployed as version 7) plus leaders/team, or typed.
+- Public view-only page `leadership.html` (menu: Beliefs › Leadership) reads `GET /api/org-chart` (`netlify/functions/org-chart.mjs`): offices + names only.
+- Both draw the full chart; phones start shrunk to fit with − / + / Fit and pinch zoom (CSS `zoom`), drag to move.
+
 ### Meeting groups (Dec 2026)
 - Every meeting belongs to a group. `leadership` is built in (settings stay in config/meeting). Others are `groups/<id>`: name, short, chairman, minutes, members (names), attendance `check`|`count`, schedule {on, week, weekday, time, location, from, until} ("YYYY-MM", for short-term committees), overrides {ym}, extras (one-offs), archived.
 - Items and to-dos carry their group in `meeting` (missing = leadership); minutes (`past/`) in `type`. Each group has its own live meeting `live/<group id>` (it used to be one `live/current`), so groups can meet at the same time.

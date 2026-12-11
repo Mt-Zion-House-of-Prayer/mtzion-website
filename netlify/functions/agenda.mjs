@@ -16,7 +16,7 @@ import {
   readUsers, changeUsers, publicTeam, checkPinFormat, setPin, pinMatches, newInvite, findByInvite,
   sessionCookie, clearCookie, readSession, readState, changeState, scriptReady, callScript, sendEmail,
   setDeployContext, PAGES, pagesOf, can, isLeader, leaderNames, firstWednesday, calToken,
-  gidOf, myGroups, groupName, migrateGroups,
+  gidOf, myGroups, groupName, migrateGroups, seedOrg,
 } from "../lib/agenda.mjs";
 
 export const config = { path: "/api/agenda" };
@@ -109,7 +109,7 @@ export default async (req, context) => {
     const me = session.user;
     if (session.renew) cookies.push(sessionCookie(me, secure));
     const lead = isLeader(me);
-    const services = can(me, "services");
+    const services = can(me, "services"), org = can(me, "org");
     // The Meetings page: leaders always; anyone else when they're in at least one meeting group.
     const pagesFor = docs => lead ? pagesOf(me) : [...pagesOf(me).filter(p => p !== "meetings"), ...(myGroups(me, docs).length ? ["meetings"] : [])];
     // Leaders see everything. Others see the groups they're in (and those groups' items, to-dos,
@@ -120,10 +120,12 @@ export default async (req, context) => {
       for (const [k, v] of Object.entries(d)) {
         const [c, id] = k.split("/");
         if (c === "services" ? services
+          : c === "org" ? org
           : c === "items" || c === "todos" ? G.has(gidOf(v.meeting))
           : c === "past" ? G.has(gidOf(v.type))
           : c === "live" || c === "groups" ? G.has(id) : false) out[k] = v;
       }
+      if (org && d["config/org"]) out["config/org"] = d["config/org"];
       if (G.size) out["config/meeting"] = { leaders: d["config/meeting"]?.leaders || [] }; // names for the dropdowns
       return out;
     };
@@ -134,7 +136,7 @@ export default async (req, context) => {
           calFeed: lead ? `${origin(req)}/api/leadership-calendar?u=${me.id}&k=${calToken(me)}` : null }, emailReady: scriptReady() };
     };
     // the shared data, with the one-time move to meeting groups done first
-    const loadState = async () => { const st = await readState(); return st.docs["config/groups"] ? st : (await changeState(s => migrateGroups(s, users))).data; };
+    const loadState = async () => { const st = await readState(); return st.docs["config/groups"] && st.docs["config/org"] ? st : (await changeState(s => { migrateGroups(s, users); seedOrg(s); })).data; };
     const need = page => { if (!can(me, page)) throw new HttpError(403, "You don't have access to that page. Ask an admin to turn it on for you."); };
     const script = async (payload) => {
       if (!scriptReady()) throw new HttpError(503, "The church Google connection isn't set up yet.");
@@ -162,6 +164,8 @@ export default async (req, context) => {
       const to = email(body.to); if (!to) throw new HttpError(400, "Type the email address to send it to.");
       return reply(await script({ kind: "drive-send", fileId: str(body.fileId), to, note: String(body.note || "").slice(0, 2000), subject: String(body.subject || "").slice(0, 200), by: me.name }));
     }
+    // Names for the org chart: the "Attendee List" column of Master Information Lists (read only)
+    if (action === "people-list") { if (!lead) need("org"); return reply(await script({ kind: "people-list" })); }
     if (action === "minutes-original") { if (!pagesFor((await loadState()).docs).includes("meetings")) need("meetings"); return reply(await script({ kind: "drive-file", fileId: str(body.fileId), root: "minutes" })); }
 
     // ---------- Calendar (church events + the birthdays calendar, through the Apps Script) ----------
@@ -286,7 +290,7 @@ function email(v) {
 }
 
 // ---------- document writes ----------
-const PATH = /^(items|todos|past|live|config|services|groups)\/[A-Za-z0-9_.-]{1,80}$/;
+const PATH = /^(items|todos|past|live|config|services|groups|org)\/[A-Za-z0-9_.-]{1,80}$/;
 const GROUP_ID = /^[a-z0-9-]{1,40}$/;
 const forbid = msg => { throw new HttpError(403, msg); };
 function applyOp(s, op, me, users, effects) {
@@ -294,11 +298,12 @@ function applyOp(s, op, me, users, effects) {
   if (!PATH.test(p)) throw new HttpError(400, "That change couldn't be saved (bad path).");
   const [coll, id] = p.split("/");
   if (coll === "config") {
-    if (!["meeting", "schedule"].includes(id)) throw new HttpError(400, "That change couldn't be saved.");
-    if (!me.admin) throw new HttpError(403, "Only team admins can change meeting settings.");
+    if (!["meeting", "schedule", "org"].includes(id)) throw new HttpError(400, "That change couldn't be saved.");
+    if (!me.admin) throw new HttpError(403, id === "org" ? "Only the leadership team can change the org chart." : "Only team admins can change meeting settings.");
   }
   const lead = isLeader(me), before = s.docs[p], data = op?.data && typeof op.data === "object" ? op.data : {};
   const G = lead ? null : new Set(myGroups(me, s.docs));
+  if (coll === "org" && !me.admin) forbid("Only the leadership team can change the org chart.");
   if (coll === "groups") {
     // leaders make groups and pick the chairman; the chairman manages the members and schedule
     if (!GROUP_ID.test(id) || id === "leadership") throw new HttpError(400, "That change couldn't be saved.");

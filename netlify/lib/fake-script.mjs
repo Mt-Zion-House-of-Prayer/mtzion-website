@@ -150,5 +150,6 @@ export async function fakeScript(req) {
         url: "https://docs.google.com/document/d/fake", text: await fs.readFile(abs(rel), "utf8") };
     })) };
   }
+  if (k === "people-list") return { ok: true, names: ["Test Attendee One", "Test Attendee Two", "Austin Miller", "Brendan Miller", "Larry Troyer"] };
   return { ok: false, error: "unknown kind" };
 }

@@ -23,6 +23,9 @@
  * "Mount Zion Birthdays and Anniversaries" calendar (or BIRTHDAYS_CAL_ID). Birthdays are all-day
  * events that repeat every year, titled "Name | Month D, YYYY".
  *
+ * The Org chart page reads (never writes) the "Attendee List" column of the "Attendee/Member List"
+ * tab, so offices can be filled with names exactly as they're written there.
+ *
  * AFTER UPDATING THIS FILE: Deploy -> Manage deployments -> edit (pencil) -> Version: New version
  * -> Deploy. The web app URL stays the same. Google asks once to allow Drive and Docs access.
  *
@@ -65,6 +68,7 @@ function doPost(e) {
     if (req.kind === 'bday-save') return out_(bdaySave_(req));
     if (req.kind === 'bday-delete') return out_(bdayDelete_(req));
     if (req.kind === 'bday-move') return out_(bdayMove_(req));
+    if (req.kind === 'people-list') return out_(peopleList_());
     return out_({ ok: false, error: 'unknown kind' });
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message || err) });
@@ -436,4 +440,22 @@ function bdayMove_(req) {
   const made = bdaySave_({ title: req.title || e.getTitle(), date: req.date || ymd_(e.getAllDayStartDate()) });
   if (e.isRecurringEvent()) e.getEventSeries().deleteEventSeries(); else e.deleteEvent();
   return { ok: true, id: made.id };
+}
+
+// ---------- Org chart: names from the Attendee/Member List tab (read only) ----------
+function peopleList_() {
+  const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SCHEDULE_SHEET_ID') || SHEET_ID_DEFAULT);
+  const sh = ss.getSheetByName('Attendee/Member List');
+  if (!sh) return { ok: false, error: 'no "Attendee/Member List" tab' };
+  const vals = sh.getDataRange().getDisplayValues();
+  let hr = -1, col = -1;
+  for (let r = 0; r < Math.min(12, vals.length) && hr < 0; r++)
+    for (let c = 0; c < vals[r].length; c++) if (/^attendee/i.test(String(vals[r][c]).trim())) { hr = r; col = c; break; }
+  if (hr < 0) return { ok: false, error: 'no "Attendee List" column' };
+  const seen = {}, names = [];
+  for (let r = hr + 1; r < vals.length; r++) {
+    const n = String(vals[r][col] || '').replace(/\s+/g, ' ').trim();
+    if (n && n.length < 80 && !seen[n.toLowerCase()]) { seen[n.toLowerCase()] = 1; names.push(n); }
+  }
+  return { ok: true, names: names };
 }
