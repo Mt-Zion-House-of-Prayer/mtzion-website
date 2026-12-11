@@ -1,6 +1,6 @@
 {
-  "name": "Mt. Zion Meeting Agenda",
-  "short_name": "Mt Zion Agenda",
+  "name": "Mt Zion",
+  "short_name": "Mt Zion",
   "start_url": "/agenda/",
   "scope": "/agenda/",
   "display": "standalone",
