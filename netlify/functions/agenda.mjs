@@ -205,14 +205,14 @@ export default async (req, context) => {
       if (action === "team-add") {
         const name = text(body.name, "Name", { max: 60 });
         if (d.users.some(u => u.name.toLowerCase() === name.toLowerCase())) throw new HttpError(400, `${name} is already on the team.`);
-        d.users.push({ id: "u" + Math.random().toString(16).slice(2, 14), name, email: email(body.email), admin: !!body.admin, ...access(), ver: 1 });
+        d.users.push({ id: "u" + Math.random().toString(16).slice(2, 14), name, email: email(body.email), ...access(), ver: 1 });
       } else if (action === "team-update") {
         const u = d.users.find(x => x.id === body.id); if (!u) throw new HttpError(404, "That person wasn't found.");
         const name = text(body.name, "Name", { max: 60 });
         if (d.users.some(x => x.id !== u.id && x.name.toLowerCase() === name.toLowerCase())) throw new HttpError(400, `${name} is already on the team.`);
-        if (u.id === me.id && !body.admin) throw new HttpError(400, "You can't remove your own admin access.");
+        if (u.id === me.id && body.leader === false) throw new HttpError(400, "You can't take yourself off the leadership team (that would end your admin access).");
         extra.renamed = u.name !== name ? [u.name, name] : null;
-        u.name = name; u.email = email(body.email); u.admin = !!body.admin; Object.assign(u, access());
+        u.name = name; u.email = email(body.email); Object.assign(u, access());
       } else if (action === "team-remove") {
         if (body.id === me.id) throw new HttpError(400, "You can't remove yourself.");
         const i = d.users.findIndex(x => x.id === body.id); if (i < 0) throw new HttpError(404, "That person wasn't found.");
