@@ -173,6 +173,7 @@ export async function fakeScript(req) {
       .map(([office, occupant]) => ({ office, term: "", expires: { "Matt Miller": "June 2031", "Larry Troyer": "June 2027", "Collin Miller": "December 2026", "Brendan Miller": "-" }[occupant] || "", occupant })),
     jobs: FAKE_JOBS };
   if (k.startsWith("sched-")) return fakeSched(req);
+  if (k.startsWith("dir-")) return fakeDir(req);
   if (k === "people-list") return { ok: true, names: ["Test Attendee One", "Test Attendee Two", "Austin Miller", "Brendan Miller", "Larry Troyer"] };
   return { ok: false, error: "unknown kind" };
 }
@@ -238,6 +239,60 @@ async function fakeSched(req) {
     const prev = db[String(+req.year - 1)]; if (!prev) return { ok: false, error: `There is no "${+req.year - 1}" tab to start from.` };
     db[req.year] = schedYear(req.year, prev); await save();
     return { ok: true, year: req.year, sundays: db[req.year].rows.length };
+  }
+  return { ok: false, error: "unknown" };
+}
+
+
+// People directory: <dir>/directory.json = {former: [...], people: [{joined,name,cell,home,email,address,birth,anniv,end}]}
+// (people[i] is sheet row 5 + i: rows 1-3 are notes, row 4 the heading). Same rules as the real script.
+const dirFile = () => path.join(base(), "directory.json");
+async function fakeDir(req) {
+  let db; try { db = JSON.parse(await fs.readFile(dirFile(), "utf8")); } catch { db = null; }
+  if (!db) {
+    const P = (name, o = {}) => ({ joined: "", name, cell: "", home: "", email: "", address: "", birth: "", anniv: "", end: false, ...o });
+    db = { former: [], people: [
+      P("Test Father Adams", { joined: "12-18-2005", cell: "330-555-0101", email: "adams@example.com", address: "1 Test Rd Utica OH 43080", birth: "11-12-87", anniv: "6-6-09" }),
+      P("Test Mother Adams", { joined: "12-18-2005", cell: "330-555-0102", birth: "4-2-89" }), P("Test Kid Adams", { birth: "3-5-15" }), P("Test Baby Adams", { birth: "1-9-22", end: true }),
+      P("Test Single Brown", { cell: "330-555-0200", address: "2 Test Ln Utica OH 43080", end: true }),
+      P("Test Father Carter", { joined: "2-2010", cell: "330-555-0301", address: "3 Test Ave Utica OH 43080", anniv: "8-8-08" }), P("Test Mother Carter", { joined: "2-2010" }),
+      P("Test Grown Son Carter", { address: "4 Other St Utica OH 43080" }), P("Test Kid Carter", { end: true }),
+      P("Test Visitor Diaz", { email: "diaz@example.com", end: true }),
+    ] };
+  }
+  const save = () => fs.writeFile(dirFile(), JSON.stringify(db));
+  const ppl = db.people, rowOf = i => 5 + i, idx = row => row - 5;
+  const KEYS = ["joined", "name", "cell", "home", "email", "address", "birth", "anniv"];
+  if (req.kind === "dir-read") { await save(); return { ok: true, people: ppl.map((p, i) => ({ row: rowOf(i), ...p })), families: "borders", cols: KEYS }; }
+  const check = (row, name) => { const p = ppl[idx(row)]; return p && p.name === String(name || "").trim(); };
+  const clean = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
+  if (req.op === "edit") {
+    if (!check(req.row, req.name)) return { ok: false, conflict: true };
+    const p = ppl[idx(req.row)], ch = req.changes || {};
+    if (Object.keys(ch).some(k => KEYS.includes(k) && p[k] !== clean(ch[k].from))) return { ok: false, conflict: true };
+    const changed = [];
+    for (const k of Object.keys(ch)) if (KEYS.includes(k) && clean(ch[k].to) !== p[k]) { changed.push({ key: k, before: p[k], after: clean(ch[k].to) }); p[k] = clean(ch[k].to); }
+    await save(); return { ok: true, changed };
+  }
+  if (req.op === "add") {
+    const v = Object.fromEntries(KEYS.map(k => [k, clean((req.values || {})[k])]));
+    if (!v.name) return { ok: false, error: "Type their name." };
+    let at; // insert after index at (-1 = first)
+    if (req.after) { if (!check(req.after.row, req.after.name)) return { ok: false, conflict: true }; at = idx(req.after.row); ppl[at].end = false; }
+    else {
+      const last = n => (n.split(" ").pop() || "").toLowerCase(), mine = last(v.name);
+      at = -1; let start = true;
+      for (let i = 0; i < ppl.length; i++) { if (start) { if (last(ppl[i].name) > mine) break; start = false; } if (ppl[i].end) { at = i; start = true; } }
+    }
+    ppl.splice(at + 1, 0, { ...v, end: true });
+    await save(); return { ok: true, row: rowOf(at + 1) };
+  }
+  if (req.op === "remove") {
+    if (!check(req.row, req.name)) return { ok: false, conflict: true };
+    const i = idx(req.row), p = ppl[i];
+    if (p.end && i > 0 && !ppl[i - 1].end) ppl[i - 1].end = true;
+    db.former.push({ removed: new Date().toISOString().slice(0, 10), ...p }); ppl.splice(i, 1);
+    await save(); return { ok: true };
   }
   return { ok: false, error: "unknown" };
 }

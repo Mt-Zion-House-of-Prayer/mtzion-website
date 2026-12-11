@@ -77,6 +77,8 @@ function doPost(e) {
     if (req.kind === 'sched-read') return out_(schedRead_(req));
     if (req.kind === 'sched-set') return out_(schedSet_(req));
     if (req.kind === 'sched-new-year') return out_(schedNewYear_(req));
+    if (req.kind === 'dir-read') return out_(dirRead_());
+    if (req.kind === 'dir-save') return out_(dirSave_(req));
     return out_({ ok: false, error: 'unknown kind' });
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message || err) });
@@ -711,3 +713,135 @@ function schedNewYear_(req) {
   } finally { lock.releaseLock(); }
 }
 
+
+
+// ---------------------------------------------------------------- people directory (Attendee/Member List)
+// One row per person; a family is the rows down to a thick border under the name (the "Attendee List"
+// column). Anything in "Member - Joined" makes that person a member. The border can only be READ through
+// the Sheets API (Services > Google Sheets API must be turned on in this project); without it, families
+// are guessed (a row with a home address starts a family).
+const DIR_TAB_ = 'Attendee/Member List', FORMER_TAB_ = 'Former Attendees';
+const DIR_COLS_ = { joined: 'member - joined', name: 'attendee list', cell: 'cell number', home: 'home number', email: 'email address', address: 'home address', birth: 'birthdate', anniv: 'anniversary' };
+function dirSheet_() {
+  const ss = schedBook_(), sh = ss.getSheetByName(DIR_TAB_);
+  if (!sh) throw new Error('There is no "' + DIR_TAB_ + '" tab.');
+  const v = sh.getDataRange().getDisplayValues().map(function (r) { return r.map(schedClean_); });
+  let hr = -1;
+  for (let r = 0; r < Math.min(10, v.length); r++) if (v[r].some(function (x) { return x.toLowerCase() === DIR_COLS_.name; })) { hr = r; break; }
+  if (hr < 0) throw new Error('The "' + DIR_TAB_ + '" tab has no "Attendee List" heading.');
+  const col = {};
+  Object.keys(DIR_COLS_).forEach(function (k) { col[k] = v[hr].map(function (x) { return x.toLowerCase(); }).indexOf(DIR_COLS_[k]); });
+  return { ss: ss, sh: sh, v: v, hr: hr, col: col };
+}
+function dirThick_(b) { return !!(b && b.style && b.style !== 'NONE' && (/THICK|DOUBLE/.test(b.style) || (b.width || 1) >= 2 || /MEDIUM/.test(b.style))); }
+// [true/false per row from the header down]: a thick border under the name cell
+function dirEnds_(d) {
+  const n = d.v.length - d.hr - 1;
+  if (n <= 0) return { ends: [], how: 'borders' };
+  try {
+    const letter = d.sh.getRange(1, d.col.name + 1).getA1Notation().replace(/\d+/g, '');
+    const a1 = "'" + DIR_TAB_ + "'!" + letter + (d.hr + 2) + ':' + letter + (d.hr + 1 + n);
+    const res = Sheets.Spreadsheets.get(d.ss.getId(), { ranges: [a1], fields: 'sheets.data.rowData.values.effectiveFormat.borders.bottom' });
+    const rd = (((res.sheets || [])[0] || {}).data || [])[0] || {};
+    const rows = rd.rowData || [];
+    const ends = [];
+    for (let i = 0; i < n; i++) { const c = ((rows[i] || {}).values || [])[0] || {}; ends.push(dirThick_(((c.effectiveFormat || {}).borders || {}).bottom)); }
+    return { ends: ends, how: 'borders' };
+  } catch (e) {
+    const ends = [];
+    for (let i = 0; i < n; i++) { const next = d.v[d.hr + 2 + i]; ends.push(!next || (d.col.address >= 0 && !!next[d.col.address])); }
+    return { ends: ends, how: 'guessed', why: String(e.message || e).slice(0, 200) };
+  }
+}
+function dirRead_() {
+  const d = dirSheet_(), e = dirEnds_(d), people = [];
+  for (let r = d.hr + 1; r < d.v.length; r++) {
+    const row = d.v[r], p = { row: r + 1, end: !!e.ends[r - d.hr - 1] };
+    Object.keys(d.col).forEach(function (k) { p[k] = d.col[k] >= 0 ? row[d.col[k]] : ''; });
+    if (Object.keys(DIR_COLS_).some(function (k) { return p[k]; })) people.push(p);
+    else if (p.end && people.length) people[people.length - 1].end = true;
+  }
+  if (people.length) people[people.length - 1].end = true;
+  return { ok: true, people: people, families: e.how, why: e.why || '', cols: Object.keys(d.col).filter(function (k) { return d.col[k] >= 0; }) };
+}
+function dirThickUnder_(d, row, on) {   // row is 1-based
+  d.sh.getRange(row, d.col.name + 1).setBorder(null, null, !!on, null, null, null, '#000000', SpreadsheetApp.BorderStyle.SOLID_THICK);
+}
+function dirText_(t) { t = String(t == null ? '' : t).replace(/\s+/g, ' ').trim().slice(0, 300); return /^[=+\-@]/.test(t) || /^[\d\s\/.\-:,()]+$/.test(t) ? "'" + t : t; }
+function dirCheck_(d, row, name) {
+  const r = d.v[row - 1];
+  if (!r || r[d.col.name] !== schedClean_(name)) throw new Error('CONFLICT');
+}
+// req.op: 'edit' {row, name, changes: {key: {from, to}}} | 'add' {values, after: {row, name} (end of the family) | newFamily: true}
+//         | 'remove' {row, name}
+function dirSave_(req) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const d = dirSheet_();
+    const keys = Object.keys(DIR_COLS_).filter(function (k) { return d.col[k] >= 0; });
+    if (req.op === 'edit') {
+      dirCheck_(d, req.row, req.name);
+      const done = [], ch = req.changes || {};
+      Object.keys(ch).forEach(function (k) {
+        if (keys.indexOf(k) < 0) return;
+        const now = d.v[req.row - 1][d.col[k]];
+        if (now !== schedClean_(ch[k].from)) throw new Error('CONFLICT');
+      });
+      Object.keys(ch).forEach(function (k) {
+        if (keys.indexOf(k) < 0) return;
+        const to = schedClean_(ch[k].to), from = d.v[req.row - 1][d.col[k]];
+        if (to === from) return;
+        d.sh.getRange(req.row, d.col[k] + 1).setValue(dirText_(to));
+        done.push({ key: k, before: from, after: to });
+      });
+      return { ok: true, changed: done };
+    }
+    if (req.op === 'add') {
+      const vals = req.values || {};
+      if (!schedClean_(vals.name)) return { ok: false, error: 'Type their name.' };
+      let at;   // the new row (1-based) goes right after row `at`
+      const e = dirEnds_(d);
+      if (req.after) {
+        dirCheck_(d, req.after.row, req.after.name);
+        at = req.after.row;
+      } else {
+        // a new family: alphabetical by the first person's last name (the list's order)
+        const last = function (n) { const w = schedClean_(n).split(' '); return (w[w.length - 1] || '').toLowerCase(); };
+        const mine = last(vals.name);
+        at = d.hr + 1;   // after the heading row
+        let start = true;
+        for (let r = d.hr + 1; r < d.v.length; r++) {
+          const name = d.v[r][d.col.name];
+          if (start && name) { if (last(name) > mine) break; start = false; }
+          if (e.ends[r - d.hr - 1]) { at = r + 1; start = true; }
+        }
+      }
+      d.sh.insertRowAfter(at);
+      const row = at + 1, width = d.sh.getMaxColumns();
+      // the new row takes its look from a person's row (not the bold heading, when it goes first)
+      if (at === d.hr + 1 && d.sh.getLastRow() > row) d.sh.getRange(row + 1, 1, 1, width).copyTo(d.sh.getRange(row, 1, 1, width), { formatOnly: true });
+      d.sh.getRange(row, 1, 1, d.sh.getMaxColumns()).clearContent();
+      keys.forEach(function (k) { if (schedClean_(vals[k])) d.sh.getRange(row, d.col[k] + 1).setValue(dirText_(vals[k])); });
+      if (req.after) dirThickUnder_(d, at, false);   // the family's border moves down under the new person
+      dirThickUnder_(d, row, true);
+      return { ok: true, row: row };
+    }
+    if (req.op === 'remove') {
+      dirCheck_(d, req.row, req.name);
+      const e = dirEnds_(d), i = req.row - d.hr - 2;
+      const wasEnd = !!e.ends[i], prevEnd = i > 0 ? !!e.ends[i - 1] : true;
+      // keep a copy on the "Former Attendees" tab
+      let f = d.ss.getSheetByName(FORMER_TAB_);
+      if (!f) { f = d.ss.insertSheet(FORMER_TAB_, d.ss.getSheets().length); f.appendRow(['Removed'].concat(d.v[d.hr])); f.getRange(1, 1, 1, d.v[d.hr].length + 1).setFontWeight('bold'); }
+      f.appendRow([Utilities.formatDate(new Date(), TZ_, 'M/d/yyyy')].concat(d.v[req.row - 1].map(function (x) { return dirText_(x); })));
+      if (wasEnd && !prevEnd) dirThickUnder_(d, req.row - 1, true);   // last of a family: the border moves up
+      d.sh.deleteRow(req.row);
+      return { ok: true };
+    }
+    return { ok: false, error: 'unknown' };
+  } catch (x) {
+    if (x.message === 'CONFLICT') return { ok: false, conflict: true };
+    throw x;
+  } finally { lock.releaseLock(); }
+}

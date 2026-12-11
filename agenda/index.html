@@ -241,6 +241,21 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .sched-facts dd{margin:2px 0 0;font-weight:600;color:var(--ink);font-size:15px;overflow-wrap:anywhere}
 .sched-facts dd.struck{text-decoration:line-through;color:var(--muted);font-weight:500}
 .evt.sched .when{grid-row:span 2}
+.dir-stats{display:flex;gap:10px;flex-wrap:wrap}
+.dir-stats div{flex:1;min-width:90px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--muted);font-size:13px}
+.dir-stats b{display:block;font:400 28px/1.1 var(--display);color:var(--ink)}
+.dir-fam{display:flex;flex-direction:column;gap:8px;padding:14px 16px}
+.dir-fh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.dir-fh h3{margin:0;font:400 20px/1.2 var(--display)}
+.dir-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.dir-list.card{padding:4px 16px}
+.dir-p{display:flex;flex-direction:column;gap:2px;padding:9px 0;border-top:1px solid var(--line);cursor:pointer}
+.dir-list .dir-p:first-child{border-top:0}
+.dir-p:hover .nm,.dir-p:focus .nm{color:var(--accent)}
+.dir-p:focus{outline:none}
+.dir-p .nm{font-weight:600;color:var(--ink);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dir-p .sub{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.badge{font:700 10.5px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:4px 8px}
 .flag{font-size:13px;color:#8a4b00}
 .steps{margin:6px 0 0;padding-left:20px;font-size:15px}.steps li{margin:4px 0}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -775,6 +790,12 @@ details.fold:not([open]){gap:0}
     if (!S.signedIn || !can("records")) return;
     const wrap = el("div", { style: "display:flex;flex-direction:column;gap:14px" });
     box.append(wrap);
+    wrap.append(el("div", { class: "chips seg", role: "group", "aria-label": "Records" }, [["sched", "Sunday schedule"], ["people", "Members & attendees"]].map(([k, t]) =>
+      el("button", { type: "button", class: "chip", "aria-pressed": String(R.tab === k), onclick: () => { R.tab = k; if (k === "people" && !PD.people && !PD.loading) dirLoad(); renderRecords(); } }, t))));
+    if (R.tab === "people") {
+      wrap.append(el("p", { class: "lede" }, "Everyone on the Attendee/Member List tab, by family. Add, change or remove people here; the spreadsheet keeps everything."));
+      dirView(wrap); recLogFold(wrap); return;
+    }
     wrap.append(el("p", { class: "lede" }, "The Sunday schedule from the Master Information Lists spreadsheet (one tab per year). Changes save straight to the spreadsheet, and the bulletin picks them up. Crossed-out names are left off the bulletin."));
     if (R.err) { wrap.append(el("div", { class: "notice" }, R.err, " ", el("button", { type: "button", class: "link", onclick: () => recLoad(R.year) }, "Try again"))); return; }
     if (!R.rows) { wrap.append(el("div", { class: "empty" }, "Opening the spreadsheet…")); return; }
@@ -809,13 +830,128 @@ details.fold:not([open]){gap:0}
     if (R.log) fold.open = true;
     if (R.log && !R.log.length) fold.append(el("p", { class: "count", style: "margin:0" }, "No changes from the app yet."));
     if (R.log && R.log.length) fold.append(el("ul", { class: "blist" }, R.log.slice(0, 40).map(e => el("li", null,
-      el("span", { style: "color:var(--ink);overflow-wrap:anywhere" }, e.date ? `${shortDate(e.date)}${e.year && e.year !== String(thisYear) ? ", " + e.year : ""} · ${e.col}: ${e.before || "(blank)"} → ${e.after || "(blank)"}` : `${e.year}: ${e.col} (${e.after})`),
+      el("span", { style: "color:var(--ink);overflow-wrap:anywhere" }, e.dir ? `${e.col}: ${e.after}` : e.date ? `${shortDate(e.date)}${e.year && e.year !== String(thisYear) ? ", " + e.year : ""} · ${e.col}: ${e.before || "(blank)"} → ${e.after || "(blank)"}` : `${e.year}: ${e.col} (${e.after})`),
       el("span", { class: "r" }, e.date && e.before !== e.after ? el("button", { type: "button", class: "link", onclick: () => recUndo(e) }, "Undo") : ""),
       el("span", { class: "s" }, `${e.by || "Someone"} · ${new Date(e.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`)))));
     wrap.append(fold);
   }
 
 
+
+  // ----- the people directory: "Attendee/Member List", by family (a family ends at a thick border) -----
+  const PD = { people: null, err: "", loading: false, how: "", view: "families", q: "" };
+  const DIR_FIELDS = [["name", "Name"], ["joined", "Member since", "The date they joined. Leave it blank if they're not a member."], ["cell", "Cell phone"], ["home", "Home phone"], ["email", "Email"], ["address", "Home address"], ["birth", "Birthday"], ["anniv", "Anniversary"]];
+  async function dirLoad() {
+    PD.loading = true; PD.err = ""; renderRecords();
+    try { const r = await api("dir-read"); PD.people = r.people || []; PD.how = r.families || ""; }
+    catch (x) { PD.err = x.message; }
+    PD.loading = false; renderRecords();
+  }
+  const lastName = (n) => (String(n || "").trim().split(/\s+/).pop() || "");
+  function dirFamilies() {
+    const out = []; let cur = [];
+    for (const p of PD.people || []) { cur.push(p); if (p.end) { out.push(cur); cur = []; } }
+    if (cur.length) out.push(cur);
+    return out;
+  }
+  const isMember = (p) => !!(p.joined || "").trim();
+  function dirView(wrap) {
+    if (PD.err) { wrap.append(el("div", { class: "notice" }, PD.err, " ", el("button", { type: "button", class: "link", onclick: dirLoad }, "Try again"))); return; }
+    if (!PD.people) { wrap.append(el("div", { class: "empty" }, "Opening the member list…")); return; }
+    const fams = dirFamilies(), members = PD.people.filter(isMember), others = PD.people.filter(p => !isMember(p));
+    wrap.append(el("div", { class: "dir-stats" },
+      el("div", null, el("b", null, String(members.length)), "members"), el("div", null, el("b", null, String(others.length)), "not members"), el("div", null, el("b", null, String(fams.length)), "families")));
+    if (PD.how === "guessed") wrap.append(el("div", { class: "notice" }, "Families are being guessed from home addresses, because the church script can't read the spreadsheet's family borders yet. Some may be grouped wrong."));
+    const results = el("div", { style: "display:flex;flex-direction:column;gap:10px" });
+    const search = el("input", { type: "search", id: "dir-q", value: PD.q, placeholder: "Find someone", autocomplete: "off", "aria-label": "Find someone",
+      oninput: (e) => { PD.q = e.target.value; const t = PD.q.toLowerCase(); for (const n of results.querySelectorAll("[data-text]")) n.hidden = !!t && !n.dataset.text.includes(t); } });
+    wrap.append(el("div", { style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap" }, search,
+      el("button", { type: "button", class: "primary", onclick: () => openPersonSheet(null, null) }, "+ Add a person"),
+      PD.loading ? el("span", { class: "count" }, "Loading…") : null));
+    wrap.append(el("div", { class: "chips seg", role: "group", "aria-label": "Show" }, [["families", "Families"], ["members", `Members (${members.length})`], ["others", `Not members (${others.length})`]].map(([k, t]) =>
+      el("button", { type: "button", class: "chip", "aria-pressed": String(PD.view === k), onclick: () => { PD.view = k; renderRecords(); } }, t))));
+    const q = PD.q.toLowerCase();
+    const personLine = (p, showFamily) => {
+      const bits = [p.cell || p.home, p.email, p.birth ? `Birthday ${p.birth}` : null, p.anniv ? `Anniversary ${p.anniv}` : null].filter(Boolean);
+      return el("li", { class: "dir-p", tabindex: "0", role: "button", onclick: () => openPersonSheet(p), onkeydown: (e) => { if (e.key === "Enter") openPersonSheet(p); } },
+        el("span", { class: "nm" }, p.name || "(no name)", isMember(p) ? el("span", { class: "badge" }, `Member${p.joined ? " · " + p.joined : ""}`) : null),
+        showFamily ? el("span", { class: "sub" }, `${lastName(showFamily[0].name)} family`) : null,
+        bits.length ? el("span", { class: "sub" }, bits.join(" · ")) : null);
+    };
+    if (PD.view === "families") {
+      for (const f of fams) {
+        const addr = (f.find(p => p.address) || {}).address || "";
+        const text = f.map(p => Object.values(p).join(" ")).join(" ").toLowerCase();
+        results.append(el("section", { class: "card dir-fam", "data-text": text, hidden: q && !text.includes(q) ? true : null },
+          el("div", { class: "dir-fh" }, el("h3", null, `${lastName(f[0].name)} family`), addr ? el("span", { class: "sub" }, addr) : null),
+          el("ul", { class: "dir-list" }, f.map(p => personLine(p))),
+          el("button", { type: "button", class: "link", style: "align-self:flex-start", onclick: () => openPersonSheet(null, f) }, `+ Add to the ${lastName(f[0].name)} family`)));
+      }
+    } else {
+      const list = (PD.view === "members" ? members : others).slice().sort((a, b) => lastName(a.name).localeCompare(lastName(b.name)) || a.name.localeCompare(b.name));
+      const ul = el("ul", { class: "dir-list card" });
+      for (const p of list) {
+        const f = fams.find(x => x.includes(p)), li = personLine(p, f), text = Object.values(p).join(" ").toLowerCase();
+        li.dataset.text = text; if (q && !text.includes(q)) li.hidden = true; ul.append(li);
+      }
+      results.append(ul);
+    }
+    wrap.append(results);
+  }
+  async function dirSave(data) {
+    const r = await api("dir-save", data);
+    if (r.conflict) { dirLoad(); throw new Error("The member list was changed in the spreadsheet since it was opened here. Nothing was saved; it's been reloaded, so try again."); }
+    if (R.log) recLoadLog();
+    return r;
+  }
+  // p: the person to edit (null = add). fam: the family to add to (null = a new family, or pick one)
+  function openPersonSheet(p, fam) {
+    const fams = dirFamilies();
+    openSheet(p ? p.name || "Person" : fam ? `Add to the ${lastName(fam[0].name)} family` : "Add a person", (close) => {
+      const err = el("div", { class: "err", role: "alert" });
+      const ins = {};
+      const fields = DIR_FIELDS.map(([k, label, help]) => {
+        ins[k] = el("input", { id: "dp-" + k, value: p ? p[k] || "" : "", maxlength: "300", autocomplete: "off", type: k === "email" ? "email" : "text" });
+        return el("label", { for: "dp-" + k }, label, ins[k], help ? el("span", { class: "count", style: "font-weight:400" }, help) : null);
+      });
+      let famSel = null;
+      if (!p && !fam) famSel = el("select", { id: "dp-fam" }, el("option", { value: "" }, "A new family"), fams.map((f, i) => el("option", { value: String(i) }, `${lastName(f[0].name)} family (${f.map(x => x.name.split(" ")[0]).join(", ")})`)));
+      return form(async () => {
+        if (!ins.name.value.trim()) { err.textContent = "Type their name."; return; }
+        try {
+          if (p) {
+            const changes = {};
+            for (const [k] of DIR_FIELDS) { const to = ins[k].value.trim(), was = p[k] || ""; if (to !== was) changes[k] = { from: was, to }; }
+            if (!Object.keys(changes).length) { close(); return; }
+            await dirSave({ op: "edit", row: p.row, name: p.name, changes });
+            toast("Saved to the member list");
+          } else {
+            const f = fam || (famSel && famSel.value !== "" ? fams[+famSel.value] : null), lastP = f ? f[f.length - 1] : null;
+            await dirSave({ op: "add", values: Object.fromEntries(DIR_FIELDS.map(([k]) => [k, ins[k].value.trim()])), ...(lastP ? { after: { row: lastP.row, name: lastP.name } } : {}) });
+            toast(f ? `Added to the ${lastName(f[0].name)} family` : "Added as a new family");
+          }
+          close(); dirLoad();
+        } catch (x) { err.textContent = x.message; }
+      },
+        famSel ? el("label", { for: "dp-fam" }, "Family", famSel, el("span", { class: "count", style: "font-weight:400" }, "A new family goes in alphabetical order by last name.")) : null,
+        ...fields, err,
+        el("div", { class: "btns", style: "justify-content:space-between" },
+          p ? el("button", { type: "button", class: "danger", onclick: () => { close(); confirmRemovePerson(p); } }, "Remove") : el("span"),
+          el("span", { style: "display:flex;gap:10px" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, p ? "Save" : "Add"))));
+    });
+  }
+  function confirmRemovePerson(p) {
+    openSheet(`Remove ${p.name}?`, (close) => {
+      const err = el("div", { class: "err", role: "alert" });
+      return el("div", { style: "display:flex;flex-direction:column;gap:14px" },
+        el("p", { style: "margin:0" }, `${p.name} comes off the member list. Their row is kept on a "Former Attendees" tab in the spreadsheet, with today's date, so nothing is lost.`),
+        err,
+        el("div", { class: "btns" }, el("button", { type: "button", onclick: close }, "Go back"),
+          el("button", { type: "button", class: "danger", onclick: async () => {
+            try { await dirSave({ op: "remove", row: p.row, name: p.name }); close(); toast(`${p.name} removed`); dirLoad(); } catch (x) { err.textContent = x.message; }
+          } }, "Remove")));
+    });
+  }
 
   async function recSave(year, date, changes) {
     const r = await api("sched-set", { year, date, changes });
@@ -921,7 +1057,7 @@ details.fold:not([open]){gap:0}
     if (view === "docs" && S.signedIn) docsEnsure();
     if (view === "calendar" && S.signedIn) calEnsure();
     if (view === "org" && S.signedIn) { orgEnsure(); renderOrg(); }
-    if (view === "records" && S.signedIn) { if (R.rows && !R.loading) recLoad(R.year); else recEnsure(); renderRecords(); }   // re-read each visit: meetings write here too
+    if (view === "records" && S.signedIn) { if (R.rows && !R.loading) recLoad(R.year); else recEnsure(); if (R.tab === "people" && !PD.loading) dirLoad(); renderRecords(); }   // re-read each visit: meetings write here too
     document.body.classList.toggle("xwide", view === "org");
     renderFab();
   }

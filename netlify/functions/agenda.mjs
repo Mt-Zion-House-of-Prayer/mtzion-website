@@ -193,6 +193,34 @@ export default async (req, context) => {
 
     // ---------- Records: the Sunday schedule (the year tabs of Master Information Lists) ----------
     // Reads a year; writes only the cells someone changed (each change logged in sched-log.json).
+    // The people directory: the "Attendee/Member List" tab (families end at a thick border under the name).
+    if (action === "dir-read" || action === "dir-save") {
+      need("records");
+      if (action === "dir-read") return reply(await script({ kind: "dir-read" }));
+      const KEYS = ["joined", "name", "cell", "home", "email", "address", "birth", "anniv"];
+      const t = v => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+      const row = v => Number.isInteger(v) && v > 1 && v < 5000 ? v : 0;
+      const op = String(body.op || ""), req = { kind: "dir-save", op };
+      if (op === "edit") {
+        req.row = row(body.row); req.name = t(body.name); req.changes = {};
+        for (const k of KEYS) if (body.changes && body.changes[k]) req.changes[k] = { from: t(body.changes[k].from), to: t(body.changes[k].to) };
+        if (!req.row || !Object.keys(req.changes).length) return reply({ ok: true, changed: [] });
+      } else if (op === "add") {
+        req.values = Object.fromEntries(KEYS.map(k => [k, t(body.values && body.values[k])]));
+        if (!req.values.name) throw new HttpError(400, "Type their name.");
+        if (body.after) { req.after = { row: row(body.after.row), name: t(body.after.name) }; if (!req.after.row) throw new HttpError(400, "Pick the family."); }
+      } else if (op === "remove") { req.row = row(body.row); req.name = t(body.name); if (!req.row) throw new HttpError(400, "Pick the person."); }
+      else throw new HttpError(400, "Unknown action.");
+      if (!scriptReady()) throw new HttpError(503, "The church Google connection isn't set up yet.");
+      const r = await callScript(req);
+      if (r && r.conflict) return reply({ ok: false, conflict: true });
+      if (!r || !r.ok) throw new HttpError(r?.error ? 400 : 502, r?.error || "Google didn't answer. Try again.");
+      const name = op === "edit" ? req.name : op === "add" ? req.values.name : req.name;
+      const what = op === "add" ? (req.after ? `added to the family of ${req.after.name}` : "added as a new family")
+        : op === "remove" ? "removed (moved to the Former Attendees tab)" : (r.changed || []).map(c => `${c.key}: ${c.before || "(blank)"} → ${c.after || "(blank)"}`).join("; ");
+      if (op !== "edit" || (r.changed || []).length) await logSchedule(me.name, "Members", [{ dir: true, date: "", col: name, before: "", after: what }]);
+      return reply(r);
+    }
     if (action.startsWith("sched-")) {
       need("records");
       const year = /^\d{4}$/.test(String(body.year || "")) ? String(body.year) : "";
