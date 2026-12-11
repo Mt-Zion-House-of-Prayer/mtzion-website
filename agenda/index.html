@@ -735,6 +735,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
           el("div", {class:"k"}, [niceTime(nx.time), nx.location, dd === 0 ? "today" : dd === 1 ? "tomorrow" : `in ${dd} days`].filter(Boolean).join(" · ")),
           el("div", {class:"k"}, [occTitle(nx), nx.type === "leadership" && nx.chairman ? `Chairman: ${nx.chairman}` : null, nx.type === "leadership" && nx.minutes ? `Minutes: ${nx.minutes}` : null].filter(Boolean).join(" · ")));
       } else kids.push(el("div", {class:"k"}, "No meeting scheduled."));
+      const tu = S.isAdmin && S.loadedOnce ? nextTuesday() : null;
+      if (tu) kids.push(el("div", {class:"k"}, `${tu.title}: ${DAYS[parseISO(tu.date).getDay()].slice(0, 3)} ${shortDate(tu.date)}, ${niceTime(tu.time)}`));
       if (S.loadedOnce) kids.push(el("div", null, el("a", {href:"#agenda", style:"font-weight:600"}, n ? `${plural(n, "item")} on the agenda` : "The agenda is empty. Add an item")));
       cards.push(card("Next meeting", "#agenda", "Agenda", kids));
 
@@ -951,6 +953,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     C.bLoading = false; renderCalendar(); renderHome();
   }
   function calFixTab() {
+    if (C.tab === "leadership") { if (S.isAdmin) return; C.tab = "events"; }
     if (C.tab !== "birthdays" && !can("calendar")) C.tab = "birthdays";
     if (C.tab === "birthdays" && !can("birthdays")) C.tab = "events";
   }
@@ -975,13 +978,14 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     if (!S.signedIn || !canCal()) return;
     calFixTab();
     const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
-    const tabs = [can("calendar") ? ["events", "Events"] : null, can("birthdays") ? ["birthdays", "Birthdays"] : null, can("calendar") ? ["phones", "On phones"] : null].filter(Boolean);
+    const tabs = [can("calendar") ? ["events", "Events"] : null, S.isAdmin ? ["leadership", "Leadership"] : null, can("birthdays") ? ["birthdays", "Birthdays"] : null, can("calendar") ? ["phones", "On phones"] : null].filter(Boolean);
     const seg = tabs.length < 2 ? el("span") : el("div", {class:"chips seg", role:"group", "aria-label":"Calendar"},
       tabs.map(([k, t]) =>
         el("button", {type:"button", class:"chip", "aria-pressed": String(C.tab === k), onclick:() => { C.tab = k; calEnsure(); renderCalendar(); }}, t)));
     wrap.append(seg);
     if (C.tab === "events") calEventsView(wrap);
     else if (C.tab === "birthdays") calBdayView(wrap);
+    else if (C.tab === "leadership") calLeadershipView(wrap);
     else calPhonesView(wrap);
     box.append(wrap);
   }
@@ -1139,6 +1143,144 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
         el("div", {class:"row3"}, el("label", {for:"bd-month"}, "Month", mo), el("label", {for:"bd-day"}, "Day", dy), el("label", {for:"bd-year"}, el("span", null, kind === "birthday" ? "Year born" : "Year married"), yr)),
         el("p", {class:"count", style:"margin:0"}, "The year lets the app show the age or the number of years, and it goes in the bulletin."),
         err, btns(close, "Save"), del);
+    });
+  }
+
+  // ---- Leadership calendar (leadership team only) ----
+  // Kept in config/meeting with the 1st Wednesday schedule: tuesday {on, time, title, location},
+  // tueOverrides["YYYY-MM"] {date, time, skip}, levents [{id, title, date, time, endTime, location, notes}].
+  // The server turns it into a private feed each leader subscribes to (netlify/lib/leadership-ics.mjs).
+  const TUE_DEFAULT = { on: true, time: "06:00", title: "Tuesday morning leadership", location: "Church" };
+  const tueCfg = () => ({ ...TUE_DEFAULT, ...((S.meeting && S.meeting.tuesday) || {}) });
+  function thirdTuesday(ym) { const [y, m] = ym.split("-").map(Number); const d = new Date(y, m - 1, 1); d.setDate(1 + ((2 - d.getDay() + 7) % 7) + 14); return iso(d); }
+  function tueOcc(ym) {
+    const t = tueCfg(), o = ((S.meeting && S.meeting.tueOverrides) || {})[ym] || {};
+    return { kind: "tue", key: "tue-" + ym, ym, title: t.title, date: o.date || thirdTuesday(ym), time: o.time || t.time, location: t.location, skip: !!o.skip, changed: !!(o.date || o.time) };
+  }
+  function leadershipList(months) {
+    const today = todayISO(), start = ymOf(new Date()), last = ymAdd(start, months) + "-01", out = [];
+    for (let i = 0, ym = start; i < months; i++, ym = ymAdd(ym, 1)) {
+      const w = occurrence(ym); if (w.date >= today) out.push({ ...w, kind: "wed", title: "Leadership meeting" });
+      if (tueCfg().on !== false) { const t = tueOcc(ym); if (t.date >= today) out.push(t); }
+    }
+    for (const x of (S.meeting && S.meeting.extras) || []) if (x.date >= today && x.date < last)
+      out.push({ kind: "extra", key: "x-" + x.id, extraId: x.id, title: x.title || TYPES[typeOf(x.type)].label, date: x.date, time: x.time || "19:00", location: x.location || "Church" });
+    for (const e of (S.meeting && S.meeting.levents) || []) if (e.date >= today && e.date < last)
+      out.push({ kind: "event", key: "le-" + e.id, ev: e, title: e.title, date: e.date, time: e.time || "", location: e.location || "" });
+    return out.sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
+  }
+  const nextTuesday = () => leadershipList(3).find(o => o.kind === "tue" && !o.skip) || null;
+
+  function calLeadershipView(wrap) {
+    wrap.append(el("p", { class: "lede" }, "The leadership team's own calendar: the 1st Wednesday meeting, the 3rd Tuesday morning meeting, and anything you add here. Only the leadership team sees it. Change a date here and it changes on everyone's phone."),
+      el("button", { type: "button", class: "primary", style: "align-self:flex-start", onclick: () => openLeventSheet(null) }, "+ Add a leadership event"));
+    if (!S.loadedOnce) { wrap.append(el("div", { class: "empty" }, "Loading…")); return; }
+    let lastMonth = "", list = null;
+    for (const o of leadershipList(4)) {
+      const mk = o.date.slice(0, 7), d = parseISO(o.date);
+      if (mk !== lastMonth) { lastMonth = mk; wrap.append(el("div", { class: "cal-month" }, `${MONTHS[d.getMonth()]} ${d.getFullYear()}`)); list = el("ul", { class: "evts" }); wrap.append(list); }
+      const change = o.kind === "wed" ? () => openOccurrenceSheet(o) : o.kind === "tue" ? () => openTueSheet(o) : o.kind === "extra" ? () => openScheduleMeetingSheet(o) : () => openLeventSheet(o.ev);
+      list.append(el("li", { class: "evt" + (o.skip ? " skipped" : "") },
+        el("span", { class: "when" }, `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()}`, el("br"), el("span", { style: "font-weight:500;color:var(--muted)" }, o.time ? niceTime(o.time) : "All day")),
+        el("span", { class: "ttl", style: o.skip ? "text-decoration:line-through;color:var(--muted)" : null }, o.title),
+        el("span", { class: "sub" }, [o.location, o.skip ? "Skipped this month" : null, o.changed ? "Moved this month" : null, o.kind === "extra" ? "Meeting with an agenda" : null].filter(Boolean).join(" · ")),
+        el("div", { class: "actions" }, el("button", { type: "button", onclick: change }, o.kind === "event" ? "Edit" : "Change"))));
+    }
+    const m = S.meeting || {}, t = tueCfg();
+    wrap.append(el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, "Regular meetings"),
+      el("div", null, el("strong", null, "1st Wednesday"), ` · ${niceTime(m.regularTime || "19:00")} · ${m.location || "Church"} · agenda and minutes. `,
+        el("a", { href: "#setup" }, "Change in Meetings › Setup")),
+      el("div", null, el("strong", null, "3rd Tuesday"), t.on === false ? " · turned off. " : ` · ${niceTime(t.time)} · ${t.location} · “${t.title}”, no agenda. `,
+        el("button", { type: "button", class: "link", onclick: openTueRegularSheet }, "Change"))));
+    const feed = S.calFeed;
+    if (feed) {
+      const webcal = feed.replace(/^https?:/, "webcal:");
+      wrap.append(el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, "Put it on your phone"),
+        el("p", { style: "margin:0" }, "This link is just for you; please don't pass it on. It stops working if you're taken off the leadership team."),
+        el("div", { class: "svc-actions" },
+          el("a", { href: webcal, class: "btnlink primary" }, "iPhone or Mac: Subscribe"),
+          el("button", { type: "button", onclick: async () => { try { await navigator.clipboard.writeText(feed); toast("Link copied"); } catch { prompt("Copy this link:", feed); } } }, "Copy the link")),
+        el("ol", { style: "margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px" },
+          el("li", null, el("strong", null, "iPhone: "), "tap Subscribe, then Subscribe again in the box that opens."),
+          el("li", null, el("strong", null, "Android (Google Calendar): "), "on a computer, open calendar.google.com, click + next to “Other calendars”, choose “From URL”, paste the link, and Add. It shows up on your phone a few minutes later."),
+          el("li", null, el("strong", null, "Outlook: "), "Add calendar › Subscribe from web, and paste the link.")),
+        el("p", { class: "count", style: "margin:0" }, "Phones check for changes every few hours, so a change made here can take a little while to show up.")));
+    }
+  }
+
+  async function saveTue(patch) { await saveMeetingConfig({ tuesday: { ...tueCfg(), ...patch } }); }
+  function openTueRegularSheet() {
+    openSheet("3rd Tuesday meeting", (close) => {
+      const t = tueCfg();
+      const on = el("input", { id: "t-on", type: "checkbox", checked: t.on !== false, style: "width:22px;height:22px;accent-color:var(--accent)" });
+      const title = el("input", { id: "t-title", value: t.title, maxlength: "80" });
+      const time = el("input", { id: "t-time", type: "time", value: t.time });
+      const loc = el("input", { id: "t-loc", value: t.location, maxlength: "120" });
+      const err = el("div", { class: "err", role: "alert" });
+      return form(async () => {
+        if (!time.value) { err.textContent = "Pick a time."; return; }
+        try { await saveTue({ on: on.checked, title: title.value.trim() || TUE_DEFAULT.title, time: time.value, location: loc.value.trim() || "Church" }); close(); toast("Saved"); } catch (x) { err.textContent = writeError(x); }
+      },
+        el("label", { for: "t-on", style: "flex-direction:row;align-items:center;gap:10px" }, on, "Meet on the 3rd Tuesday of every month"),
+        el("label", { for: "t-title" }, "Name on the calendar", title),
+        el("div", { class: "row2" }, el("label", { for: "t-time" }, "Time", time), el("label", { for: "t-loc" }, "Where", loc)),
+        err, btns(close, "Save"));
+    });
+  }
+  function openTueSheet(o) {
+    const d = parseISO(o.date);
+    openSheet(`${MONTHS[d.getMonth()]} Tuesday meeting`, (close) => {
+      const t = tueCfg();
+      const date = el("input", { id: "to-date", type: "date", value: o.date }), time = el("input", { id: "to-time", type: "time", value: o.time });
+      const skip = el("input", { id: "to-skip", type: "checkbox", checked: o.skip, style: "width:22px;height:22px;accent-color:var(--accent)" });
+      const err = el("div", { class: "err", role: "alert" });
+      const put = async (ov) => { const all = { ...((S.meeting && S.meeting.tueOverrides) || {}) }; if (ov) all[o.ym] = ov; else delete all[o.ym]; await saveMeetingConfig({ tueOverrides: all }); };
+      return form(async () => {
+        const ov = {};
+        if (date.value && date.value !== thirdTuesday(o.ym)) ov.date = date.value;
+        if (time.value && time.value !== t.time) ov.time = time.value;
+        if (skip.checked) ov.skip = true;
+        try { await put(Object.keys(ov).length ? ov : null); close(); toast("Saved"); } catch (x) { err.textContent = writeError(x); }
+      },
+        el("p", { class: "lede" }, "Change just this month. Every other month stays on the regular schedule."),
+        el("div", { class: "row2" }, el("label", { for: "to-date" }, "Date", date), el("label", { for: "to-time" }, "Time", time)),
+        el("label", { for: "to-skip", style: "flex-direction:row;align-items:center;gap:10px" }, skip, "Skip this month"),
+        err,
+        el("div", { class: "btns", style: "justify-content:space-between" },
+          o.changed || o.skip ? el("button", { type: "button", class: "link", onclick: async () => { try { await put(null); close(); toast("Back to the regular schedule"); } catch (x) { err.textContent = writeError(x); } } }, "Reset to regular") : el("span"),
+          el("span", { style: "display:flex;gap:10px" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, "Save"))));
+    });
+  }
+  function openLeventSheet(e) {
+    openSheet(e ? "Edit leadership event" : "Add a leadership event", (close) => {
+      const title = el("input", { id: "le-title", value: e ? e.title : "", maxlength: "120", placeholder: "e.g. Leadership retreat", autocomplete: "off" });
+      const date = el("input", { id: "le-date", type: "date", value: e ? e.date : "" });
+      const allDay = el("input", { id: "le-allday", type: "checkbox", checked: !!(e && !e.time), style: "width:22px;height:22px;accent-color:var(--accent)" });
+      const time = el("input", { id: "le-time", type: "time", value: e && e.time ? e.time : "19:00" });
+      const end = el("input", { id: "le-end", type: "time", value: e && e.endTime ? e.endTime : "" });
+      const loc = el("input", { id: "le-loc", value: e ? e.location || "" : "Church", maxlength: "200" });
+      const notes = el("textarea", { id: "le-notes", rows: "3", maxlength: "1000" }); notes.value = e ? e.notes || "" : "";
+      const times = el("div", { class: "row2", hidden: allDay.checked }, el("label", { for: "le-time" }, "Starts", time), el("label", { for: "le-end" }, "Ends (optional)", end));
+      allDay.addEventListener("change", () => { times.hidden = allDay.checked; });
+      const err = el("div", { class: "err", role: "alert" });
+      const list = () => ((S.meeting && S.meeting.levents) || []).slice();
+      return form(async () => {
+        if (!title.value.trim()) { err.textContent = "Give it a name."; return; }
+        if (!date.value) { err.textContent = "Pick the date."; return; }
+        const x = { id: e ? e.id : newDocId(), title: title.value.trim(), date: date.value, time: allDay.checked ? "" : time.value, endTime: allDay.checked ? "" : end.value, location: loc.value.trim(), notes: notes.value.trim() };
+        const all = list().filter(y => y.id !== x.id); all.push(x);
+        try { await saveMeetingConfig({ levents: all }); close(); toast("Saved. It's on the leadership calendar."); } catch (x2) { err.textContent = writeError(x2); }
+      },
+        el("label", { for: "le-title" }, "What", title),
+        el("label", { for: "le-date" }, "Date", date),
+        el("label", { for: "le-allday", style: "flex-direction:row;align-items:center;gap:10px" }, allDay, "All day"),
+        times,
+        el("label", { for: "le-loc" }, "Where", loc),
+        el("label", { for: "le-notes" }, "Notes", notes),
+        err,
+        el("div", { class: "btns", style: "justify-content:space-between" },
+          e ? el("button", { type: "button", class: "danger", onclick: async () => { try { await saveMeetingConfig({ levents: list().filter(y => y.id !== e.id) }); close(); toast("Removed from the leadership calendar"); } catch (x) { err.textContent = writeError(x); } } }, "Delete") : el("span"),
+          el("span", { style: "display:flex;gap:10px" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, "Save"))));
     });
   }
 
@@ -2356,7 +2498,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     S.rev = r.rev; S.teamList = r.team || []; S.emailReady = !!r.emailReady;
     if (r.me) {
       const before = `${S.isAdmin}|${S.pages.join()}`;
-      S.myId = r.me.id; S.myName = r.me.name; S.isAdmin = !!r.me.admin; S.pages = r.me.pages || [];
+      S.myId = r.me.id; S.myName = r.me.name; S.isAdmin = !!r.me.admin; S.pages = r.me.pages || []; S.calFeed = r.me.calFeed || null;
       if (before !== `${S.isAdmin}|${S.pages.join()}`) route(); // access changed: show the right pages
     }
     if (inFlight === 0) S.docs = r.docs; // don't overwrite changes that are still on their way

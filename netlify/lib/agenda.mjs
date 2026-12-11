@@ -178,6 +178,14 @@ export function readSession(req, users) {
   return { user, renew: s.exp - Date.now() < (SESSION_DAYS - 1) * 86400000 };
 }
 
+// Private leadership-calendar link: one per person, signed, and dead once they're removed,
+// taken off the leadership team, or their sign-ins are reset (ver bumped).
+export const calToken = u => sign(`lcal|${u.id}|${u.ver || 1}`).slice(0, 32);
+export function calTokenOk(u, k) {
+  const good = Buffer.from(calToken(u)), given = Buffer.from(String(k || ""));
+  return good.length === given.length && timingSafeEqual(good, given);
+}
+
 // ---------- shared app data (state.json) ----------
 
 const initState = () => ({ rev: 0, docs: {
@@ -207,6 +215,13 @@ export function leadershipMeetings(meeting, fromIso, months = 3) {
     if (!o.skip && date >= fromIso) out.push({ ym, date, time: o.time || meeting.regularTime || "19:00" });
   }
   return out;
+}
+// 3rd Tuesday of the month (the early-morning leadership meeting; no agenda).
+export function thirdTuesday(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1, 1));
+  d.setUTCDate(1 + ((2 - d.getUTCDay() + 7) % 7) + 14);
+  return iso(d);
 }
 export const todayET = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date()); // yyyy-mm-dd
 

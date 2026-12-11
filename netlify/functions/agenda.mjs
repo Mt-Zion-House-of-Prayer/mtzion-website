@@ -15,7 +15,7 @@ import { json, HttpError, text } from "../lib/shared.mjs";
 import {
   readUsers, changeUsers, publicTeam, checkPinFormat, setPin, pinMatches, newInvite, findByInvite,
   sessionCookie, clearCookie, readSession, readState, changeState, scriptReady, callScript, sendEmail,
-  setDeployContext, PAGES, pagesOf, can, isLeader, leaderNames, firstWednesday,
+  setDeployContext, PAGES, pagesOf, can, isLeader, leaderNames, firstWednesday, calToken,
 } from "../lib/agenda.mjs";
 
 export const config = { path: "/api/agenda" };
@@ -113,7 +113,8 @@ export default async (req, context) => {
     // Meetings people see everything; Special-services-only people see just the services/ documents.
     const docsFor = d => meetings ? d : services ? Object.fromEntries(Object.entries(d).filter(([k]) => k.startsWith("services/"))) : {};
     const view = (state, list = users) => ({ rev: meetings || services ? state.rev : 0, docs: docsFor(state.docs), team: meetings || me.admin ? publicTeam(list, !!me.admin) : [],
-      me: { id: me.id, name: me.name, admin: !!me.admin, pages: pagesOf(me) }, emailReady: scriptReady() });
+      me: { id: me.id, name: me.name, admin: !!me.admin, pages: pagesOf(me),
+        calFeed: isLeader(me) ? `${origin(req)}/api/leadership-calendar?u=${me.id}&k=${calToken(me)}` : null }, emailReady: scriptReady() });
     const need = page => { if (!can(me, page)) throw new HttpError(403, "You don't have access to that page. Ask an admin to turn it on for you."); };
     const script = async (payload) => {
       if (!scriptReady()) throw new HttpError(503, "The church Google connection isn't set up yet.");
