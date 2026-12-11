@@ -74,6 +74,9 @@ function doPost(e) {
     if (req.kind === 'people-list') return out_(peopleList_());
     if (req.kind === 'org-sheet') return out_(orgSheet_());
     if (req.kind === 'org-duties-set') return out_(orgDutiesSet_(req));
+    if (req.kind === 'sched-read') return out_(schedRead_(req));
+    if (req.kind === 'sched-set') return out_(schedSet_(req));
+    if (req.kind === 'sched-new-year') return out_(schedNewYear_(req));
     return out_({ ok: false, error: 'unknown kind' });
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message || err) });
@@ -581,5 +584,129 @@ function orgDutiesSet_(req) {
       sh.getRange(start + 1, col + 1, rows, 1).setValues(vals);
     }
     return { ok: true, heading: heading, office: heading.split(/\s+-\s+/)[0], before: before, duties: duties };
+  } finally { lock.releaseLock(); }
+}
+
+
+// ---------------------------------------------------------------- Sunday schedule (the year tabs)
+// The "2026", "2027", ... tabs of Master Information Lists: one row per Sunday, a date in column A
+// and a header row on top. The bulletin script reads these tabs too; a crossed-out cell means "not happening".
+function schedBook_() { return SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SCHEDULE_SHEET_ID') || SHEET_ID_DEFAULT); }
+function schedYears_(ss) { return ss.getSheets().map(function (x) { return x.getName(); }).filter(function (n) { return /^\d{4}$/.test(n); }).sort().reverse(); }
+function schedClean_(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
+// yyyy-mm-dd for a row, from the tab's year and the cell's month and day ('' if it isn't a date)
+function schedDate_(raw, shown, year) {
+  const d = raw instanceof Date ? raw : new Date(String(shown || '') + ' ' + year);
+  if (isNaN(d) || !String(shown || '').trim()) return '';
+  return year + '-' + Utilities.formatDate(d, TZ_, 'MM-dd');
+}
+function schedHead_(shown) {
+  const head = (shown[0] || []).map(schedClean_);
+  let n = head.length; while (n > 1 && !head[n - 1]) n--;
+  return head.slice(0, n);
+}
+
+function schedRead_(req) {
+  const ss = schedBook_(), years = schedYears_(ss);
+  const year = /^\d{4}$/.test(req.year || '') ? String(req.year) : (years.indexOf(String(new Date().getFullYear())) >= 0 ? String(new Date().getFullYear()) : years[0]);
+  const sh = year && ss.getSheetByName(year);
+  if (!sh) return { ok: true, years: years, year: year || '', head: [], rows: [] };
+  const range = sh.getDataRange(), shown = range.getDisplayValues(), raw = range.getValues(), rich = range.getRichTextValues();
+  const head = schedHead_(shown), rows = [];
+  for (let r = 1; r < shown.length; r++) {
+    const date = schedDate_(raw[r][0], shown[r][0], year);
+    if (!date) continue;
+    const cells = [], strike = [];
+    for (let c = 1; c < head.length; c++) {
+      cells.push(schedClean_(shown[r][c]));
+      const rt = rich[r][c];
+      strike.push(!!(rt && rt.getText() && rt.getTextStyle().isStrikethrough()));
+    }
+    rows.push({ date: date, cells: cells, strike: strike });
+  }
+  return { ok: true, years: years, year: year, head: head.slice(1), rows: rows };
+}
+
+// changes: [{col: header name, from: what the app showed, to: new text, strike?: true/false}]
+// Writes only those cells, and only if each still holds `from` (else nothing is written: conflict).
+function schedSet_(req) {
+  const year = String(req.year || '');
+  if (!/^\d{4}$/.test(year) || !/^\d{4}-\d{2}-\d{2}$/.test(req.date || '')) return { ok: false, error: 'bad date' };
+  const sh = schedBook_().getSheetByName(year);
+  if (!sh) return { ok: false, error: 'There is no "' + year + '" tab.' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const range = sh.getDataRange(), shown = range.getDisplayValues(), raw = range.getValues(), rich = range.getRichTextValues();
+    const head = schedHead_(shown).map(function (h) { return h.toLowerCase(); });
+    let row = -1;
+    for (let r = 1; r < shown.length; r++) if (schedDate_(raw[r][0], shown[r][0], year) === req.date) { row = r; break; }
+    if (row < 0) return { ok: false, error: 'No row for that Sunday in the "' + year + '" tab.' };
+    const todo = [], conflicts = [];
+    (req.changes || []).slice(0, 30).forEach(function (ch) {
+      const c = head.indexOf(schedClean_(ch.col).toLowerCase());
+      if (c < 1) { conflicts.push({ col: ch.col, now: '(no such column)' }); return; }
+      const now = schedClean_(shown[row][c]);
+      const rt = rich[row][c], struck = !!(rt && rt.getText() && rt.getTextStyle().isStrikethrough());
+      if (now !== schedClean_(ch.from)) conflicts.push({ col: ch.col, now: now });
+      else todo.push({ c: c, from: now, to: String(ch.to == null ? '' : ch.to).replace(/\s+/g, ' ').trim().slice(0, 300), struck: struck, strike: ch.strike });
+    });
+    if (conflicts.length) return { ok: false, conflict: true, conflicts: conflicts };
+    todo.forEach(function (t) {
+      const cell = sh.getRange(row + 1, t.c + 1);
+      if (t.to !== t.from) cell.setValue(/^[=+\-@]/.test(t.to) ? "'" + t.to : t.to);
+      const strike = typeof t.strike === 'boolean' ? t.strike : (t.to !== t.from ? false : t.struck);   // a new name means it's happening
+      if (strike !== t.struck) cell.setFontLine(strike ? 'line-through' : 'none');
+    });
+    return { ok: true, date: req.date, changed: todo.map(function (t) { return { col: shown[0][t.c].trim(), before: t.from, after: t.to, wasStruck: t.struck }; }) };
+  } finally { lock.releaseLock(); }
+}
+
+// Makes the next year's tab from the year before it: same columns and formatting, a row for every
+// Sunday, the offering rotation and potluck food groups carried on, and daylight-saving notes.
+const OFFERINGS_ = ['Mission Fund', "Pastor's Offering", 'General Fund', 'Building Fund'];
+const FOOD_GROUPS_ = ['Blue (1) and Red (2)', 'Green (3) and Yellow (4)'];
+function schedNewYear_(req) {
+  const year = String(req.year || '');
+  if (!/^\d{4}$/.test(year)) return { ok: false, error: 'bad year' };
+  const ss = schedBook_();
+  if (ss.getSheetByName(year)) return { ok: false, error: 'There is already a "' + year + '" tab.' };
+  const prev = ss.getSheetByName(String(+year - 1));
+  if (!prev) return { ok: false, error: 'There is no "' + (+year - 1) + '" tab to start from.' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const pv = prev.getDataRange().getDisplayValues(), head = schedHead_(pv).map(function (h) { return h.toLowerCase(); });
+    const col = function (test) { for (let c = 1; c < head.length; c++) if (test(head[c])) return c; return -1; };
+    const cOff = col(function (h) { return h === 'offering'; }), cHost = col(function (h) { return h === 'host family'; });
+    const cFood = col(function (h) { return h.indexOf('food group') === 0; }), cNotes = col(function (h) { return h === 'notes'; });
+    // where the rotations left off last year
+    let off = 0, food = 0;
+    for (let r = pv.length - 1; r >= 1; r--) { const i = cOff < 0 ? -1 : OFFERINGS_.indexOf(schedClean_(pv[r][cOff])); if (i >= 0) { off = (i + 1) % 4; break; } }
+    for (let r = pv.length - 1; r >= 1; r--) { const v = cFood < 0 ? '' : schedClean_(pv[r][cFood]).toLowerCase(); if (v) { food = v.indexOf('blue') === 0 ? 1 : 0; break; } }
+    // every Sunday of the year
+    const sundays = [];
+    for (let d = new Date(+year, 0, 1, 12); d.getFullYear() === +year; d.setDate(d.getDate() + 1)) if (d.getDay() === 0) sundays.push(new Date(d));
+    const nth = function (d) { return Math.ceil(d.getDate() / 7); };
+    const isLast = function (d) { const n = new Date(d); n.setDate(n.getDate() + 7); return n.getMonth() !== d.getMonth(); };
+    const rows = sundays.map(function (d) {
+      const v = head.map(function () { return ''; });
+      v[0] = d;
+      const m = d.getMonth();
+      if (cOff >= 0) { if ([2, 5, 7, 10].indexOf(m) >= 0 && isLast(d)) v[cOff] = "Pastor's Retreat"; else { v[cOff] = OFFERINGS_[off]; off = (off + 1) % 4; } }
+      if (nth(d) === 3) { if (cHost >= 0) v[cHost] = 'Potluck'; if (cFood >= 0) { v[cFood] = FOOD_GROUPS_[food]; food = 1 - food; } }
+      if (cNotes >= 0 && m === 2 && nth(d) === 2) v[cNotes] = 'Daylight Savings Time begins';
+      if (cNotes >= 0 && m === 10 && nth(d) === 1) v[cNotes] = 'Daylight Savings Time ends';
+      return v;
+    });
+    const sh = prev.copyTo(ss);
+    sh.setName(year);
+    const last = sh.getLastRow();
+    if (last > 1) { const old = sh.getRange(2, 1, last - 1, sh.getMaxColumns()); old.clearContent(); old.setFontLine('none'); }
+    if (sh.getMaxRows() < rows.length + 1) sh.insertRowsAfter(sh.getMaxRows(), rows.length + 1 - sh.getMaxRows());
+    sh.getRange(2, 1, rows.length, head.length).setValues(rows);
+    ss.setActiveSheet(sh);
+    ss.moveActiveSheet(1);
+    return { ok: true, year: year, sundays: rows.length };
   } finally { lock.releaseLock(); }
 }

@@ -105,7 +105,7 @@ export const changeUsers = fn => change("users.json", initUsers, async d => { wi
 
 // Pages a person can open. Admins get every page; others get the ones ticked on the Team tab.
 // People added before pages existed were all leadership-team members, so they keep Meetings.
-export const PAGES = ["meetings", "docs", "calendar", "birthdays", "services", "org"];
+export const PAGES = ["meetings", "docs", "calendar", "birthdays", "services", "org", "records"];
 export const pagesOf = u => u.admin ? PAGES.slice() : (Array.isArray(u.pages) ? u.pages.filter(p => PAGES.includes(p)) : ["meetings"]);
 export const can = (u, page) => pagesOf(u).includes(page);
 // On the leadership team (shows in attendance, roles and name dropdowns). Default yes for older entries.
@@ -329,6 +329,15 @@ export async function orgSheet(force) {
 
 // Write one office's duties to the "Job Descriptions" tab (the only org chart write to the sheet).
 // Keeps a log of what the column held before, so a mistake can be put back by hand.
+// Sunday schedule changes (the year tabs), newest first: {at, by, year, date, col, before, after, wasStruck}
+export async function logSchedule(by, year, changed) {
+  if (!changed || !changed.length) return;
+  await change("sched-log.json", () => ({ entries: [] }), (log) => {
+    log.entries = [...changed.map(c => ({ at: Date.now(), by: by || "", year, ...c })), ...(log.entries || [])].slice(0, 500);
+  }).catch((e) => console.error("schedule log:", e.message));
+}
+export async function scheduleLog() { return ((await getObj("sched-log.json"))?.data?.entries) || []; }
+
 export async function setOrgDuties({ office, title, create, duties, by }) {
   const r = await callScript({ kind: "org-duties-set", office, title, create, duties });
   if (!r || !r.ok) throw new HttpError(502, "Couldn't save to the spreadsheet: " + ((r && (r.error || (r.skipped && "the church script isn't set up"))) || "no answer"));

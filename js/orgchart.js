@@ -1,4 +1,4 @@
-/* Mt Zion org chart drawing, shared by the admin app (agenda/#org) and the public Leadership page.
+/* Mt Zion org chart drawing, shared by the admin app (agenda/#org) and the public Org Chart page.
  * Laid out like the church's own "Leadership Flow Chart": a gray band for each level, with each
  * office sitting in its level's band, under the office it falls under, and lines drawn between them.
  *

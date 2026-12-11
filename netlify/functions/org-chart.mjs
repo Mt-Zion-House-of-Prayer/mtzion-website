@@ -1,4 +1,4 @@
-// The church org chart for the public website (leadership.html), read only:
+// The church org chart for the public website (org-chart.html), read only:
 //   GET /api/org-chart
 // Leaders edit it in the admin app (Org chart page). Only the structure and the names in each
 // office go out: no ids of people, no other app data.

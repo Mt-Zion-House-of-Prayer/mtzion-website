@@ -236,6 +236,11 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .evt .sub{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .evt .actions{grid-column:2;margin-top:4px}
 .evts{display:flex;flex-direction:column;gap:8px;margin:0;padding:0}
+.sched-facts{grid-column:2;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 14px;margin:0}
+.sched-facts dt{font:700 10.5px/1.2 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.sched-facts dd{margin:2px 0 0;font-weight:600;color:var(--ink);font-size:15px;overflow-wrap:anywhere}
+.sched-facts dd.struck{text-decoration:line-through;color:var(--muted);font-weight:500}
+.evt.sched .when{grid-row:span 2}
 .flag{font-size:13px;color:#8a4b00}
 .steps{margin:6px 0 0;padding-left:20px;font-size:15px}.steps li{margin:4px 0}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -324,6 +329,7 @@ details.fold:not([open]){gap:0}
     <a href="#calendar" id="pg-calendar">Calendar</a>
     <a href="#services" id="pg-services">Services</a>
     <a href="#org" id="pg-org"><span class="lg">Org chart</span><span class="sm">Org</span></a>
+    <a href="#records" id="pg-records">Records</a>
     <a href="#team" id="pg-team">People</a>
   </nav>
   <header>
@@ -343,6 +349,7 @@ details.fold:not([open]){gap:0}
   <main id="view-calendar" hidden></main>
   <main id="view-services" hidden></main>
   <main id="view-org" hidden></main>
+  <main id="view-records" hidden></main>
   <main id="view-agenda"></main>
   <main id="view-todos" hidden></main>
   <main id="view-meeting" hidden></main>
@@ -442,7 +449,7 @@ details.fold:not([open]){gap:0}
 
   // Pages a person can open (admins: all). The Team tab lives with Meetings.
   const can = (p) => S.isAdmin || S.pages.includes(p);
-  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents", calendar: "Calendar events", birthdays: "Birthdays & anniversaries", services: "Special services", org: "Org chart" };
+  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents", calendar: "Calendar events", birthdays: "Birthdays & anniversaries", services: "Special services", org: "Org chart", records: "Records (Sunday schedule)" };
   const canCal = () => can("calendar") || can("birthdays");   // both live on the Calendar screen
 
   // ================= org chart =================
@@ -747,13 +754,133 @@ details.fold:not([open]){gap:0}
     });
   }
 
+  // ================= Records: the Sunday schedule =================
+  // The year tabs ("2026", "2027", ...) of Master Information Lists, read through the church script.
+  // The spreadsheet stays the record: saving writes only the cells that changed (logged, with Undo).
+  const R = { year: "", years: [], head: [], rows: null, loading: false, err: "", showPast: false, names: null, log: null };
+  async function recLoad(year) {
+    if (R.loading) return;
+    R.loading = true; R.err = ""; renderRecords();
+    try { const r = await api("sched-read", year ? { year } : {}); Object.assign(R, { year: r.year || "", years: r.years || [], head: r.head || [], rows: r.rows || [] }); }
+    catch (x) { R.err = x.message; }
+    R.loading = false; renderRecords(); if (view === "home") renderHome();
+    if (!R.names) { try { R.names = (await api("people-list")).names || []; } catch { R.names = []; } }
+  }
+  function recEnsure() { if (!R.rows && !R.loading && !R.err) recLoad(""); }
+  const recCol = (name) => R.head.findIndex(h => h.toLowerCase() === name.toLowerCase());
+  function recLoadLog() { api("sched-log").then(r => { R.log = r.entries || []; renderRecords(); }).catch(x => { R.log = []; toast(x.message); }); }
+
+  function renderRecords() {
+    const box = $("view-records"); if (!box) return; box.replaceChildren();
+    if (!S.signedIn || !can("records")) return;
+    const wrap = el("div", { style: "display:flex;flex-direction:column;gap:14px" });
+    box.append(wrap);
+    wrap.append(el("p", { class: "lede" }, "The Sunday schedule from the Master Information Lists spreadsheet (one tab per year). Changes save straight to the spreadsheet, and the bulletin picks them up. Crossed-out names are left off the bulletin."));
+    if (R.err) { wrap.append(el("div", { class: "notice" }, R.err, " ", el("button", { type: "button", class: "link", onclick: () => recLoad(R.year) }, "Try again"))); return; }
+    if (!R.rows) { wrap.append(el("div", { class: "empty" }, "Opening the spreadsheet…")); return; }
+    const thisYear = new Date().getFullYear(), years = R.years.slice().sort(), next = String(+(years[years.length - 1] || thisYear) + 1);
+    wrap.append(el("div", { style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap" },
+      el("div", { class: "chips seg", role: "group", "aria-label": "Year" }, years.filter(y => +y >= thisYear - 2).map(y =>
+        el("button", { type: "button", class: "chip", "aria-pressed": String(R.year === y), onclick: () => { R.showPast = false; recLoad(y); } }, y))),
+      +next <= thisYear + 1 ? el("button", { type: "button", class: "link", onclick: () => openNewYearSheet(next) }, `+ Start ${next}`) : null,
+      R.loading ? el("span", { class: "count" }, "Loading…") : null));
+    if (!R.head.length) { wrap.append(el("div", { class: "empty" }, `There's no "${R.year}" tab yet.`)); return; }
+    const from = addDays(todayISO(), -6);
+    const past = R.rows.filter(r => r.date < from), shown = R.showPast ? R.rows : R.rows.filter(r => r.date >= from);
+    if (past.length && !R.showPast && shown.length) wrap.append(el("button", { type: "button", class: "link", style: "align-self:flex-start", onclick: () => { R.showPast = true; renderRecords(); } }, `Show the ${plural(past.length, "earlier Sunday")}`));
+    if (!shown.length) wrap.append(el("div", { class: "empty" }, `Every Sunday in ${R.year} is past. `, el("button", { type: "button", class: "link", onclick: () => { R.showPast = true; renderRecords(); } }, "Show them")));
+    let lastMonth = "", list = null;
+    for (const r of shown) {
+      const d = parseISO(r.date), mk = r.date.slice(0, 7);
+      if (mk !== lastMonth) { lastMonth = mk; wrap.append(el("div", { class: "cal-month" }, `${MONTHS[d.getMonth()]} ${d.getFullYear()}`)); list = el("ul", { class: "evts" }); wrap.append(list); }
+      const facts = R.head.map((h, i) => [h, r.cells[i], r.strike[i]]).filter(([, v]) => v);
+      list.append(el("li", { class: "evt sched" },
+        el("span", { class: "when" }, `Sun ${d.getDate()}`),
+        facts.length ? el("dl", { class: "sched-facts" }, facts.map(([h, v, x]) => el("div", null, el("dt", null, h), el("dd", { class: x ? "struck" : null, title: x ? "Crossed out: not on the bulletin" : null }, v))))
+          : el("span", { class: "sub" }, "Nothing filled in yet"),
+        el("div", { class: "actions" }, el("button", { type: "button", onclick: () => openSundaySheet(r) }, "Edit"))));
+    }
+    const fold = el("details", { class: "card svc-card fold", ontoggle: (e) => { if (e.target.open && !R.log) recLoadLog(); } },
+      el("summary", null, el("h2", { class: "svc-h" }, "Recent changes")));
+    if (R.log) fold.open = true;
+    if (R.log && !R.log.length) fold.append(el("p", { class: "count", style: "margin:0" }, "No changes from the app yet."));
+    if (R.log && R.log.length) fold.append(el("ul", { class: "blist" }, R.log.slice(0, 40).map(e => el("li", null,
+      el("span", { style: "color:var(--ink);overflow-wrap:anywhere" }, e.date ? `${shortDate(e.date)}${e.year && e.year !== String(thisYear) ? ", " + e.year : ""} · ${e.col}: ${e.before || "(blank)"} → ${e.after || "(blank)"}` : `${e.year}: ${e.col} (${e.after})`),
+      el("span", { class: "r" }, e.date && e.before !== e.after ? el("button", { type: "button", class: "link", onclick: () => recUndo(e) }, "Undo") : ""),
+      el("span", { class: "s" }, `${e.by || "Someone"} · ${new Date(e.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`)))));
+    wrap.append(fold);
+  }
+
+  async function recSave(year, date, changes) {
+    const r = await api("sched-set", { year, date, changes });
+    if (r.conflict) {
+      const c = (r.conflicts || [])[0] || {};
+      const e = new Error(`Someone changed this Sunday in the spreadsheet since it was opened here (${c.col} is now "${c.now || "blank"}"). Nothing was saved; it's been reloaded, so try again.`);
+      recLoad(R.year); throw e;
+    }
+    if (year === R.year && R.rows) {
+      const row = R.rows.find(x => x.date === date);
+      for (const ch of r.changed || []) { const i = recCol(ch.col); if (row && i >= 0) { row.cells[i] = ch.after; const want = changes.find(c => c.col.toLowerCase() === ch.col.toLowerCase()); row.strike[i] = typeof want?.strike === "boolean" ? want.strike : ch.after !== ch.before ? false : row.strike[i]; } }
+    }
+    if (R.log) recLoadLog();
+    return r;
+  }
+  async function recUndo(e) {
+    try { await recSave(e.year, e.date, [{ col: e.col, from: e.after, to: e.before, ...(e.wasStruck ? { strike: true } : {}) }]); toast("Undone"); renderRecords(); }
+    catch (x) { toast(x.message); }
+  }
+
+  function openSundaySheet(r) {
+    openSheet(`Sunday, ${longDate(r.date).replace(/^Sunday, /, "")}`, (close) => {
+      const err = el("div", { class: "err", role: "alert" });
+      const dl = el("datalist", { id: "rec-names" }, (R.names || []).map(n => el("option", { value: n })));
+      const fields = R.head.map((h, i) => {
+        const inp = el("input", { id: "rs-" + i, value: r.cells[i] || "", maxlength: "300", autocomplete: "off", list: /notes|offering|food/i.test(h) ? null : "rec-names" });
+        const x = r.strike[i] ? el("input", { type: "checkbox", id: "rsx-" + i, checked: true, style: "width:20px;height:20px;accent-color:var(--accent)" }) : null;
+        return { h, i, inp, x, row: el("label", { for: "rs-" + i }, h, inp, x ? el("span", { style: "display:flex;gap:8px;align-items:center;font-weight:400;font-size:14px" }, x, "Crossed out (left off the bulletin)") : null) };
+      });
+      return form(async () => {
+        const changes = [];
+        for (const f of fields) {
+          const to = f.inp.value.replace(/\s+/g, " ").trim(), was = r.cells[f.i] || "";
+          const strike = f.x ? f.x.checked : undefined;
+          if (to !== was || (f.x && strike !== r.strike[f.i] && to === was)) changes.push({ col: f.h, from: was, to, ...(f.x && to === was ? { strike } : {}) });
+        }
+        if (!changes.length) { close(); return; }
+        try { await recSave(R.year, r.date, changes); close(); toast("Saved to the spreadsheet"); renderRecords(); }
+        catch (x) { err.textContent = x.message; }
+      },
+        el("p", { class: "count", style: "margin:0" }, "Only what you change here is written to the spreadsheet. Changing a crossed-out name un-crosses it."),
+        dl, ...fields.map(f => f.row), err, btns(close, "Save"));
+    });
+  }
+
+  function openNewYearSheet(year) {
+    openSheet(`Start ${year}`, (close) => {
+      const err = el("div", { class: "err", role: "alert" });
+      return form(async () => {
+        try {
+          const r = await api("sched-new-year", { year });
+          close(); toast(`The ${year} tab is ready: ${r.sundays} Sundays.`); R.showPast = true; R.years = [...new Set([...R.years, year])]; recLoad(year);
+        } catch (x) { err.textContent = x.message; }
+      },
+        el("p", { style: "margin:0" }, `This adds a "${year}" tab to Master Information Lists, copied from ${+year - 1} (same columns and look), with a row for every Sunday of ${year}. It fills in:`),
+        el("ul", { class: "steps" },
+          el("li", null, "the offering rotation, carried on from where ", String(+year - 1), " ended, with Pastor's Retreat on the last Sunday of March, June, August and November"),
+          el("li", null, "potluck on the 3rd Sunday of each month, alternating the food groups"),
+          el("li", null, "“Daylight Savings Time begins / ends” in Notes")),
+        el("p", { class: "count", style: "margin:0" }, "Everything else starts blank: prayer focus, moderators, messages and so on. Nothing in other tabs is changed."),
+        err, btns(close, `Start ${year}`));
+    });
+  }
+
   // ================= routing =================
-  const VIEWS = ["home","docs","calendar","services","org","team","agenda","todos","meeting","minutes","setup"];
+  const VIEWS = ["home","docs","calendar","services","org","records","team","agenda","todos","meeting","minutes","setup"];
   const MEET = ["agenda","todos","meeting","minutes","setup"];
-  const TITLES = { home: "Home", docs: "Documents", calendar: "Calendar", services: "Special services", org: "Org chart", team: "People & access" };
+  const TITLES = { home: "Home", docs: "Documents", calendar: "Calendar", services: "Special services", org: "Org chart", records: "Records", team: "People & access" };
   let view = "agenda";
-  const manyPages = () => S.isAdmin || ["meetings", "docs", "cal", "services", "org"].filter(p => p === "cal" ? canCal() : can(p)).length > 1;
-  function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("meetings") ? "agenda" : can("docs") ? "docs" : canCal() ? "calendar" : can("services") ? "services" : can("org") ? "org" : "agenda"; }
+  const manyPages = () => S.isAdmin || ["meetings", "docs", "cal", "services", "org", "records"].filter(p => p === "cal" ? canCal() : can(p)).length > 1;
+  function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("meetings") ? "agenda" : can("docs") ? "docs" : canCal() ? "calendar" : can("services") ? "services" : can("org") ? "org" : can("records") ? "records" : "agenda"; }
   function allowed(v) {
     if (!S.signedIn || v === "home") return true;
     if (MEET.includes(v)) return can("meetings");
@@ -764,7 +891,7 @@ details.fold:not([open]){gap:0}
   function renderPageNav() {
     const nav = $("page-nav");
     nav.hidden = !S.signedIn || !manyPages();
-    const show = { home: true, meetings: can("meetings"), docs: can("docs"), calendar: canCal(), services: can("services"), org: can("org"), team: S.isAdmin };
+    const show = { home: true, meetings: can("meetings"), docs: can("docs"), calendar: canCal(), services: can("services"), org: can("org"), records: can("records"), team: S.isAdmin };
     const cur = MEET.includes(view) ? "meetings" : view;
     for (const k of Object.keys(show)) {
       const a = $("pg-" + k); a.hidden = !show[k];
@@ -788,6 +915,7 @@ details.fold:not([open]){gap:0}
     if (view === "docs" && S.signedIn) docsEnsure();
     if (view === "calendar" && S.signedIn) calEnsure();
     if (view === "org" && S.signedIn) { orgEnsure(); renderOrg(); }
+    if (view === "records" && S.signedIn) { recEnsure(); renderRecords(); }
     document.body.classList.toggle("xwide", view === "org");
     renderFab();
   }
@@ -799,7 +927,7 @@ details.fold:not([open]){gap:0}
     const a = document.activeElement;
     const keep = a && a.id && (a.tagName === "TEXTAREA" || a.tagName === "INPUT") && !a.closest("#sheet-root")
       ? { id:a.id, s:a.selectionStart, e:a.selectionEnd } : null;
-    renderGroupBar(); renderStatus(); renderCounts(); renderHome(); renderDocs(); renderCalendar(); renderServices(); renderOrg(); renderMeLine(); renderPageNav(); renderSetup(); renderAgenda(); renderTodos(); renderMeeting(); renderMinutes(); renderTeam(); renderFab();
+    renderGroupBar(); renderStatus(); renderCounts(); renderHome(); renderDocs(); renderCalendar(); renderServices(); renderOrg(); renderRecords(); renderMeLine(); renderPageNav(); renderSetup(); renderAgenda(); renderTodos(); renderMeeting(); renderMinutes(); renderTeam(); renderFab();
     if (keep) { const n = $(keep.id); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch {} } }
   }
   // Which meeting group the Meetings tabs show (always shown, so it's clear whose agenda this is).
@@ -1104,6 +1232,7 @@ details.fold:not([open]){gap:0}
   // ---- Home: a wall board of what needs attention, built from what each person can open ----
   function homeEnsure() {
     if (can("calendar") && !C.events && !C.loading && !C.err) calLoad();
+    if (can("records")) recEnsure();
     if (can("birthdays") && !C.bdays && !C.bLoading && !C.bErr) bdayLoad();
   }
   // The Sunday the bulletin is being made for (today if it's Sunday), and its birthday week (the 7 days before).
@@ -1166,6 +1295,15 @@ details.fold:not([open]){gap:0}
           el("span", {class:"r"}, `${DAYS[d.getDay()].slice(0, 3)} ${shortDate(e.date)}`),
           el("span", {class:"s"}, [e.allDay ? "All day" : niceTime(e.time), e.location].filter(Boolean).join(" · "))); })) : null,
         el("div", null, el("button", {type:"button", class:"link", onclick:() => openEventSheet(null)}, "+ Add an event"))));
+    }
+
+    if (can("records")) {
+      const w = bulletinWeek(), r = R.rows && R.year === w.sun.slice(0, 4) ? R.rows.find(x => x.date === w.sun) : null;
+      const pick = ["Moderator", "Message", "Prayer & Praise", "Offering", "Host Family"].map(n => [n, recCol(n)]).filter(([, i]) => i >= 0 && r && r.cells[i] && !r.strike[i]);
+      cards.push(card(`Sunday, ${shortDate(w.sun)}`, "#records", "Schedule",
+        el("div", { class: "k" }, R.err ? R.err : !R.rows ? "Opening the schedule…" : !r ? `No row for ${shortDate(w.sun)} in the ${w.sun.slice(0, 4)} tab.` : pick.length ? "From the Sunday schedule." : "Nothing filled in for this Sunday yet."),
+        pick.length ? el("ul", { class: "blist" }, pick.map(([n, i]) => el("li", null, el("span", { style: "color:var(--ink)" }, r.cells[i]), el("span", { class: "r" }, n)))) : null,
+        r ? el("div", null, el("button", { type: "button", class: "link", onclick: () => openSundaySheet(r) }, "Edit this Sunday")) : null));
     }
 
     if (can("services")) {

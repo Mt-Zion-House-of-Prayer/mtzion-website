@@ -17,6 +17,16 @@
   force = true
 
 [[redirects]]
+  from = "/leadership"
+  to = "/org-chart"
+  status = 301
+
+[[redirects]]
+  from = "/leadership.html"
+  to = "/org-chart"
+  status = 301
+
+[[redirects]]
   from = "/feed"
   to = "/podcast.xml"
   status = 301

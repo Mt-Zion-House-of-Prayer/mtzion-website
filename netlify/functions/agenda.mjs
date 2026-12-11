@@ -16,7 +16,7 @@ import {
   readUsers, changeUsers, publicTeam, checkPinFormat, setPin, pinMatches, newInvite, findByInvite,
   sessionCookie, clearCookie, readSession, readState, changeState, scriptReady, callScript, sendEmail,
   setDeployContext, PAGES, pagesOf, can, isLeader, leaderNames, firstWednesday, calToken,
-  gidOf, myGroups, groupName, migrateGroups, seedOrg, linkOrgSheet, orgSheet, setOrgDuties,
+  gidOf, myGroups, groupName, migrateGroups, seedOrg, linkOrgSheet, orgSheet, setOrgDuties, logSchedule, scheduleLog,
 } from "../lib/agenda.mjs";
 
 export const config = { path: "/api/agenda" };
@@ -189,7 +189,37 @@ export default async (req, context) => {
         await changeState(s => { const d = s.docs["org/" + id]; if (d) { d.dutiesFrom = r.office; d.duties = []; } });
       return reply({ ok: true, duties: r.duties, office: r.office, sheet: r.sheet });
     }
-    if (action === "people-list") { if (!lead) need("org"); return reply(await script({ kind: "people-list" })); }
+    if (action === "people-list") { if (!lead && !can(me, "records")) need("org"); return reply(await script({ kind: "people-list" })); }
+
+    // ---------- Records: the Sunday schedule (the year tabs of Master Information Lists) ----------
+    // Reads a year; writes only the cells someone changed (each change logged in sched-log.json).
+    if (action.startsWith("sched-")) {
+      need("records");
+      const year = /^\d{4}$/.test(String(body.year || "")) ? String(body.year) : "";
+      if (action === "sched-read") return reply(await script({ kind: "sched-read", year }));
+      if (action === "sched-log") return reply({ ok: true, entries: (await scheduleLog()).slice(0, 60) });
+      if (action === "sched-set") {
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(body.date || "") ? body.date : "";
+        if (!year || !date) throw new HttpError(400, "Pick a Sunday.");
+        const changes = (Array.isArray(body.changes) ? body.changes : []).slice(0, 30).map(c => ({
+          col: String(c.col || "").slice(0, 80), from: String(c.from ?? "").slice(0, 300), to: String(c.to ?? "").slice(0, 300),
+          ...(typeof c.strike === "boolean" ? { strike: c.strike } : {}) })).filter(c => c.col);
+        if (!changes.length) return reply({ ok: true, changed: [] });
+        if (!scriptReady()) throw new HttpError(503, "The church Google connection isn't set up yet.");
+        const r = await callScript({ kind: "sched-set", year, date, changes });
+        if (r && r.conflict) return reply({ ok: false, conflict: true, conflicts: r.conflicts });
+        if (!r || !r.ok) throw new HttpError(502, `Google said: ${r?.error || "no answer"}. Try again.`);
+        await logSchedule(me.name, year, (r.changed || []).map(c => ({ date, ...c })));
+        return reply(r);
+      }
+      if (action === "sched-new-year") {
+        if (!year) throw new HttpError(400, "Pick the year.");
+        const r = await script({ kind: "sched-new-year", year });
+        await logSchedule(me.name, year, [{ date: "", col: "(new year tab)", before: "", after: `${r.sundays} Sundays` }]);
+        return reply(r);
+      }
+      throw new HttpError(400, "Unknown action.");
+    }
     if (action === "minutes-original") { if (!pagesFor((await loadState()).docs).includes("meetings")) need("meetings"); return reply(await script({ kind: "drive-file", fileId: str(body.fileId), root: "minutes" })); }
 
     // ---------- Calendar (church events + the birthdays calendar, through the Apps Script) ----------
