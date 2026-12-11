@@ -750,11 +750,13 @@ function dirEnds_(d) {
   try {
     const letter = d.sh.getRange(1, d.col.name + 1).getA1Notation().replace(/\d+/g, '');
     const a1 = "'" + DIR_TAB_ + "'!" + letter + (d.hr + 2) + ':' + letter + (d.hr + 1 + n);
-    const res = Sheets.Spreadsheets.get(d.ss.getId(), { ranges: [a1], fields: 'sheets.data.rowData.values.effectiveFormat.borders.bottom' });
+    // a family's line can be the BOTTOM border of its last person or the TOP border of the next row; they look the same
+    const res = Sheets.Spreadsheets.get(d.ss.getId(), { ranges: [a1], fields: 'sheets.data.rowData.values.effectiveFormat.borders(bottom,top)' });
     const rd = (((res.sheets || [])[0] || {}).data || [])[0] || {};
     const rows = rd.rowData || [];
+    const b = function (i) { const c = ((rows[i] || {}).values || [])[0] || {}; return (c.effectiveFormat || {}).borders || {}; };
     const ends = [];
-    for (let i = 0; i < n; i++) { const c = ((rows[i] || {}).values || [])[0] || {}; ends.push(dirThick_(((c.effectiveFormat || {}).borders || {}).bottom)); }
+    for (let i = 0; i < n; i++) ends.push(dirThick_(b(i).bottom) || (i + 1 < n && dirThick_(b(i + 1).top)) || i === n - 1);
     return { ends: ends, how: 'borders' };
   } catch (e) {
     const ends = [];
@@ -871,7 +873,7 @@ function reorgForm_(req) {
 }
 
 // ---------- Current Offices: write one office's occupant / term end, after the organizer confirms ----------
-// req: {office, occupant:{from,to}, expires:{from,to}}. The row is found by office + current occupant;
+// req: {office, occupant:{from,to}, expires:{from,to}, term:{from,to}}. The row is found by office + current occupant;
 // if either doesn't match (someone changed the sheet), nothing is written and {conflict:true} comes back.
 function officesSet_(req) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
@@ -881,24 +883,27 @@ function officesSet_(req) {
     if (!sh) return { ok: false, error: 'no "Current Offices" tab' };
     const clean = function (v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); };
     const v = sh.getDataRange().getDisplayValues();
-    let hr = -1, oc = -1, ec = -1, nc = -1;
+    let hr = -1, oc = -1, ec = -1, nc = -1, tc = -1;
     for (let r = 0; r < Math.min(10, v.length) && hr < 0; r++) {
       for (let c = 0; c < v[r].length; c++) {
         const t = clean(v[r][c]).toLowerCase();
         if (/offices$/.test(t) && oc < 0) oc = c;
         if (t === 'term expires') ec = c;
+        if (t === 'term length') tc = c;
         if (t === 'current occupant') nc = c;
       }
-      if (oc >= 0 && nc >= 0) hr = r; else { oc = ec = nc = -1; }
+      if (oc >= 0 && nc >= 0) hr = r; else { oc = ec = nc = tc = -1; }
     }
     if (hr < 0) return { ok: false, error: 'no "Current Occupant" header in Current Offices' };
     const occFrom = clean(req.occupant && req.occupant.from);
     for (let r = hr + 1; r < v.length; r++) {
       if (clean(v[r][oc]) !== clean(req.office) || clean(v[r][nc]) !== occFrom) continue;
       if (req.expires && ec >= 0 && clean(v[r][ec]) !== clean(req.expires.from)) return { ok: false, conflict: true };
+      if (req.term && tc >= 0 && clean(v[r][tc]) !== clean(req.term.from)) return { ok: false, conflict: true };
       const txt = function (s) { s = clean(s); return /^[=+\-@]/.test(s) || /\d/.test(s) ? "'" + s : s; };   // keep "June 2029" as text, not a date
       if (req.occupant) sh.getRange(r + 1, nc + 1).setValue(txt(req.occupant.to));
       if (req.expires && ec >= 0) sh.getRange(r + 1, ec + 1).setValue(txt(req.expires.to));
+      if (req.term && tc >= 0) sh.getRange(r + 1, tc + 1).setValue(txt(req.term.to));
       return { ok: true, row: r + 1 };
     }
     return { ok: false, conflict: true };

@@ -181,6 +181,8 @@ export async function fakeScript(req) {
     const row = FAKE_OFFICES.find(o => n(o.office) === n(req.office) && n(o.occupant) === n(req.occupant && req.occupant.from));
     if (!row) return { ok: false, conflict: true };
     if (req.expires && n(row.expires) !== n(req.expires.from)) return { ok: false, conflict: true };
+    if (req.term && n(row.term) !== n(req.term.from)) return { ok: false, conflict: true };
+    if (req.term) row.term = n(req.term.to);
     if (req.occupant) row.occupant = n(req.occupant.to);
     if (req.expires) row.expires = n(req.expires.to);
     await fs.writeFile(offFile, JSON.stringify(FAKE_OFFICES, null, 1));

@@ -805,8 +805,12 @@ details.fold:not([open]){gap:0}
     if (!S.signedIn || !can("records")) return;
     const wrap = el("div", { style: "display:flex;flex-direction:column;gap:14px" });
     box.append(wrap);
-    wrap.append(el("div", { class: "chips seg", role: "group", "aria-label": "Records" }, [["sched", "Sunday schedule"], ["people", "Members & attendees"], ["reorg", "Reorganization"]].map(([k, t]) =>
-      el("button", { type: "button", class: "chip", "aria-pressed": String(R.tab === k), onclick: () => { R.tab = k; if (k === "people" && !PD.people && !PD.loading) dirLoad(); if (k === "reorg" && !RG.data && !RG.loading) rgLoad(); renderRecords(); } }, t))));
+    wrap.append(el("div", { class: "chips seg", role: "group", "aria-label": "Records" }, [["sched", "Sunday schedule"], ["people", "Members & attendees"], ["offices", "Offices"], ["reorg", "Reorganization"]].map(([k, t]) =>
+      el("button", { type: "button", class: "chip", "aria-pressed": String(R.tab === k), onclick: () => { R.tab = k; if (k === "people" && !PD.people && !PD.loading) dirLoad(); if ((k === "reorg" || k === "offices") && !RG.data && !RG.loading) rgLoad(); renderRecords(); } }, t))));
+    if (R.tab === "offices") {
+      wrap.append(el("p", { class: "lede" }, "Every office on the Current Offices tab. Tap one to change who holds it, the term length, or when it ends; it saves straight to the spreadsheet."));
+      offView(wrap); recLogFold(wrap); return;
+    }
     if (R.tab === "reorg") {
       wrap.append(el("p", { class: "lede" }, "Reorganization happens twice a year. This shows the positions on Current Offices whose term is up, so you can decide which go on the nomination form, then make the form as a draft in Google Forms."));
       rgView(wrap); return;
@@ -1216,6 +1220,63 @@ details.fold:not([open]){gap:0}
     });
   }
 
+  // ----- Offices tab: every seat on Current Offices; change the person, term length or end any time -----
+  function offView(wrap) {
+    if (RG.err) { wrap.append(el("div", { class: "notice" }, RG.err, " ", el("button", { type: "button", class: "link", onclick: () => rgLoad(true) }, "Try again"))); return; }
+    if (!RG.data) { wrap.append(el("div", { class: "empty" }, "Reading Current Offices…")); return; }
+    const offices = (RG.sheet && RG.sheet.offices) || [], groups = [];
+    for (const o of offices) { let g = groups.find(g => g.office === o.office); if (!g) groups.push(g = { office: o.office, seats: [] }); g.seats.push(o); }
+    const filled = offices.filter(o => !rgVacant(o.occupant)).length;
+    wrap.append(el("div", { class: "dir-stats" },
+      el("div", null, el("b", null, String(groups.length)), "offices"), el("div", null, el("b", null, String(filled)), "filled"), el("div", null, el("b", null, String(offices.length - filled)), "empty")));
+    const results = el("div", { style: "display:flex;flex-direction:column;gap:10px" });
+    wrap.append(el("div", { style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap" },
+      el("input", { type: "search", placeholder: "Find an office or person", "aria-label": "Find an office or person", autocomplete: "off",
+        oninput: (e) => { const t = e.target.value.toLowerCase(); for (const n of results.querySelectorAll("[data-text]")) n.hidden = !!t && !n.dataset.text.includes(t); } }),
+      el("button", { type: "button", class: "link", onclick: () => rgLoad(true) }, RG.loading ? "Reading…" : "Re-read the spreadsheet")));
+    for (const g of groups) {
+      results.append(el("section", { class: "card dir-fam", "data-text": (g.office + " " + g.seats.map(s => s.occupant).join(" ")).toLowerCase() },
+        el("div", { class: "dir-fh" }, el("h3", null, g.office), g.seats[0].term ? el("span", { class: "sub" }, `${g.seats[0].term} term`) : null),
+        el("ul", { class: "dir-list" }, g.seats.map(s => {
+          const open = rgVacant(s.occupant), w = rgWhen(s.expires), now = new Date(), past = w && w < now.getFullYear() * 100 + now.getMonth() + 1;
+          return el("li", { class: "dir-p", tabindex: "0", role: "button", onclick: () => openOfficeSheet(s), onkeydown: (e) => { if (e.key === "Enter") openOfficeSheet(s); } },
+            el("span", { class: "nm", style: open ? "color:var(--muted);font-weight:400" : null }, open ? (s.occupant || "Empty") : s.occupant,
+              past ? el("span", { class: "badge" }, "Term ended") : null),
+            el("span", { class: "sub" }, [s.expires && !/^[-–—]+$/.test(s.expires) ? `Term ends ${s.expires}` : "No end date", g.seats.some(x => x.term !== g.seats[0].term) && s.term ? `${s.term} term` : ""].filter(Boolean).join(" · ")));
+        }))));
+    }
+    wrap.append(results);
+  }
+  function openOfficeSheet(s) {
+    if (!PD.people && !PD.loading) dirLoad();
+    openSheet(s.office, (close) => {
+      const err = el("div", { class: "err", role: "alert" });
+      const names = [...new Set((PD.people || []).map(p => p.name).filter(Boolean))];
+      const who = el("input", { id: "of-who", value: s.occupant, list: "of-names", maxlength: "200", autocomplete: "off" });
+      const term = el("input", { id: "of-term", value: s.term || "", maxlength: "60", placeholder: "e.g. 4 Year, 6 Month, Indefinite" });
+      const ends = el("input", { id: "of-ends", value: s.expires || "", list: "of-ends-list", maxlength: "60", placeholder: "e.g. June 2029, or - for none" });
+      const now = new Date(), round = `${now.getFullYear() - 1}-12`;
+      return form(async () => {
+        const to = { occupant: who.value.trim(), term: term.value.trim(), expires: ends.value.trim() };
+        if (to.occupant === s.occupant && to.term === (s.term || "") && to.expires === (s.expires || "")) { close(); return; }
+        try {
+          const r = await api("reorg-office-edit", { office: s.office, occupant: { from: s.occupant, to: to.occupant }, term: { from: s.term || "", to: to.term }, expires: { from: s.expires || "", to: to.expires } });
+          if (r.conflict) { err.textContent = "Current Offices was changed in the spreadsheet since this was opened. Nothing was saved; it's been re-read, so try again."; rgLoad(true); return; }
+          if (r.sheet) RG.sheet = r.sheet;
+          close(); toast("Saved to Current Offices"); renderRecords();
+        } catch (x) { err.textContent = x.message; }
+      },
+        el("datalist", { id: "of-names" }, names.map(n => el("option", { value: n }))),
+        el("datalist", { id: "of-ends-list" }, rgEndChoices(round).map(o => el("option", { value: o }))),
+        el("label", { for: "of-who" }, "Who holds it", who, el("span", { class: "count", style: "font-weight:400" }, 'Leave blank or type "Empty till Needed" if nobody does.')),
+        el("label", { for: "of-term" }, "Term length", term),
+        el("label", { for: "of-ends" }, "Term ends", ends, el("span", { class: "count", style: "font-weight:400" }, "Change it to extend or shorten the term.")),
+        el("p", { class: "sub", style: "margin:0" }, "Saving writes this row of the Current Offices tab. The org chart and reorganization follow from it."),
+        err,
+        el("div", { class: "btns" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, "Save")));
+    });
+  }
+
   async function recSave(year, date, changes) {
     const r = await api("sched-set", { year, date, changes });
     if (r.conflict) {
@@ -1320,7 +1381,7 @@ details.fold:not([open]){gap:0}
     if (view === "docs" && S.signedIn) docsEnsure();
     if (view === "calendar" && S.signedIn) calEnsure();
     if (view === "org" && S.signedIn) { orgEnsure(); renderOrg(); }
-    if (view === "records" && S.signedIn) { if (R.rows && !R.loading) recLoad(R.year); else recEnsure(); if (R.tab === "people" && !PD.loading) dirLoad(); if (R.tab === "reorg" && !RG.loading) rgLoad(); renderRecords(); }   // re-read each visit: meetings write here too
+    if (view === "records" && S.signedIn) { if (R.rows && !R.loading) recLoad(R.year); else recEnsure(); if (R.tab === "people" && !PD.loading) dirLoad(); if ((R.tab === "reorg" || R.tab === "offices") && !RG.loading) rgLoad(); renderRecords(); }   // re-read each visit: meetings write here too
     document.body.classList.toggle("xwide", view === "org");
     renderFab();
   }

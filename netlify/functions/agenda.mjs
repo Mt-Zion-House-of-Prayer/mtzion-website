@@ -253,6 +253,23 @@ export default async (req, context) => {
           before: "", after: action === "reorg-write" ? `${seat.snap.occupant || "(empty)"} (ends ${seat.snap.expires || "-"}) → ${res.name} (ends ${res.expires})` : `put back to ${seat.snap.occupant || "(empty)"} (ends ${seat.snap.expires || "-"})` }]);
         return reply({ ok: true, data });
       }
+      // the Offices tab: change one office's person / term length / term end any time (mid-term changes, extensions)
+      if (action === "reorg-office-edit") {
+        const t = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+        const req = { kind: "offices-set", office: t(body.office, 120), occupant: { from: t(body.occupant && body.occupant.from, 200), to: t(body.occupant && body.occupant.to, 200) } };
+        for (const k of ["expires", "term"]) if (body[k]) req[k] = { from: t(body[k].from, 60), to: t(body[k].to, 60) };
+        if (!req.office) throw new HttpError(400, "Pick the office.");
+        if (!scriptReady()) throw new HttpError(503, "The church Google connection isn't set up yet.");
+        const r = await callScript(req);
+        if (r && r.conflict) return reply({ ok: false, conflict: true });
+        if (!r || !r.ok) throw new HttpError(r?.error ? 400 : 502, r?.error || "Google didn't answer. Try again.");
+        const sheet = await orgSheet(true).catch(() => null);
+        const bits = [req.occupant.from !== req.occupant.to ? `${req.occupant.from || "(empty)"} → ${req.occupant.to || "(empty)"}` : "",
+          req.term && req.term.from !== req.term.to ? `term ${req.term.from || "-"} → ${req.term.to || "-"}` : "",
+          req.expires && req.expires.from !== req.expires.to ? `ends ${req.expires.from || "-"} → ${req.expires.to || "-"}` : ""].filter(Boolean);
+        await logSchedule(me.name, "Current Offices", [{ dir: true, date: "", col: req.office, before: "", after: bits.join("; ") || "no change" }]);
+        return reply({ ok: true, sheet });
+      }
       if (action === "reorg-form") {
         if (!round) throw new HttpError(400, "Pick the round.");
         const t = (v, n) => String(v ?? "").slice(0, n);
