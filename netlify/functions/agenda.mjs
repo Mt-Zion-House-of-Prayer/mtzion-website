@@ -16,6 +16,7 @@ import {
   readUsers, changeUsers, publicTeam, checkPinFormat, setPin, pinMatches, newInvite, findByInvite,
   sessionCookie, clearCookie, readSession, readState, changeState, scriptReady, callScript, sendEmail,
   setDeployContext, PAGES, pagesOf, can, isLeader, leaderNames, firstWednesday, calToken,
+  gidOf, myGroups, groupName, migrateGroups,
 } from "../lib/agenda.mjs";
 
 export const config = { path: "/api/agenda" };
@@ -107,14 +108,33 @@ export default async (req, context) => {
     if (!session) throw new HttpError(401, "Please sign in.");
     const me = session.user;
     if (session.renew) cookies.push(sessionCookie(me, secure));
-    const meetings = can(me, "meetings");
-    // People without the Meetings page still get a small view (who they are), but no meeting data.
+    const lead = isLeader(me);
     const services = can(me, "services");
-    // Meetings people see everything; Special-services-only people see just the services/ documents.
-    const docsFor = d => meetings ? d : services ? Object.fromEntries(Object.entries(d).filter(([k]) => k.startsWith("services/"))) : {};
-    const view = (state, list = users) => ({ rev: meetings || services ? state.rev : 0, docs: docsFor(state.docs), team: meetings || me.admin ? publicTeam(list, !!me.admin) : [],
-      me: { id: me.id, name: me.name, admin: !!me.admin, pages: pagesOf(me),
-        calFeed: isLeader(me) ? `${origin(req)}/api/leadership-calendar?u=${me.id}&k=${calToken(me)}` : null }, emailReady: scriptReady() });
+    // The Meetings page: leaders always; anyone else when they're in at least one meeting group.
+    const pagesFor = docs => lead ? pagesOf(me) : [...pagesOf(me).filter(p => p !== "meetings"), ...(myGroups(me, docs).length ? ["meetings"] : [])];
+    // Leaders see everything. Others see the groups they're in (and those groups' items, to-dos,
+    // minutes and live meeting), plus services/ if they have Special services.
+    const docsFor = d => {
+      if (lead) return d;
+      const G = new Set(myGroups(me, d)), out = {};
+      for (const [k, v] of Object.entries(d)) {
+        const [c, id] = k.split("/");
+        if (c === "services" ? services
+          : c === "items" || c === "todos" ? G.has(gidOf(v.meeting))
+          : c === "past" ? G.has(gidOf(v.type))
+          : c === "live" || c === "groups" ? G.has(id) : false) out[k] = v;
+      }
+      if (G.size) out["config/meeting"] = { leaders: d["config/meeting"]?.leaders || [] }; // names for the dropdowns
+      return out;
+    };
+    const view = (state, list = users) => {
+      const pages = pagesFor(state.docs), docs = docsFor(state.docs);
+      return { rev: Object.keys(docs).length ? state.rev : 0, docs, team: lead || pages.includes("meetings") ? publicTeam(list, !!me.admin) : [],
+        me: { id: me.id, name: me.name, admin: !!me.admin, pages,
+          calFeed: lead ? `${origin(req)}/api/leadership-calendar?u=${me.id}&k=${calToken(me)}` : null }, emailReady: scriptReady() };
+    };
+    // the shared data, with the one-time move to meeting groups done first
+    const loadState = async () => { const st = await readState(); return st.docs["config/groups"] ? st : (await changeState(s => migrateGroups(s, users))).data; };
     const need = page => { if (!can(me, page)) throw new HttpError(403, "You don't have access to that page. Ask an admin to turn it on for you."); };
     const script = async (payload) => {
       if (!scriptReady()) throw new HttpError(503, "The church Google connection isn't set up yet.");
@@ -125,7 +145,7 @@ export default async (req, context) => {
 
     if (action === "logout") { cookies.push(clearCookie(secure)); return reply({ ok: true }); }
 
-    if (action === "state") return reply(view(await readState()));
+    if (action === "state") return reply(view(await loadState()));
 
     // ---------- Documents (the church Google Drive, through the Apps Script) ----------
     if (action === "docs-list") { need("docs"); return reply(await script({ kind: "drive-list", folderId: str(body.folderId) })); }
@@ -142,7 +162,7 @@ export default async (req, context) => {
       const to = email(body.to); if (!to) throw new HttpError(400, "Type the email address to send it to.");
       return reply(await script({ kind: "drive-send", fileId: str(body.fileId), to, note: String(body.note || "").slice(0, 2000), subject: String(body.subject || "").slice(0, 200), by: me.name }));
     }
-    if (action === "minutes-original") { need("meetings"); return reply(await script({ kind: "drive-file", fileId: str(body.fileId), root: "minutes" })); }
+    if (action === "minutes-original") { if (!pagesFor((await loadState()).docs).includes("meetings")) need("meetings"); return reply(await script({ kind: "drive-file", fileId: str(body.fileId), root: "minutes" })); }
 
     // ---------- Calendar (church events + the birthdays calendar, through the Apps Script) ----------
     if (action.startsWith("cal-") || action.startsWith("bday-")) {
@@ -175,7 +195,9 @@ export default async (req, context) => {
 
     if (action === "minutes-scan" || action === "minutes-import") need("meetings");
     if (action === "write") { // each change needs the page it belongs to
-      for (const op of Array.isArray(body.ops) ? body.ops.slice(0, 40) : []) need(String(op?.path || "").startsWith("services/") ? "services" : "meetings");
+      // services/ needs that page; meeting documents are checked group by group in applyOp
+      for (const op of Array.isArray(body.ops) ? body.ops.slice(0, 40) : []) if (String(op?.path || "").startsWith("services/")) need("services");
+      await loadState();
     }
 
     if (action === "minutes-scan") {
@@ -264,7 +286,9 @@ function email(v) {
 }
 
 // ---------- document writes ----------
-const PATH = /^(items|todos|past|live|config|services)\/[A-Za-z0-9_.-]{1,80}$/;
+const PATH = /^(items|todos|past|live|config|services|groups)\/[A-Za-z0-9_.-]{1,80}$/;
+const GROUP_ID = /^[a-z0-9-]{1,40}$/;
+const forbid = msg => { throw new HttpError(403, msg); };
 function applyOp(s, op, me, users, effects) {
   const p = String(op?.path || "");
   if (!PATH.test(p)) throw new HttpError(400, "That change couldn't be saved (bad path).");
@@ -273,16 +297,37 @@ function applyOp(s, op, me, users, effects) {
     if (!["meeting", "schedule"].includes(id)) throw new HttpError(400, "That change couldn't be saved.");
     if (!me.admin) throw new HttpError(403, "Only team admins can change meeting settings.");
   }
-  if (coll === "live" && id !== "current") throw new HttpError(400, "That change couldn't be saved.");
-  if (coll === "live" || coll === "past") {
-    // only the chairman / minutes taker (or an admin) runs the meeting; everyone else follows along
-    const m = s.docs["config/meeting"] || {}, L = s.docs["live/current"] || {};
-    const runners = [m.chairman, m.minutes, L.chairman, L.minutes, ...Object.values(m.overrides || {}).flatMap(o => [o.chairman, o.minutes])];
-    const was = s.docs[p];
-    if (coll === "past" && was) runners.push(was.chairman, was.minutes); // whoever ran that meeting can fix its minutes later
-    if (!me.admin && !runners.includes(me.name)) throw new HttpError(403, "Only the chairman or the minutes taker can change the meeting.");
+  const lead = isLeader(me), before = s.docs[p], data = op?.data && typeof op.data === "object" ? op.data : {};
+  const G = lead ? null : new Set(myGroups(me, s.docs));
+  if (coll === "groups") {
+    // leaders make groups and pick the chairman; the chairman manages the members and schedule
+    if (!GROUP_ID.test(id) || id === "leadership") throw new HttpError(400, "That change couldn't be saved.");
+    if (!lead) {
+      if (!before || before.chairman !== me.name) forbid("Only the leadership team or this group's chairman can change the group.");
+      if (op.op === "delete") forbid("Only the leadership team can remove a group.");
+      const chair = op.op === "set" ? data.chairman : ("chairman" in data ? data.chairman : before.chairman);
+      if ((chair || "") !== (before.chairman || "")) forbid("Only the leadership team can choose a group's chairman.");
+    }
   }
-  const before = s.docs[p];
+  if (coll === "items" || coll === "todos") {
+    if (!lead) {
+      if (before && !G.has(gidOf(before.meeting))) forbid("That belongs to a meeting you're not part of.");
+      if (op.op !== "delete" && !G.has(gidOf(op.op === "set" ? data.meeting : ("meeting" in data ? data.meeting : before?.meeting)))) forbid("You can only add to meetings you're part of.");
+    }
+  }
+  if (coll === "live" || coll === "past") {
+    // only the chairman / minutes taker of that group (or a leader) runs the meeting; everyone else follows along
+    const gid = coll === "live" ? id : gidOf(before ? before.type : data.type);
+    if (coll === "live" && gid !== "leadership" && !s.docs["groups/" + gid]) throw new HttpError(400, "That meeting group doesn't exist.");
+    if (!lead) {
+      const g = s.docs["groups/" + gid], L = s.docs["live/" + gid] || {};
+      if (!g || !G.has(gid)) forbid("That belongs to a meeting you're not part of.");
+      const runners = [g.chairman, g.minutes, L.chairman, L.minutes, ...Object.values(g.overrides || {}).flatMap(o => [o.chairman, o.minutes])];
+      if (coll === "past" && before) runners.push(before.chairman, before.minutes); // whoever ran that meeting can fix its minutes later
+      if (!runners.filter(Boolean).includes(me.name)) forbid("Only the chairman or the minutes taker can change the meeting.");
+      if (coll === "past" && op.op !== "delete" && "type" in data && gidOf(data.type) !== gid) forbid("That change couldn't be saved.");
+    }
+  }
   if (op.op === "delete") {
     delete s.docs[p];
     if (coll === "services" && before?.calEventId) effects.push({ kind: "svc-cal-delete", eventId: before.calEventId });
@@ -297,9 +342,9 @@ function applyOp(s, op, me, users, effects) {
   if (JSON.stringify(next).length > MAX_DOC) throw new HttpError(413, "That's too long to save.");
   s.docs[p] = next;
   // side effects, sent after the save succeeds
-  if (coll === "todos" && next.owner && !next.done && (!before || before.owner !== next.owner)) effects.push({ kind: "todo-assigned", todo: next, by: me.name });
-  if (coll === "past" && !before) effects.push({ kind: "minutes", past: next, meeting: s.docs["config/meeting"] || {} });
-  if (coll === "past" && !next.imported) effects.push({ kind: "backup", path: p, past: next }); // a Google Doc copy, new or edited
+  if (coll === "todos" && next.owner && !next.done && (!before || before.owner !== next.owner)) effects.push({ kind: "todo-assigned", todo: next, by: me.name, group: groupName(s.docs, gidOf(next.meeting)) });
+  if (coll === "past" && !before) effects.push({ kind: "minutes", past: next, meeting: s.docs["config/meeting"] || {}, group: gidOf(next.type) === "leadership" ? null : s.docs["groups/" + gidOf(next.type)] || null });
+  if (coll === "past" && !next.imported) effects.push({ kind: "backup", path: p, past: next, group: groupName(s.docs, gidOf(next.type)) }); // a Google Doc copy, new or edited
   // a planned special service keeps its own event on the church calendar (the bulletin reads it from there)
   if (coll === "services" && id !== "template" && next.name && /^\d{4}-\d{2}-\d{2}$/.test(next.date || "")
       && (!next.calEventId || svcCalKey(next) !== svcCalKey(before || {}))) effects.push({ kind: "svc-cal", path: p });
@@ -325,8 +370,8 @@ async function runEffects(effects, users) {
       if (e.kind === "backup") {
         // copy of the minutes in the church Drive, in case the website is ever down
         const p = e.past, year = String(p.date || "").slice(0, 4) || String(new Date().getFullYear());
-        const title = `${p.title || ({ leadership: "Leadership Meeting", members: "Members Meeting", mens: "Men's Meeting" })[p.type] || "Meeting"} ${p.date || ""}`.trim();
-        const r = await callScript({ kind: "minutes-doc", docId: p.backupDocId || "", year, title, text: minutesText(p, false) });
+        const title = `${p.title || ({ leadership: "Leadership Meeting" })[gidOf(p.type)] || e.group || "Meeting"} ${p.date || ""}`.trim();
+        const r = await callScript({ kind: "minutes-doc", docId: p.backupDocId || "", year, title, text: minutesText(p, false, e.group) });
         if (r?.ok && r.docId && r.docId !== p.backupDocId) await changeState(s => { if (s.docs[e.path]) s.docs[e.path].backupDocId = r.docId; });
       }
       if (e.kind === "svc-cal-delete") await callScript({ kind: "cal-delete", id: e.eventId });
@@ -343,23 +388,25 @@ async function runEffects(effects, users) {
       if (e.kind === "todo-assigned") {
         const u = byName(e.todo.owner);
         if (u?.email) await sendEmail(u.email, `To-do: ${e.todo.text}`,
-          `Hi ${u.name.split(" ")[0]},\n\nYou have a new to-do from the leadership meeting:\n\n  ${e.todo.text}${e.todo.issueText ? `\n  (from: ${e.todo.issueText})` : ""}${e.todo.due ? `\n  Due: ${e.todo.due}` : ""}\n\nCheck it off when it's done: ${SITE}/agenda/#todos\n\nMt. Zion House of Prayer`);
+          `Hi ${u.name.split(" ")[0]},\n\nYou have a new to-do from the ${(e.group || "leadership meeting").toLowerCase()}:\n\n  ${e.todo.text}${e.todo.issueText ? `\n  (from: ${e.todo.issueText})` : ""}${e.todo.due ? `\n  Due: ${e.todo.due}` : ""}\n\nCheck it off when it's done: ${SITE}/agenda/#todos\n\nMt. Zion House of Prayer`);
       }
       if (e.kind === "minutes" && e.past.type === "leadership" && e.past.schedule?.length) {
         // Message + Moderator go into the year tab of the Master Information Lists sheet
         await callScript({ kind: "schedule", rows: e.past.schedule.map(r => ({ date: r.date, message: r.message || "", moderator: r.moderator || "" })) });
       }
       if (e.kind === "minutes" && e.meeting.emailMinutes) {
-        const to = users.filter(isLeader).map(u => u.email).filter(Boolean).join(",");
-        if (to) await sendEmail(to, `Minutes: ${e.past.title || "Leadership meeting"} ${e.past.date}`, minutesText(e.past));
+        // the leadership team gets leadership minutes; a group's minutes go to the people in that group
+        const g = e.group, names = g ? [g.chairman, g.minutes, ...(g.members || [])].filter(Boolean) : null;
+        const to = users.filter(u => names ? names.includes(u.name) : isLeader(u)).map(u => u.email).filter(Boolean).join(",");
+        if (to) await sendEmail(to, `Minutes: ${e.past.title || g?.name || "Leadership meeting"} ${e.past.date}`, minutesText(e.past, true, g?.name));
       }
     } catch (err) { console.error("Agenda follow-up failed:", e.kind, err); }
   }
 }
 
-function minutesText(p, withLink = true) {
+function minutesText(p, withLink = true, groupLabel = "") {
   const L = [];
-  L.push(`${p.title || (p.type === "leadership" ? "Pastor Leadership Meeting" : "Meeting")} — ${p.date}`, "");
+  L.push(`${p.title || (gidOf(p.type) === "leadership" ? "Pastor Leadership Meeting" : groupLabel || "Meeting")} — ${p.date}`, "");
   if (p.present?.length) L.push(`Present: ${p.present.join(", ")}`);
   if (p.absent?.length) L.push(`Absent: ${p.absent.join(", ")}`);
   if (p.headcount != null) L.push(`Attendance: ${p.headcount}`);

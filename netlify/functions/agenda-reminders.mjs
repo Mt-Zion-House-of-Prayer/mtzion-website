@@ -22,7 +22,7 @@ export default async (req, context) => {
   if ((state.docs["config/reminders"] || {}).sentFor === next.date) return new Response("already sent");
 
   const todos = Object.entries(state.docs)
-    .filter(([p, t]) => p.startsWith("todos/") && !t.done && !t.archived && t.owner).map(([, t]) => t);
+    .filter(([p, t]) => p.startsWith("todos/") && !t.done && !t.archived && t.owner && (t.meeting || "leadership") === "leadership").map(([, t]) => t);
   const users = (await readUsers()).users;
   const [h, mi] = (next.time || "19:00").split(":").map(Number);
   const when = `${new Date(next.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" })} at ${(h % 12) || 12}:${String(mi).padStart(2, "0")} ${h >= 12 ? "pm" : "am"}${next.location && next.location !== "Church" ? `, at ${next.location}` : ""}`;

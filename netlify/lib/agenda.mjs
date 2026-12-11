@@ -191,6 +191,37 @@ export function calTokenOk(u, k) {
 const initState = () => ({ rev: 0, docs: {
   "config/meeting": { location: "Church", regularTime: "19:00", chairman: "Austin Miller", minutes: "Austin Miller", leaders: SEED_TEAM.slice() },
 } });
+// ---------- meeting groups ----------
+// Every meeting belongs to a group. "leadership" is built in (its settings are config/meeting);
+// the rest are groups/<id>: {name, short, chairman, minutes, members[names], attendance "check"|"count",
+// schedule {on, week, weekday, time, location, from "YYYY-MM", until "YYYY-MM"}, overrides{ym:{…}},
+// extras[{id,title,date,time,location}], archived}. Items and to-dos say their group in `meeting`,
+// minutes (past/) in `type`, and each group has its own live meeting, live/<group id>.
+// Leaders see every group; anyone else sees only the groups they're in (member, chairman or minutes).
+export const gidOf = v => String(v || "leadership");
+export const groupList = docs => Object.entries(docs).filter(([k]) => k.startsWith("groups/")).map(([k, g]) => ({ id: k.slice(7), ...g }));
+export const inGroup = (g, name) => !!g && !!name && [g.chairman, g.minutes, ...(Array.isArray(g.members) ? g.members : [])].includes(name);
+export const myGroups = (me, docs) => isLeader(me) ? ["leadership", ...groupList(docs).map(g => g.id)] : groupList(docs).filter(g => inGroup(g, me.name)).map(g => g.id);
+export const groupName = (docs, gid) => gid === "leadership" ? "Leadership meeting" : docs["groups/" + gid]?.name || "Meeting";
+
+// One time: members and men's meetings (once fixed kinds) become groups the leadership team is in,
+// their one-off dates move into the group, and the single live meeting moves to live/<group>.
+export function migrateGroups(s, users) {
+  if (s.docs["config/groups"]) return;
+  const now = Date.now(), m = s.docs["config/meeting"] || {};
+  for (const [id, name, short] of [["members", "Members meeting", "Members"], ["mens", "Men's meeting", "Men's"]])
+    if (!s.docs["groups/" + id]) s.docs["groups/" + id] = { name, short, chairman: "", minutes: "", members: leaderNames(users), attendance: "count",
+      schedule: { on: false, week: 1, weekday: 0, time: "19:00", location: "Church", from: "", until: "" }, overrides: {}, extras: [], createdAt: now };
+  if (Array.isArray(m.extras)) {
+    for (const x of m.extras) if (x.type && x.type !== "leadership" && s.docs["groups/" + x.type])
+      s.docs["groups/" + x.type].extras.push({ id: x.id, title: x.title || "", date: x.date, time: x.time || "19:00", location: x.location || "Church" });
+    m.extras = m.extras.filter(x => !x.type || x.type === "leadership");
+  }
+  const L = s.docs["live/current"];
+  if (L) { s.docs["live/" + (L.type && s.docs["groups/" + L.type] ? L.type : "leadership")] = L; delete s.docs["live/current"]; }
+  s.docs["config/groups"] = { migratedAt: now };
+}
+
 export async function readState() { return (await getObj("state.json"))?.data || initState(); }
 export const changeState = fn => change("state.json", initState, async s => { const r = await fn(s); s.rev = (s.rev || 0) + 1; return r; });
 

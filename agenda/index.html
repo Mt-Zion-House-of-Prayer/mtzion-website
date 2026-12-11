@@ -305,6 +305,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     <a href="#minutes" id="tab-minutes">Minutes</a>
     <a href="#setup" id="tab-setup">Setup</a>
   </nav>
+  <div id="group-bar" hidden></div>
   <div id="status"></div>
   <main id="view-home" hidden></main>
   <main id="view-docs" hidden></main>
@@ -357,16 +358,52 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 
   // ================= state =================
   const S = { db:null, myId:null, isAdmin:false, pages:[], canWrite:true, dbChecked:false, offline:false,
-    meeting:null, team:null, schedule:[], items:[], todos:[], live:null, past:[],
+    meeting:null, team:null, schedule:[], items:[], todos:[], lives:{}, past:[],
     loaded:{meeting:false, items:false, todos:false, live:false} };
+  // Each meeting group has its own live meeting (live/<group id>). S.live is the one for the group
+  // picked in the group bar, so everything that shows or runs a meeting works on that group.
+  Object.defineProperty(S, "live", { get: () => (S.lives || {})[curGroup()] || null });
   const open = () => S.items.filter(i => (i.status || "open") === "open");
   const openTodos = () => S.todos.filter(t => !t.archived);
+  const groupTodos = (gid) => openTodos().filter(t => typeOf(t.meeting) === gid);
   const leaders = () => (S.meeting && Array.isArray(S.meeting.leaders)) ? S.meeting.leaders : [];
+
+  // ----- meeting groups -----
+  // "leadership" is built in (settings in config/meeting). Every other meeting is a group,
+  // groups/<id>: name, short, chairman, minutes, members, attendance ("check" or "count"),
+  // schedule {on, week, weekday, time, location, from, until}, overrides {ym: {...}}, extras [...], archived.
+  // Leaders see every group; anyone else gets only the groups they're in (the server filters).
+  const LEAD = { id:"leadership", name:"Leadership meeting", short:"Leadership" };
+  const OLD = { members: { name:"Members meeting", short:"Members" }, mens: { name:"Men's meeting", short:"Men's" } };
+  const typeOf = (x) => x ? String(x) : "leadership";
+  const groupDoc = (gid) => S.docs["groups/" + gid] || null;
+  function allGroups(withArchived) {
+    const gs = Object.entries(S.docs).filter(([k]) => k.startsWith("groups/")).map(([k, g]) => ({ id: k.slice(7), ...g }))
+      .filter(g => withArchived || !g.archived).sort((a, b) => (!!a.archived - !!b.archived) || (a.name || "").localeCompare(b.name || ""));
+    return [...(S.isAdmin ? [LEAD] : []), ...gs];
+  }
+  const gInfo = (gid) => gid === "leadership" ? { ...LEAD, chairman: S.meeting?.chairman || "", minutes: S.meeting?.minutes || "" }
+    : groupDoc(gid) ? { id: gid, ...groupDoc(gid) } : { id: gid, ...(OLD[gid] || { name: "Meeting", short: "Meeting" }) };
+  const gLabel = (gid) => gInfo(gid).name || "Meeting";
+  const gShort = (gid) => gInfo(gid).short || gLabel(gid);
+  // the people in a group: for leadership the leadership team; otherwise chairman, minutes and members
+  const roster = (gid) => gid === "leadership" ? leaders() : [...new Set([gInfo(gid).chairman, gInfo(gid).minutes, ...(gInfo(gid).members || [])].filter(Boolean))];
+  const checksIn = (gid) => gid === "leadership" || gInfo(gid).attendance !== "count";   // check names off, or just count heads
+  // which group the Meetings screens are showing (kept per device)
+  function curGroup() {
+    const ids = allGroups(true).map(g => g.id);
+    if (S.group && ids.includes(S.group)) return S.group;
+    const saved = store.get("mz-group");
+    return ids.includes(saved) ? saved : (ids[0] || "leadership");
+  }
+  function setGroup(gid) { S.group = gid; store.set("mz-group", gid); renderAll(); }
   // Roles: the chairman starts the meeting; the minutes taker (or chairman) takes the notes.
-  // Admins can step in for either. Everyone else follows along.
-  const canEditPast = (p) => S.canWrite && (S.isAdmin || [S.meeting?.chairman, S.meeting?.minutes, p.chairman, p.minutes].includes(S.myName));
-  const canRunNow = () => S.canWrite && (S.isAdmin || [S.live ? S.live.chairman : S.meeting?.chairman, S.live ? S.live.minutes : S.meeting?.minutes].includes(S.myName));
-  const mayStart = (o) => S.canWrite && !!o && (S.isAdmin || (o.type === "leadership" ? o.chairman : S.meeting?.chairman) === S.myName);
+  // Leaders can step in for either; a group's chairman can also change the group. Everyone else follows along.
+  const canManage = (gid) => S.canWrite && (S.isAdmin || (gid !== "leadership" && gInfo(gid).chairman === S.myName && !!S.myName));
+  const canEditPast = (p) => S.canWrite && (S.isAdmin || [gInfo(typeOf(p.type)).chairman, gInfo(typeOf(p.type)).minutes, p.chairman, p.minutes].filter(Boolean).includes(S.myName));
+  const canRunNow = () => { const g = gInfo(curGroup()); return S.canWrite && (S.isAdmin || [S.live ? S.live.chairman : g.chairman, S.live ? S.live.minutes : g.minutes, g.chairman].filter(Boolean).includes(S.myName)); };
+  const mayStart = (o) => S.canWrite && !!o && (S.isAdmin || [o.chairman || gInfo(o.type).chairman, gInfo(o.type).minutes].filter(Boolean).includes(S.myName));
+  const liveDoc = () => S.db.doc("live/" + curGroup());
 
   // Pages a person can open (admins: all). The Team tab lives with Meetings.
   const can = (p) => S.isAdmin || S.pages.includes(p);
@@ -407,6 +444,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       if (v === view) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current");
     }
     $("meet-tabs").hidden = !MEET.includes(view);
+    renderGroupBar();
     $("page-title").textContent = TITLES[view] || "Meetings & Agenda";
     renderPageNav();
     if (view === "home" && S.signedIn) homeEnsure();
@@ -422,20 +460,36 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const a = document.activeElement;
     const keep = a && a.id && (a.tagName === "TEXTAREA" || a.tagName === "INPUT") && !a.closest("#sheet-root")
       ? { id:a.id, s:a.selectionStart, e:a.selectionEnd } : null;
-    renderStatus(); renderCounts(); renderHome(); renderDocs(); renderCalendar(); renderServices(); renderMeLine(); renderPageNav(); renderSetup(); renderAgenda(); renderTodos(); renderMeeting(); renderMinutes(); renderTeam(); renderFab();
+    renderGroupBar(); renderStatus(); renderCounts(); renderHome(); renderDocs(); renderCalendar(); renderServices(); renderMeLine(); renderPageNav(); renderSetup(); renderAgenda(); renderTodos(); renderMeeting(); renderMinutes(); renderTeam(); renderFab();
     if (keep) { const n = $(keep.id); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch {} } }
+  }
+  // Which meeting group the Meetings tabs show (always shown, so it's clear whose agenda this is).
+  function renderGroupBar() {
+    const bar = $("group-bar"); bar.replaceChildren();
+    const gs = allGroups(true), cur = curGroup();   // ended groups stay, so their minutes can be read
+    const show = S.signedIn && MEET.includes(view) && S.loadedOnce;
+    bar.hidden = !show; if (!show) return;
+    const live = (id) => !!(S.lives || {})[id];
+    bar.append(el("div", {class:"chips filters", role:"group", "aria-label":"Which meeting"},
+      gs.map(g => el("button", {type:"button", class:"chip", "aria-pressed": String(g.id === cur), onclick:() => setGroup(g.id)},
+        live(g.id) ? el("span", {class:"dot", style:"display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:6px"}) : null,
+        g.short || g.name, g.archived ? " (ended)" : [" ", el("span", {class:"count", style:"font-size:13px"}, String(openFor(g.id).length))])),
+      S.isAdmin ? el("button", {type:"button", class:"chip", onclick:() => openGroupSheet(null)}, "+ New meeting group") : null));
   }
   function renderStatus() {
     const box = $("status"); box.replaceChildren();
     if (!S.loadedOnce) box.append(el("div", {class:"notice"}, "Loading…"));
     else if (S.offline) box.append(el("div", {class:"notice"}, "Can't reach the agenda right now. It will update when the connection comes back."));
     else if (!S.canWrite) box.append(el("div", {class:"notice"}, "You can read this agenda but not change it yet."));
-    if (S.live && view !== "meeting") box.append(el("a", {href:"#meeting", class:"live-bar", style:"text-decoration:none;margin-top:" + (box.childNodes.length ? "10px" : "0")},
-      el("span", null, el("span", {class:"dot"}), el("strong", null, "Meeting in progress")), el("span", {style:"font-weight:700;font-size:14px;text-transform:uppercase"}, "Open →")));
+    // a meeting going on in any of my groups
+    const liveIds = Object.keys(S.lives || {}).filter(id => allGroups(true).some(g => g.id === id));
+    const lg = liveIds.includes(curGroup()) ? curGroup() : liveIds[0];
+    if (lg && !(view === "meeting" && lg === curGroup())) box.append(el("a", {href:"#meeting", class:"live-bar", onclick:() => { setGroup(lg); }, style:"text-decoration:none;margin-top:" + (box.childNodes.length ? "10px" : "0")},
+      el("span", null, el("span", {class:"dot"}), el("strong", null, `${gShort(lg)} meeting in progress`)), el("span", {style:"font-weight:700;font-size:14px;text-transform:uppercase"}, "Open →")));
   }
   function renderCounts() {
     const c1 = $("c-agenda"), c2 = $("c-todos");
-    const n1 = open().length, n2 = openTodos().filter(t => !t.done).length;
+    const n1 = openFor(curGroup()).length, n2 = groupTodos(curGroup()).filter(t => !t.done).length;
     c1.hidden = !n1; c1.textContent = n1; c2.hidden = !n2; c2.textContent = n2;
   }
   function renderFab() {
@@ -448,8 +502,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 
   // ---------- shared pieces ----------
   function itemMeta(it) {
-    const t = typeOf(it.meeting);
-    return [t !== "leadership" ? TYPES[t].label : null, it.who ? `From ${it.who}` : null, it.createdAt ? `added ${msDate(it.createdAt)}` : null].filter(Boolean).join(" · ");
+    return [it.who ? `From ${it.who}` : null, it.createdAt ? `added ${msDate(it.createdAt)}` : null].filter(Boolean).join(" · ");
   }
   function waitingTag(it) {
     if (!it.createdAt) return null;
@@ -486,7 +539,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
         el("span", null, t.owner || "No one assigned"),
         t.due ? el("span", {class: !t.done && dd != null && dd < 0 ? "late" : null}, !t.done && dd != null && dd < 0 ? `Overdue · was due ${shortDate(t.due)}` : `Due ${shortDate(t.due)}`) : null,
         t.issueText && !opts.hideIssue ? el("span", null, `From: ${t.issueText}`) : null));
-    if (!opts.compact && (S.isAdmin || (S.myId && t.by === S.myId)))
+    if (!opts.compact && (canManage(typeOf(t.meeting)) || (S.myId && t.by === S.myId)))
       row.append(el("div", {class:"actions"},
         el("button", {type:"button", class:"link", onclick:() => openTodoSheet(t)}, "Edit"),
         el("button", {type:"button", class:"link", style:"color:var(--danger)", onclick:() => confirmSheet("Remove this to-do?", `“${t.text}” will be deleted.`, "Remove", () => S.db.doc("todos/" + t.id).delete())}, "Remove")));
@@ -721,23 +774,30 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const card = (title, href, linkText, ...kids) => el("section", {class:"bcard"}, el("h2", null, title, href ? el("a", {href}, linkText + " →") : null), ...kids.flat().filter(Boolean));
     const cards = [], attn = [];
 
-    if (can("meetings") && S.live) cards.push(el("a", {href:"#meeting", class:"bcard live", style:"text-decoration:none"},
-      el("h2", null, "Meeting in progress", el("span", {style:"font:700 13px/1 var(--body);text-transform:uppercase"}, "Open →")),
-      el("div", {class:"k"}, `Started at ${clock(S.live.startedAt)}. Tap to follow along.`)));
+    for (const [gid, L] of Object.entries(S.lives || {})) if (can("meetings") && allGroups(true).some(g => g.id === gid))
+      cards.push(el("a", {href:"#meeting", class:"bcard live", style:"text-decoration:none", onclick:() => { setGroup(gid); }},
+        el("h2", null, `${gShort(gid)} meeting in progress`, el("span", {style:"font:700 13px/1 var(--body);text-transform:uppercase"}, "Open →")),
+        el("div", {class:"k"}, `Started at ${clock(L.startedAt)}. Tap to follow along.`)));
 
     if (can("meetings")) {
-      const nx = S.meeting ? nextOcc() : null, n = open().length;
+      // the soonest meeting across my groups, then the next one for each other group
+      const nexts = allGroups().map(g => upcomingFor(g.id, 6).find(o => !o.skip)).filter(Boolean).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+      const nx = nexts[0] || null, n = nx ? openFor(nx.type).length : 0;
       const kids = [];
       if (!S.loadedOnce) kids.push(el("div", {class:"k"}, "Loading…"));
       else if (nx) {
         const d = parseISO(nx.date), dd = daysUntil(nx.date);
         kids.push(el("div", {class:"big"}, `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`),
           el("div", {class:"k"}, [niceTime(nx.time), nx.location, dd === 0 ? "today" : dd === 1 ? "tomorrow" : `in ${dd} days`].filter(Boolean).join(" · ")),
-          el("div", {class:"k"}, [occTitle(nx), nx.type === "leadership" && nx.chairman ? `Chairman: ${nx.chairman}` : null, nx.type === "leadership" && nx.minutes ? `Minutes: ${nx.minutes}` : null].filter(Boolean).join(" · ")));
+          el("div", {class:"k"}, [occTitle(nx), nx.chairman ? `Chairman: ${nx.chairman}` : null, nx.minutes ? `Minutes: ${nx.minutes}` : null].filter(Boolean).join(" · ")));
       } else kids.push(el("div", {class:"k"}, "No meeting scheduled."));
+      if (nexts.length > 1) kids.push(el("ul", {class:"blist"}, nexts.slice(1, 5).map(o => el("li", null,
+        el("a", {href:"#meeting", style:"color:var(--ink)", onclick:() => { setGroup(o.type); }}, occTitle(o)),
+        el("span", {class:"r"}, `${DAYS[parseISO(o.date).getDay()].slice(0, 3)} ${shortDate(o.date)}`),
+        el("span", {class:"s"}, [niceTime(o.time), o.location].filter(Boolean).join(" · "))))));
       const tu = S.isAdmin && S.loadedOnce ? nextTuesday() : null;
       if (tu) kids.push(el("div", {class:"k"}, `${tu.title}: ${DAYS[parseISO(tu.date).getDay()].slice(0, 3)} ${shortDate(tu.date)}, ${niceTime(tu.time)}`));
-      if (S.loadedOnce) kids.push(el("div", null, el("a", {href:"#agenda", style:"font-weight:600"}, n ? `${plural(n, "item")} on the agenda` : "The agenda is empty. Add an item")));
+      if (S.loadedOnce && nx) kids.push(el("div", null, el("a", {href:"#agenda", style:"font-weight:600", onclick:() => { setGroup(nx.type); }}, n ? `${plural(n, "item")} on the ${gShort(nx.type).toLowerCase()} agenda` : "The agenda is empty. Add an item")));
       cards.push(card("Next meeting", "#agenda", "Agenda", kids));
 
       const todos = openTodos().filter(t => !t.done).sort((a, b) => (a.due || "9").localeCompare(b.due || "9"));
@@ -789,8 +849,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       const p = S.past[0];
       cards.push(card("Latest minutes", "#minutes", "All",
         el("div", {class:"big", style:"font-size:19px"}, longDate(p.date) || "Meeting"),
-        el("div", {class:"k"}, [p.title || TYPES[typeOf(p.type)].label, p.present?.length ? `${p.present.length} present` : null].filter(Boolean).join(" · ")),
-        el("div", null, el("button", {type:"button", class:"link", onclick:() => showMinutes(p.id)}, "Read them"))));
+        el("div", {class:"k"}, [p.title || gLabel(typeOf(p.type)), p.present?.length ? `${p.present.length} present` : null].filter(Boolean).join(" · ")),
+        el("div", null, el("button", {type:"button", class:"link", onclick:() => { setGroup(typeOf(p.type)); showMinutes(p.id); }}, "Read them"))));
     }
 
     if (can("docs")) {
@@ -1167,7 +1227,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       if (tueCfg().on !== false) { const t = tueOcc(ym); if (t.date >= today) out.push(t); }
     }
     for (const x of (S.meeting && S.meeting.extras) || []) if (x.date >= today && x.date < last)
-      out.push({ kind: "extra", key: "x-" + x.id, extraId: x.id, title: x.title || TYPES[typeOf(x.type)].label, date: x.date, time: x.time || "19:00", location: x.location || "Church" });
+      out.push({ kind: "extra", key: "x-" + x.id, extraId: x.id, title: x.title || gLabel(typeOf(x.type)), date: x.date, time: x.time || "19:00", location: x.location || "Church" });
     for (const e of (S.meeting && S.meeting.levents) || []) if (e.date >= today && e.date < last)
       out.push({ kind: "event", key: "le-" + e.id, ev: e, title: e.title, date: e.date, time: e.time || "", location: e.location || "" });
     return out.sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
@@ -1332,20 +1392,16 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 
   function renderAgenda() {
     const box = $("view-agenda"); box.replaceChildren();
-    const f = S.agendaFilter || "all", done = S.agendaView === "resolved";
-    const byType = (list) => f === "all" ? list : list.filter(i => typeOf(i.meeting) === f);
+    const gid = curGroup(), done = S.agendaView === "resolved";
+    const byType = (list) => list.filter(i => typeOf(i.meeting) === gid);
     const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
-    const nClosed = closedItems().length;
+    const nClosed = byType(closedItems()).length;
     wrap.append(el("div", {class:"chips seg", role:"group", "aria-label":"Which items"},
-      [["open", "Open", open().length], ["resolved", "Resolved", nClosed]].map(([k, lbl, c]) =>
+      [["open", "Open", openFor(gid).length], ["resolved", "Resolved", nClosed]].map(([k, lbl, c]) =>
         el("button", {type:"button", class:"chip", "aria-pressed": (done ? "resolved" : "open") === k ? "true" : "false", onclick:() => { S.agendaView = k; renderAll(); }}, `${lbl} ${c}`))));
     wrap.append(el("p", {class:"lede"}, done ? "Everything that has come off the agenda, newest first: resolved, handed off to a to-do, or dropped."
       : "Anyone can add an item any time. Items stay here until they're marked resolved in a meeting."));
-    wrap.append(el("div", {class:"chips filters", role:"group", "aria-label":"Show items for"},
-      [["all", "All"], ...Object.entries(TYPES).map(([k, t]) => [k, t.short])].map(([k, lbl]) => {
-        const c = k === "all" ? (done ? nClosed : open().length) : (done ? closedItems().filter(i => typeOf(i.meeting) === k).length : openFor(k).length);
-        return el("button", {type:"button", class:"chip", "aria-pressed": f === k ? "true" : "false", onclick:() => { S.agendaFilter = k; renderAll(); }}, `${lbl} ${c}`);
-      })));
+
     if (done) { renderResolved(wrap, byType(closedItems())); box.append(wrap); return; }
     const items = byType(open());
     if (!S.loaded.items) wrap.append(el("div", {class:"empty"}, "Loading items…"));
@@ -1362,12 +1418,12 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
           historyBlock(it),
           el("span", {class:"meta"}, itemMeta(it), waitingTag(it)));
         const acts = [];
-        if (S.isAdmin) {
+        if (canManage(gid)) {
           acts.push(el("button", {type:"button", "aria-label":"Move up", disabled: i===0, onclick:() => move(items, i, -1)}, "↑"));
           acts.push(el("button", {type:"button", "aria-label":"Move down", disabled: i===items.length-1, onclick:() => move(items, i, 1)}, "↓"));
           acts.push(el("button", {type:"button", onclick:() => openDropSheet(it)}, "Drop"));
         }
-        if (S.isAdmin || mine) {
+        if (canManage(gid) || mine) {
           acts.push(el("button", {type:"button", onclick:() => openItemSheet(it)}, "Edit"));
           acts.push(el("button", {type:"button", class:"danger", onclick:() => confirmSheet("Remove this item?", `“${it.text}” will be taken off the agenda without going into the minutes.`, "Remove", () => S.db.doc("items/" + it.id).delete())}, "Remove"));
         }
@@ -1390,16 +1446,16 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const shown = list.slice(0, S.resolvedMore ? 1000 : 50);
     const ol = el("ol", {class:"items"});
     for (const it of shown) {
-      const k = closedKind(it), t = typeOf(it.meeting);
+      const k = closedKind(it);
       const past = it.meetingId && (S.past || []).find(p => p.id === it.meetingId);
       const li = el("li", {class:"item closed"},
         el("span", {class:"text"}, it.text, " ", el("span", {class:"tag" + (k.tag === "Resolved" ? "" : " muted")}, k.tag)),
         k.line ? el("span", {class:"note"}, k.line) : null,
         historyBlock(it),
-        el("span", {class:"meta"}, [t !== "leadership" ? TYPES[t].label : null, k.when ? `${k.tag} ${msDate(k.when)}` : null, it.who ? `From ${it.who}` : null].filter(Boolean).join(" · ")));
+        el("span", {class:"meta"}, [k.when ? `${k.tag} ${msDate(k.when)}` : null, it.who ? `From ${it.who}` : null].filter(Boolean).join(" · ")));
       const acts = [];
       if (past) acts.push(el("button", {type:"button", onclick:() => showMinutes(past.id)}, "See minutes"));
-      if (S.isAdmin && it.status !== "resolved" && it.status !== "handed")
+      if (canManage(typeOf(it.meeting)) && it.status !== "resolved" && it.status !== "handed")
         acts.push(el("button", {type:"button", onclick:() => confirmSheet("Put this back on the agenda?", `“${it.text}” goes back on the open list.`, "Put it back",
           () => S.db.doc("items/" + it.id).update({ status:"open", order: S.items.reduce((m, i) => Math.max(m, i.order || 0), 0) + 1 }))}, "Put back on agenda"));
       if (acts.length) li.append(el("div", {class:"actions"}, acts));
@@ -1412,7 +1468,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   // ================= To-dos =================
   function renderTodos() {
     const box = $("view-todos"); box.replaceChildren();
-    const all = openTodos().slice().sort((a,b) => (a.done - b.done) || (a.due || "9").localeCompare(b.due || "9"));
+    const all = groupTodos(curGroup()).slice().sort((a,b) => (a.done - b.done) || (a.due || "9").localeCompare(b.due || "9"));
     const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
     wrap.append(el("p", {class:"lede"}, "Tasks someone agreed to do. Check them off when done; the team reviews them at the start of each meeting."));
     if (!S.loaded.todos) wrap.append(el("div", {class:"empty"}, "Loading to-dos…"));
@@ -1429,13 +1485,6 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   }
 
   // ================= Meeting =================
-  // ----- meeting types -----
-  const TYPES = {
-    leadership: { label:"Leadership meeting", short:"Leadership" },
-    members:    { label:"Members meeting",    short:"Members" },
-    mens:       { label:"Men's meeting",      short:"Men's" },
-  };
-  const typeOf = (x) => TYPES[x] ? x : "leadership";
   const openFor = (t) => open().filter(i => typeOf(i.meeting) === t);
 
   // Where a meeting is: Church, a leader's house, or anything typed in. Used in the meeting sheets.
@@ -1486,20 +1535,50 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     out.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
     return out.slice(0, n);
   }
-  const nextOcc = () => upcoming(8).find(o => !o.skip) || null;
   const nextLeadership = () => upcoming(8).find(o => !o.skip && o.type === "leadership") || null;
-  const occTitle = (o) => o.title || TYPES[o.type].label;
+  const occTitle = (o) => o.title || gLabel(o.type);
+
+  // ----- other groups' meetings: an optional repeating schedule (between two months) plus one-offs -----
+  function groupOcc(g, ym) {
+    const sc = g.schedule || {}, o = (g.overrides || {})[ym] || {};
+    return { key: `g-${g.id}-${ym}`, ym, type: g.id, date: o.date || nthWeekday(ym, +sc.week || 1, sc.weekday ?? 0), time: o.time || sc.time || "19:00",
+      location: o.location || sc.location || "Church", chairman: o.chairman || g.chairman || "", minutes: o.minutes || g.minutes || "",
+      skip: !!o.skip, changed: !!(o.date || o.time || o.location || o.chairman || o.minutes) };
+  }
+  function upcomingFor(gid, n) {
+    if (gid === "leadership") return S.isAdmin && S.meeting ? upcoming(n) : [];
+    const g = gInfo(gid), today = todayISO(), out = [], sc = g.schedule || {};
+    if (g.archived) return [];
+    const held = (o) => (S.past || []).some(p => typeOf(p.type) === gid && (p.ym ? p.ym === o.ym : p.date === o.date));
+    if (sc.on) {
+      let ym = ymOf(new Date());
+      for (let i = 0; i < 14; i++, ym = ymAdd(ym, 1)) {   // "YYYY-MM" strings from our own ymOf
+        if (sc.from && ym < sc.from) continue;
+        if (sc.until && ym > sc.until) break;
+        const o = groupOcc(g, ym); if (o.date >= today && !held(o)) out.push(o);
+      }
+    }
+    for (const x of (g.extras || [])) if (x.date >= today)
+      out.push({ key: "x-" + x.id, extraId: x.id, type: gid, date: x.date, time: x.time || "19:00", location: x.location || "Church", title: x.title || "", chairman: g.chairman || "", minutes: g.minutes || "" });
+    out.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    return out.slice(0, n);
+  }
+  const saveGroup = (gid, patch) => S.db.doc("groups/" + gid).update(patch);
+  // a person can be picked for a group if they can sign in (the team list)
+  const teamNames = () => [...new Set([...leaders(), ...(S.teamList || []).map(m => m.name)])];
 
   function meetingHome() {
+    const gid = curGroup(), lead = gid === "leadership", g = gInfo(gid);
+    if (!lead) return groupHome(gid);
     const wrap = el("div", {style:"display:flex;flex-direction:column;gap:20px"});
-    const nx = nextOcc();
+    const nx = upcoming(8).find(o => !o.skip) || null;
     const nd = nx ? parseISO(nx.date) : null, dd = nx ? daysUntil(nx.date) : null;
     wrap.append(el("section", {class:"hero"},
       el("div", {class:"hero-in"},
         el("div", {class:"hero-k"}, "Mt. Zion meetings"),
         el("div", {class:"hero-h"}, "No meeting in progress"),
         nx ? el("div", {class:"hero-s"}, `Next: ${occTitle(nx)}, ${DAYS[nd.getDay()]} ${MONTHS[nd.getMonth()]} ${nd.getDate()} at ${niceTime(nx.time)}${dd === 0 ? " · today" : dd === 1 ? " · tomorrow" : dd > 1 ? ` · in ${dd} days` : ""}`) : null,
-        nx && !mayStart(nx) ? el("div", {class:"hero-s", style:"font-size:14px;opacity:.9"}, `${(nx.type === "leadership" ? nx.chairman : S.meeting?.chairman) || "The chairman"} starts the meeting. Once it begins, it opens here for everyone.`) : null,
+        nx && !mayStart(nx) ? el("div", {class:"hero-s", style:"font-size:14px;opacity:.9"}, `${nx.chairman || g.chairman || "The chairman"} starts the meeting. Once it begins, it opens here for everyone.`) : null,
         el("div", {class:"hero-btns"},
           el("button", {type:"button", class:"primary hero-btn", disabled: !mayStart(nx) || !S.loaded.live, onclick:() => startMeeting(nx)}, "Start a meeting"),
           S.isAdmin ? el("button", {type:"button", class:"hero-btn ghost", onclick:openScheduleMeetingSheet}, "Schedule a meeting") : null))));
@@ -1512,10 +1591,10 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       tbody.append(el("tr", {class: o.skip ? "skipped" : null},
         el("td", null, el("div", {class:"up-date"}, `${MONTHS[d.getMonth()].slice(0,3)} ${d.getDate()}`), el("div", {class:"up-sub"}, `${DAYS[d.getDay()].slice(0,3)} · ${niceTime(o.time)}`)),
         el("td", {class:"up-roles"},
-          el("div", {class:"up-title"}, occTitle(o), o.type !== "leadership" ? el("span", {class:"tag " + o.type}, TYPES[o.type].short) : null),
+          el("div", {class:"up-title"}, occTitle(o)),
           o.skip ? el("div", {class:"up-sub"}, "Skipped this month")
-            : o.type === "leadership" ? el("div", {class:"up-sub"}, `Chairman ${o.chairman || "—"} · Minutes ${o.minutes || "—"}${o.changed ? " · changed" : ""}`)
-            : el("div", {class:"up-sub"}, o.location)),
+            : o.extraId ? el("div", {class:"up-sub"}, o.location)
+            : el("div", {class:"up-sub"}, `Chairman ${o.chairman || "—"} · Minutes ${o.minutes || "—"}${o.changed ? " · changed" : ""}`)),
         el("td", {class:"up-act"},
           o.skip ? null : el("button", {type:"button", class: canStart ? "primary" : null, disabled: !canStart || !mayStart(o) || !S.loaded.live, onclick:() => startMeeting(o)}, "Start"),
           S.isAdmin ? el("button", {type:"button", class:"more", "aria-label":`Change ${occTitle(o)} on ${MONTHS[d.getMonth()]} ${d.getDate()}`, onclick:() => o.extraId ? openScheduleMeetingSheet(o) : openOccurrenceSheet(o)}, "•••") : null)));
@@ -1537,6 +1616,163 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       el("a", {href:"#team", style:"font-weight:600;font-size:15px;text-decoration:none;padding:4px 0"}, "People & access")));
     wrap.append(regular);
     return wrap;
+  }
+
+  function groupHome(gid) {
+    const g = gInfo(gid), wrap = el("div", {style:"display:flex;flex-direction:column;gap:20px"});
+    const list = upcomingFor(gid, 7), nx = list.find(o => !o.skip) || null;
+    // a meeting can also start today without being scheduled
+    const now = nx && nx.date === todayISO() ? nx : { key: "now", type: gid, date: todayISO(), time: "", location: g.schedule?.location || "Church", chairman: g.chairman || "", minutes: g.minutes || "" };
+    const nd = nx ? parseISO(nx.date) : null, dd = nx ? daysUntil(nx.date) : null;
+    wrap.append(el("section", {class:"hero"},
+      el("div", {class:"hero-in"},
+        el("div", {class:"hero-k"}, g.name),
+        el("div", {class:"hero-h"}, g.archived ? "This group has ended" : "No meeting in progress"),
+        nx ? el("div", {class:"hero-s"}, `Next: ${occTitle(nx)}, ${DAYS[nd.getDay()]} ${MONTHS[nd.getMonth()]} ${nd.getDate()} at ${niceTime(nx.time)}${dd === 0 ? " · today" : dd === 1 ? " · tomorrow" : dd > 1 ? ` · in ${dd} days` : ""}`) : el("div", {class:"hero-s"}, "No meeting scheduled yet."),
+        !mayStart(now) ? el("div", {class:"hero-s", style:"font-size:14px;opacity:.9"}, `${g.chairman || "The chairman"} starts the meeting. Once it begins, it opens here for everyone in the group.`) : null,
+        g.archived ? null : el("div", {class:"hero-btns"},
+          el("button", {type:"button", class:"primary hero-btn", disabled: !mayStart(now) || !S.loaded.live, onclick:() => startMeeting(now)}, "Start a meeting"),
+          canManage(gid) ? el("button", {type:"button", class:"hero-btn ghost", onclick:() => openScheduleMeetingSheet(null, gid)}, "Schedule a meeting") : null))));
+    if (list.length) {
+      const tbody = el("tbody");
+      for (const o of list) {
+        const d = parseISO(o.date), canStart = !o.skip && o.date === todayISO();
+        tbody.append(el("tr", {class: o.skip ? "skipped" : null},
+          el("td", null, el("div", {class:"up-date"}, `${MONTHS[d.getMonth()].slice(0,3)} ${d.getDate()}`), el("div", {class:"up-sub"}, `${DAYS[d.getDay()].slice(0,3)} · ${niceTime(o.time)}`)),
+          el("td", {class:"up-roles"}, el("div", {class:"up-title"}, occTitle(o)),
+            el("div", {class:"up-sub"}, o.skip ? "Skipped this month" : [o.location, o.changed ? "changed" : null].filter(Boolean).join(" · "))),
+          el("td", {class:"up-act"},
+            o.skip ? null : el("button", {type:"button", class: canStart ? "primary" : null, disabled: !canStart || !mayStart(o) || !S.loaded.live, onclick:() => startMeeting(o)}, "Start"),
+            canManage(gid) ? el("button", {type:"button", class:"more", "aria-label":`Change ${occTitle(o)} on ${MONTHS[d.getMonth()]} ${d.getDate()}`, onclick:() => o.extraId ? openScheduleMeetingSheet(o, gid) : openGroupOccSheet(o)}, "•••") : null)));
+      }
+      wrap.append(el("section", {class:"card", style:"border-top-width:1px;padding:16px 16px 6px"},
+        el("div", {class:"sec-head"}, el("h2", null, "Upcoming meetings")), el("div", {class:"table-scroll"}, el("table", {class:"up"}, tbody))));
+    }
+    wrap.append(groupFacts(gid));
+    return wrap;
+  }
+  function scheduleText(g) {
+    const sc = g.schedule || {};
+    if (!sc.on) return "No regular schedule. Meetings are scheduled one at a time.";
+    const span = [sc.from ? `from ${ymLabel(sc.from)}` : null, sc.until ? `through ${ymLabel(sc.until)}` : null].filter(Boolean).join(" ");
+    return `${patternLabel(sc.week, sc.weekday ?? 0)} of the month · ${niceTime(sc.time || "19:00")} · ${sc.location || "Church"}${span ? " · " + span : ""}`;
+  }
+  function groupFacts(gid) {
+    const g = gInfo(gid);
+    const box = el("section", {class:"card", style:"border-top-width:1px"},
+      el("h3", {style:"font-size:18px;margin-bottom:10px"}, g.name),
+      el("dl", {class:"facts", style:"margin:0;padding:0;border:0"},
+        el("div", null, el("dt", null, "Meets"), el("dd", null, scheduleText(g))),
+        el("div", null, el("dt", null, "Chairman"), el("dd", null, g.chairman || "—")),
+        el("div", null, el("dt", null, "Minutes"), el("dd", null, g.minutes || "—")),
+        el("div", null, el("dt", null, "Members"), el("dd", null, (g.members || []).join(", ") || "—")),
+        el("div", null, el("dt", null, "Attendance"), el("dd", null, checksIn(gid) ? "Check off who's there" : "Count heads"))));
+    if (canManage(gid)) box.append(el("div", {style:"margin-top:12px;display:flex;gap:20px;flex-wrap:wrap"},
+      el("button", {class:"link", type:"button", onclick:() => openGroupSheet(gid)}, "Change the group")));
+    return box;
+  }
+
+  // Make a meeting group (leaders), or change one (leaders; the chairman too, except who the chairman is).
+  function openGroupSheet(gid) {
+    const g = gid ? gInfo(gid) : { name:"", short:"", chairman:"", minutes:"", members:[], attendance:"check", schedule:{ on:false, week:1, weekday:2, time:"19:00", location:"Church", from:"", until:"" } };
+    const sc = { on:false, week:1, weekday:2, time:"19:00", location:"Church", from:"", until:"", ...(g.schedule || {}) };
+    const lead = S.isAdmin;
+    openSheet(gid ? `Change ${g.name}` : "New meeting group", (close) => {
+      const name = el("input", {id:"g-name", value:g.name || "", maxlength:"60", placeholder:"e.g. Finance meeting, Building committee", disabled: !lead});
+      const short = el("input", {id:"g-short", value:g.short || "", maxlength:"20", placeholder:"e.g. Finance"});
+      const people = teamNames();
+      const pick = (id, cur, ph, enabled) => { const s = el("select", {id, disabled: !enabled}, el("option", {value:""}, ph), [...people, ...(cur && !people.includes(cur) ? [cur] : [])].map(n => el("option", {value:n, selected: n === cur}, n))); return s; };
+      const chair = pick("g-chair", g.chairman, "No chairman yet", lead);
+      const mins = pick("g-min", g.minutes, "Same as chairman", true);
+      const boxes = people.map((n, i) => ({ n, cb: el("input", {type:"checkbox", id:"g-mem-" + i, checked: (g.members || []).includes(n), style:"width:22px;height:22px;accent-color:var(--accent)"}) }));
+      const att = el("select", {id:"g-att"}, el("option", {value:"check", selected: g.attendance !== "count"}, "Check off who's there"), el("option", {value:"count", selected: g.attendance === "count"}, "Just count how many came"));
+      const on = el("input", {id:"g-on", type:"checkbox", checked: !!sc.on, style:"width:22px;height:22px;accent-color:var(--accent)"});
+      const pat = patternField("g-pat", sc.week, sc.weekday ?? 2);
+      const time = el("input", {id:"g-time", type:"time", value: sc.time || "19:00"});
+      const place = placeField("g-loc", sc.location);
+      const thisYm = ymOf(new Date()), months = Array.from({length: 37}, (_, i) => ymAdd(thisYm, i - 12));
+      const monthPick = (id, cur, ph) => el("select", {id}, el("option", {value:""}, ph), [...new Set([...(cur ? [cur] : []), ...months])].sort().map(m => el("option", {value:m, selected: m === cur}, ymLabel(m))));
+      const from = monthPick("g-from", sc.from, "Starting now"), until = monthPick("g-until", sc.until, "No end date");
+      const sched = el("div", {style:"display:flex;flex-direction:column;gap:14px", hidden: !on.checked},
+        el("label", {for:"g-pat-week"}, "Meets on the", pat.node, el("span", {class:"count"}, "of every month")),
+        el("div", {class:"row2"}, el("label", {for:"g-time"}, "Time", time), el("label", {for:"g-loc"}, "Usually at", place.node)),
+        el("div", {class:"row2"}, el("label", {for:"g-from"}, "First month", from), el("label", {for:"g-until"}, el("span", null, "Last month ", el("small", null, "(e.g. a 6-month committee)")), until)));
+      on.addEventListener("change", () => { sched.hidden = !on.checked; });
+      const err = el("div", {class:"err", role:"alert"});
+      const idFor = (n) => n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "group";
+      return form(async () => {
+        const nm = name.value.trim(); if (!nm) { err.textContent = "Give the group a name."; return; }
+        if (on.checked && from.value && until.value && until.value < from.value) { err.textContent = "The last month is before the first month."; return; }
+        const data = { name: nm, short: short.value.trim() || nm.replace(/\s+(meeting|committee)$/i, ""), minutes: mins.value,
+          members: boxes.filter(b => b.cb.checked).map(b => b.n), attendance: att.value,
+          schedule: { on: on.checked, week: pat.week(), weekday: pat.weekday(), time: time.value || "19:00", location: place.value(), from: from.value, until: until.value } };
+        if (lead) data.chairman = chair.value;
+        try {
+          if (gid) await saveGroup(gid, data);
+          else {
+            let id = idFor(nm), n = 2; while (S.docs["groups/" + id] || id === "leadership") id = idFor(nm) + "-" + n++;
+            await S.db.doc("groups/" + id).set({ ...data, overrides: {}, extras: [], createdAt: Date.now() });
+            location.hash = "#setup"; setGroup(id);
+          }
+          close(); toast(gid ? "Saved" : `${nm} made`);
+        } catch (x) { err.textContent = writeError(x); }
+      },
+        el("label", {for:"g-name"}, "Name", name),
+        el("label", {for:"g-short"}, el("span", null, "Short name ", el("small", null, "(for buttons)")), short),
+        el("div", {class:"row2"}, el("label", {for:"g-chair"}, el("span", null, "Chairman", lead ? null : el("small", null, " (set by leadership)")), chair), el("label", {for:"g-min"}, "Minutes", mins)),
+        el("fieldset", {style:"border:0;margin:0;padding:0"},
+          el("legend", {style:"font-weight:700;color:var(--ink);margin-bottom:8px"}, "Members"),
+          el("p", {class:"count", style:"margin:0 0 8px"}, "They can see this group's agenda, to-dos and minutes, and add agenda items. Leaders see every group. Someone missing? A leader adds them under People first."),
+          el("div", {style:"display:flex;flex-wrap:wrap;gap:8px 18px"}, boxes.map(({n, cb}) => el("label", {for:cb.id, style:"flex-direction:row;align-items:center;gap:8px"}, cb, n)))),
+        el("label", {for:"g-att"}, "Attendance", att),
+        el("label", {for:"g-on", style:"flex-direction:row;align-items:center;gap:10px"}, on, "Meets on a regular schedule"),
+        sched,
+        err,
+        el("div", {class:"btns", style:"justify-content:space-between"},
+          gid && lead ? el("button", {type:"button", class:"link", style:"color:var(--danger)", onclick: () => { close(); openEndGroupSheet(gid); }}, g.archived ? "Reopen or remove" : "End this group") : el("span"),
+          el("span", {style:"display:flex;gap:10px"}, el("button", {type:"button", onclick:close}, "Cancel"), el("button", {type:"submit", class:"primary"}, gid ? "Save" : "Make the group"))));
+    });
+  }
+  function openEndGroupSheet(gid) {
+    const g = gInfo(gid);
+    openSheet(g.archived ? `${g.name} has ended` : `End ${g.name}?`, (close) => {
+      const err = el("div", {class:"err", role:"alert"});
+      const has = S.past.some(p => typeOf(p.type) === gid) || S.items.some(i => typeOf(i.meeting) === gid);
+      return el("div", {style:"display:flex;flex-direction:column;gap:14px"},
+        el("p", {style:"margin:0"}, g.archived ? "It's kept so its minutes can still be read." : "Ending it stops its schedule and takes it off the meeting list. Its minutes and history are kept, and you can reopen it later."),
+        err,
+        el("div", {class:"btns", style:"justify-content:space-between"},
+          !has ? el("button", {type:"button", class:"link", style:"color:var(--danger)", onclick: async () => { try { await S.db.doc("groups/" + gid).delete(); S.group = null; close(); toast("Group removed"); } catch (x) { err.textContent = writeError(x); } }}, "Remove it completely") : el("span"),
+          el("span", {style:"display:flex;gap:10px"}, el("button", {type:"button", onclick:close}, "Go back"),
+            el("button", {type:"button", class:"primary", onclick: async () => { try { await saveGroup(gid, { archived: !g.archived }); close(); toast(g.archived ? "Reopened" : "Group ended"); } catch (x) { err.textContent = writeError(x); } }}, g.archived ? "Reopen it" : "End the group"))));
+    });
+  }
+  // change one month of a group's regular schedule
+  function openGroupOccSheet(o) {
+    const g = gInfo(o.type), d = parseISO(o.date), sc = g.schedule || {};
+    openSheet(`${MONTHS[d.getMonth()]}: ${g.name}`, (close) => {
+      const date = el("input", {id:"go-date", type:"date", value:o.date}), time = el("input", {id:"go-time", type:"time", value:o.time});
+      const place = placeField("go-loc", o.location);
+      const skip = el("input", {id:"go-skip", type:"checkbox", checked: o.skip, style:"width:22px;height:22px;accent-color:var(--accent)"});
+      const err = el("div", {class:"err", role:"alert"});
+      const saveOv = async (ov) => { const overrides = { ...(g.overrides || {}) }; if (ov) overrides[o.ym] = ov; else delete overrides[o.ym]; await saveGroup(o.type, { overrides }); };
+      return form(async () => {
+        const ov = {};
+        if (date.value && date.value !== nthWeekday(o.ym, +sc.week || 1, sc.weekday ?? 0)) ov.date = date.value;
+        if (time.value && time.value !== (sc.time || "19:00")) ov.time = time.value;
+        if (place.value() !== (sc.location || "Church")) ov.location = place.value();
+        if (skip.checked) ov.skip = true;
+        try { await saveOv(Object.keys(ov).length ? ov : null); close(); toast("Saved"); } catch (x) { err.textContent = writeError(x); }
+      },
+        el("p", {class:"lede"}, "Change just this month. Every other month stays on the regular schedule."),
+        el("div", {class:"row2"}, el("label", {for:"go-date"}, "Date", date), el("label", {for:"go-time"}, "Time", time)),
+        el("label", {for:"go-loc"}, "Where", place.node),
+        el("label", {for:"go-skip", style:"flex-direction:row;align-items:center;gap:10px"}, skip, "Skip this month (no meeting)"),
+        err,
+        el("div", {class:"btns", style:"justify-content:space-between"},
+          o.changed || o.skip ? el("button", {type:"button", class:"link", onclick: async () => { try { await saveOv(null); close(); toast("Back to the regular schedule"); } catch (x) { err.textContent = writeError(x); } }}, "Reset to regular") : el("span"),
+          el("span", {style:"display:flex;gap:10px"}, el("button", {type:"button", onclick:close}, "Cancel"), el("button", {type:"submit", class:"primary"}, "Save"))));
+    });
   }
 
   async function saveMeetingConfig(patch) { await S.db.doc("config/meeting").set({ ...(S.meeting || {}), ...patch }); }
@@ -1576,29 +1812,33 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   }
 
   // one-off members / men's / extra leadership meetings
-  function openScheduleMeetingSheet(existing) {
-    const x = existing && existing.extraId ? ((S.meeting.extras || []).find(e => e.id === existing.extraId) || {}) : {};
+  function openScheduleMeetingSheet(existing, forGroup) {
+    const gid0 = existing ? existing.type : (forGroup || curGroup());
+    const src = (gid) => gid === "leadership" ? ((S.meeting && S.meeting.extras) || []) : (gInfo(gid).extras || []);
+    const x = existing && existing.extraId ? (src(gid0).find(e => e.id === existing.extraId) || {}) : {};
     openSheet(x.id ? "Edit meeting" : "Schedule a meeting", (close) => {
-      const type = el("select", {id:"x-type"}, Object.entries(TYPES).map(([k, t]) => el("option", {value:k, selected: k === (x.type || "members")}, t.label)));
+      const choices = allGroups().filter(g => canManage(g.id));
+      const type = el("select", {id:"x-type", disabled: !!x.id}, choices.map(g => el("option", {value:g.id, selected: g.id === gid0}, g.name)));
       const title = el("input", {id:"x-title", value:x.title || "", placeholder:"Optional, e.g. Annual members meeting"});
       const date = el("input", {id:"x-date", type:"date", value:x.date || ""});
       const time = el("input", {id:"x-time", type:"time", value:x.time || "19:00"});
       const loc = placeField("x-loc", x.location);
       const err = el("div", {class:"err", role:"alert"});
-      const extras = () => ((S.meeting && S.meeting.extras) || []).slice();
+      const saveExtras = (gid, list) => gid === "leadership" ? saveMeetingConfig({ extras: list }) : saveGroup(gid, { extras: list });
+      const extras = () => src(type.value).slice();
       return form(async () => {
         if (!date.value) { err.textContent = "Pick a date."; return; }
         const rec = { id: x.id || Date.now().toString(36), type:type.value, title:title.value.trim(), date:date.value, time:time.value, location:loc.value() };
-        try { await saveMeetingConfig({ extras: [...extras().filter(e => e.id !== rec.id), rec] }); close(); toast(x.id ? "Saved" : `${TYPES[rec.type].label} scheduled`); }
+        try { await saveExtras(type.value, [...extras().filter(e => e.id !== rec.id), rec]); close(); toast(x.id ? "Saved" : `${gLabel(rec.type)} scheduled`); }
         catch (e) { err.textContent = writeError(e); }
       },
-        el("label", {for:"x-type"}, "Kind of meeting", type),
+        el("label", {for:"x-type"}, "Which meeting", type),
         el("label", {for:"x-title"}, el("span", null, "Name ", el("small", null, "(optional)")), title),
         el("div", {class:"row2"}, el("label", {for:"x-date"}, "Date", date), el("label", {for:"x-time"}, "Time", time)),
         el("label", {for:"x-loc"}, "Where", loc.node),
         err,
         el("div", {class:"btns", style:"justify-content:space-between"},
-          x.id ? el("button", {type:"button", class:"link", style:"color:var(--danger)", onclick: async () => { try { await saveMeetingConfig({ extras: extras().filter(e => e.id !== x.id) }); close(); toast("Meeting removed"); } catch (e) { err.textContent = writeError(e); } }}, "Remove meeting") : el("span"),
+          x.id ? el("button", {type:"button", class:"link", style:"color:var(--danger)", onclick: async () => { try { await saveExtras(type.value, extras().filter(e => e.id !== x.id)); close(); toast("Meeting removed"); } catch (e) { err.textContent = writeError(e); } }}, "Remove meeting") : el("span"),
           el("span", {style:"display:flex;gap:10px"}, el("button", {type:"button", onclick:close}, "Cancel"), el("button", {type:"submit", class:"primary"}, x.id ? "Save" : "Schedule"))));
     });
   }
@@ -1684,28 +1924,29 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       const f = rows ? el("textarea", {id, rows:String(rows), placeholder, disabled: !canRun}) : el("input", {id, placeholder, disabled: !canRun});
       f.value = drafts[id] ?? L[key] ?? "";
       const s = el("span", {class:"saved"});
-      f.addEventListener("input", () => queueSave(id, f.value, (v) => S.db.doc("live/current").update({ [key]: v }), s));
+      f.addEventListener("input", () => queueSave(id, f.value, (v) => liveDoc().update({ [key]: v }), s));
       f.addEventListener("blur", () => flush(id));
       return { f, s };
     };
     wrap.append(el("div", {class:"live-bar"},
-      el("span", null, el("span", {class:"dot"}), el("strong", null, `${L.title || TYPES[T].label} in progress`)),
+      el("span", null, el("span", {class:"dot"}), el("strong", null, `${L.title || gLabel(T)} in progress`)),
       el("span", {style:"font-size:15px"}, `Called to order ${clock(L.startedAt)}`)));
     if (!canRun) wrap.append(el("div", {class:"notice"}, `You're following along. ${L.minutes || L.chairman || "The minutes taker"} is taking the minutes; this page updates every few seconds. You can still add an agenda item with the button below.`));
-    wrap.append(el("p", {class:"lede", style:"margin-top:-14px"}, [longDate(L.date || todayISO()), L.location, isLead && L.chairman && `Chairman: ${L.chairman}`, isLead && L.minutes && `Minutes: ${L.minutes}`].filter(Boolean).join(" · ")));
+    wrap.append(el("p", {class:"lede", style:"margin-top:-14px"}, [longDate(L.date || todayISO()), L.location, L.chairman && `Chairman: ${L.chairman}`, L.minutes && `Minutes: ${L.minutes}`].filter(Boolean).join(" · ")));
 
-    // attendance
-    if (isLead) {
-      const chips = el("div", {class:"chips"}, leaders().map(nm => el("button", {type:"button", class:"chip", "aria-pressed": present.includes(nm) ? "true" : "false",
+    // attendance: check names off (leadership and most groups), or count heads (e.g. members meeting)
+    if (checksIn(T)) {
+      const names = roster(T);
+      const chips = el("div", {class:"chips"}, names.map(nm => el("button", {type:"button", class:"chip", "aria-pressed": present.includes(nm) ? "true" : "false",
         disabled: !canRun, onclick:() => {
           const next = present.includes(nm) ? present.filter(x => x !== nm) : [...present, nm];
-          write(S.db.doc("live/current").update({ present: leaders().filter(x => next.includes(x)) }));
+          write(liveDoc().update({ present: names.filter(x => next.includes(x)) }));
         }}, present.includes(nm) ? "✓ " : "", nm)));
-      wrap.append(step(nextN(), "Attendance", el("p", {class:"lede"}, `Tap each person who is here. Anyone not checked is recorded as absent. ${present.length} of ${leaders().length} present.`), chips));
+      wrap.append(step(nextN(), "Attendance", el("p", {class:"lede"}, names.length ? `Tap each person who is here. Anyone not checked is recorded as absent. ${present.length} of ${names.length} present.` : "No members in this group yet. Add them under Setup."), chips));
     } else {
       const hc = el("input", {id:"live-headcount", type:"number", min:"0", inputmode:"numeric", style:"max-width:140px", disabled: !canRun});
       hc.value = drafts["live-headcount"] ?? (L.headcount ?? "");
-      hc.addEventListener("input", () => queueSave("live-headcount", hc.value, (v) => S.db.doc("live/current").update({ headcount: v === "" ? null : Number(v) })));
+      hc.addEventListener("input", () => queueSave("live-headcount", hc.value, (v) => liveDoc().update({ headcount: v === "" ? null : Number(v) })));
       hc.addEventListener("blur", () => flush("live-headcount"));
       const lead = liveField("live-leader", "leader", T === "mens" ? "Who is leading or speaking?" : "Who is leading the meeting?");
       const topic = liveField("live-topic", "topic", T === "mens" ? "Topic, scripture, or activity" : "Purpose of the meeting");
@@ -1717,7 +1958,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     // ----- set today's agenda (as a team, early in the meeting) -----
     const items = openFor(T);
     const picked = (Array.isArray(L.picked) ? L.picked : []).filter(id => items.some(i => i.id === id)); // pick order = discussion order
-    const setPicked = (next) => write(S.db.doc("live/current").update({ picked: next }));
+    const setPicked = (next) => write(liveDoc().update({ picked: next }));
     const pickRows = el("ol", {class:"pick-list"});
     items.forEach((it) => {
       const pos = picked.indexOf(it.id);
@@ -1733,18 +1974,16 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     wrap.append(step(nextN(), "Set today's agenda",
       el("p", {class:"lede"}, items.length
         ? `Go over the list together and check what you'll cover today, in the order you'll take it. ${picked.length} of ${items.length} chosen. The rest stay on the list for another meeting.`
-        : `No open items for the ${TYPES[T].label.toLowerCase()} yet. Add one with the button below.`),
+        : `No open items for the ${gLabel(T).toLowerCase()} yet. Add one with the button below.`),
       items.length ? pickRows : null,
       el("div", {class:"handout"},
-        el("div", null, el("strong", null, "Handout"), el("div", {class:"up-sub"}, picked.length ? `Today's ${plural(picked.length, "item")}${isLead ? ", the service schedule, open to-dos," : ""} and lines for notes` : "Choose items first, or print every open item")),
+        el("div", null, el("strong", null, "Handout"), el("div", {class:"up-sub"}, picked.length ? `Today's ${plural(picked.length, "item")}${isLead ? ", the service schedule," : ""}, open to-dos and lines for notes` : "Choose items first, or print every open item")),
         el("button", {type:"button", onclick:(e) => saveHandout(e.currentTarget)}, "Print handout (PDF)"))));
 
-    // to-dos + service schedule only in the leadership meeting
-    if (isLead) {
-      const tds = openTodos();
-      wrap.append(step(nextN(), "To-do review", tds.length ? tds.map(t => todoRow(t, {compact:true})) : el("div", {class:"empty"}, "No to-dos from last time.")));
-      wrap.append(step(nextN(), "Service schedule", el("p", {class:"lede"}, "Usually next month. Pick who brings the message and who moderates each Sunday."), scheduleBlock()));
-    }
+    // this group's to-dos; the Sunday service schedule only in the leadership meeting
+    const tds = groupTodos(T);
+    wrap.append(step(nextN(), "To-do review", tds.length ? tds.map(t => todoRow(t, {compact:true})) : el("div", {class:"empty"}, "No to-dos from last time.")));
+    if (isLead) wrap.append(step(nextN(), "Service schedule", el("p", {class:"lede"}, "Usually next month. Pick who brings the message and who moderates each Sunday."), scheduleBlock()));
 
     // ----- work through the chosen items -----
     const chosen = picked.map(id => items.find(i => i.id === id));
@@ -1785,9 +2024,9 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     // adjourn
     const resolvedNow = S.items.filter(i => i.status === "resolved" && i.resolvedLive === L.startedAt).length;
     wrap.append(step(nextN(), "Adjourn", el("div", {class:"card", style:"border-top-width:1px"},
-      el("p", {style:"margin:0 0 12px;font-size:15px"}, `${plural(resolvedNow, "item")} resolved so far. Adjourning saves the minutes to the Minutes tab; unresolved items${isLead ? " and open to-dos" : ""} carry over.`),
+      el("p", {style:"margin:0 0 12px;font-size:15px"}, `${plural(resolvedNow, "item")} resolved so far. Adjourning saves the minutes to the Minutes tab; unresolved items and open to-dos carry over.`),
       el("div", {class:"btns", style:"justify-content:space-between"},
-        el("button", {type:"button", class:"link", style:"color:var(--danger)", disabled: !canRun, onclick:() => confirmSheet("Cancel this meeting?", "The meeting is discarded without saving minutes. Notes typed on agenda items stay with the items.", "Cancel meeting", () => S.db.doc("live/current").delete())}, "Cancel meeting"),
+        el("button", {type:"button", class:"link", style:"color:var(--danger)", disabled: !canRun, onclick:() => confirmSheet("Cancel this meeting?", "The meeting is discarded without saving minutes. Notes typed on agenda items stay with the items.", "Cancel meeting", () => liveDoc().delete())}, "Cancel meeting"),
         el("button", {type:"button", class:"primary", disabled: !canRun, onclick:openAdjournSheet}, "Adjourn meeting")))));
   }
 
@@ -1811,13 +2050,11 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     if (p.imported) return importedView(p);
     const box = el("div", {class:"minutes"});
     const kv = (k, v) => el("div", null, el("div", {class:"k"}, k), el("div", {class:"v"}, v || "—"));
-    if (typeOf(p.type) === "leadership") box.append(el("div", {class:"box"},
-      kv("Present", (p.present || []).join(", ")), kv("Absent", (p.absent || []).join(", ")),
-      kv("Location", p.location), kv("Chairman", p.chairman), kv("Minutes", p.minutes),
-      kv("Called to order", clock(p.startedAt)), kv("Adjourned", clock(p.adjournedAt))));
-    else box.append(el("div", {class:"box"},
-      kv("Attendance", p.headcount != null ? String(p.headcount) : ""), kv("Led by", p.leader),
-      kv(typeOf(p.type) === "mens" ? "Topic" : "Purpose", p.topic), kv("Location", p.location),
+    const checked = typeOf(p.type) === "leadership" || (p.present && p.present.length) || (p.absent && p.absent.length);
+    box.append(el("div", {class:"box"},
+      checked ? [kv("Present", (p.present || []).join(", ")), kv("Absent", (p.absent || []).join(", "))]
+        : [kv("Attendance", p.headcount != null ? String(p.headcount) : ""), p.leader ? kv("Led by", p.leader) : null, p.topic ? kv(typeOf(p.type) === "mens" ? "Topic" : "Purpose", p.topic) : null],
+      kv("Location", p.location), p.chairman || checked ? kv("Chairman", p.chairman) : null, p.minutes || checked ? kv("Minutes", p.minutes) : null,
       kv("Called to order", clock(p.startedAt)), kv("Adjourned", clock(p.adjournedAt))));
     if (p.schedule?.length) box.append(el("div", null, el("h4", null, p.scheduleMonth ? `Service schedule · ${ymLabel(p.scheduleMonth)}` : "Service schedule"),
       el("div", {class:"table-scroll"}, el("table", null, el("thead", null, el("tr", null, el("th", null, "Sunday"), el("th", null, "Message"), el("th", null, "Moderator"))),
@@ -1850,9 +2087,10 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const wrap = el("div", {class:"past"});
     if (S.isAdmin && S.emailReady) wrap.append(el("div", {style:"display:flex;justify-content:flex-end"},
       el("button", {type:"button", class:"link", onclick:openImportSheet}, "Bring in old minutes from Google Drive")));
-    if (!S.past.length) wrap.append(el("div", {class:"empty"}, "Minutes from each meeting show up here after you adjourn."));
-    S.past.forEach((p, i) => {
-      const d = el("details", {open: (S.minutesOpen ? p.id === S.minutesOpen : i === 0) ? true : null, id: "past-" + p.id}, el("summary", null, longDate(p.date) || "Meeting", el("div", {class:"up-sub", style:"font-family:var(--body);font-size:14px"}, p.title || TYPES[typeOf(p.type)].label)), el("div", {style:"margin-top:12px"}, minutesView(p)));
+    const past = S.past.filter(p => typeOf(p.type) === curGroup());
+    if (!past.length) wrap.append(el("div", {class:"empty"}, "Minutes from each meeting show up here after you adjourn."));
+    past.forEach((p, i) => {
+      const d = el("details", {open: (S.minutesOpen ? p.id === S.minutesOpen : i === 0) ? true : null, id: "past-" + p.id}, el("summary", null, longDate(p.date) || "Meeting", el("div", {class:"up-sub", style:"font-family:var(--body);font-size:14px"}, p.title || gLabel(typeOf(p.type)))), el("div", {style:"margin-top:12px"}, minutesView(p)));
       wrap.append(d);
     });
     box.append(wrap);
@@ -1901,8 +2139,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     });
     return sel;
   }
-  function nameField(id, current, placeholder) {
-    const names = leaders();
+  function nameField(id, current, placeholder, list) {
+    const names = list || (curGroup() === "leadership" ? leaders() : roster(curGroup()));
     if (!names.length) return el("input", {id, value: current || "", placeholder: placeholder || "Name"});
     const extra = current && !names.includes(current) ? [current] : [];
     return el("select", {id}, el("option", {value:""}, placeholder || "Choose a name"), [...names, ...extra].map(n => el("option", {value:n, selected: n === current}, n)));
@@ -1917,8 +2155,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       const text = el("textarea", {id:"f-text", rows:"3", maxlength:"500", placeholder:"e.g. Schedule the men's meeting for next month"}); text.value = existing?.text || "";
       const note = el("textarea", {id:"f-note", rows:"2", maxlength:"1500", placeholder:"Background, or what decision is needed", style:"min-height:60px"}); note.value = existing?.note || "";
       const who = nameField("f-who", existing ? existing.who : store.get("mz-name"), "Choose your name");
-      const defType = existing ? typeOf(existing.meeting) : S.live ? typeOf(S.live.type) : (S.agendaFilter && S.agendaFilter !== "all" ? S.agendaFilter : "leadership");
-      const mt = el("select", {id:"f-meeting"}, Object.entries(TYPES).map(([k, t]) => el("option", {value:k, selected: k === defType}, t.label)));
+      const defType = existing ? typeOf(existing.meeting) : curGroup();
+      const mt = el("select", {id:"f-meeting"}, [...allGroups(), ...(allGroups().some(g => g.id === defType) ? [] : [gInfo(defType)])].map(g => el("option", {value:g.id, selected: g.id === defType}, g.name)));
       const err = el("div", {class:"err", role:"alert"});
       return form(async () => {
         const t = text.value.trim(); if (!t) { err.textContent = "Type the item you want to bring up."; return; }
@@ -1928,7 +2166,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
             const max = S.items.reduce((m,i) => Math.max(m, i.order || 0), 0);
             const ref = await S.db.collection("items").add({ text:t, note:note.value.trim(), who:who.value, meeting:mt.value, by:S.myId || null, createdAt:Date.now(), order:max + 1, status:"open" });
             // added during a meeting of the same kind: put it straight on today's agenda
-            if (S.live && canRunNow() && typeOf(S.live.type) === mt.value) await S.db.doc("live/current").update({ picked: [...(Array.isArray(S.live.picked) ? S.live.picked : []), ref.id] });
+            if (S.live && canRunNow() && curGroup() === mt.value) await liveDoc().update({ picked: [...(Array.isArray(S.live.picked) ? S.live.picked : []), ref.id] });
             if (who.value) store.set("mz-name", who.value);
           }
           close(); toast(existing ? "Saved" : "Added to the agenda");
@@ -2002,8 +2240,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
         if (lead && !p.ym && p.date) o.ym = p.date.slice(0, 7); // keep which month's meeting this was
         o.date = dt.value;
       });
-      if (lead) {
-        const names = [...new Set([...leaders(), ...(p.present || []), ...(p.absent || [])])];
+      if (lead || (p.present && p.present.length) || (p.absent && p.absent.length) || (!p.headcount && checksIn(typeOf(p.type)))) {
+        const names = [...new Set([...roster(typeOf(p.type)), ...(p.present || []), ...(p.absent || [])])];
         const boxes = names.map((n, i) => ({ n, cb: el("input", {type: "checkbox", id: "pe-present-" + i, checked: (p.present || []).includes(n), style: "width:22px;height:22px;accent-color:var(--accent)"}) }));
         kids.push(group("Present", el("div", {style: "display:flex;flex-wrap:wrap;gap:8px 18px"},
           boxes.map(({n, cb}) => el("label", {for: cb.id, style: "flex-direction:row;align-items:center;gap:8px"}, cb, n)))));
@@ -2058,7 +2296,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     });
   }
 
-  function nextMeetingDue() { const t = S.live && S.live.date && S.live.date > todayISO() ? S.live.date : todayISO(); const o = upcoming(8).find(o => !o.skip && o.type === "leadership" && o.date > t); return o ? o.date : addDays(t, 28); } // the meeting after this one
+  function nextMeetingDue() { const t = S.live && S.live.date && S.live.date > todayISO() ? S.live.date : todayISO(); const o = upcomingFor(curGroup(), 8).find(o => !o.skip && o.date > t); return o ? o.date : addDays(t, 28); } // the meeting after this one
   function openTodoSheet(t) {
     const editing = !!t.id;
     openSheet(editing ? "Edit to-do" : "Add a to-do", (close) => {
@@ -2071,7 +2309,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
         const v = text.value.trim(); if (!v) { err.textContent = "Say what needs to be done."; return; }
         try {
           if (editing) await S.db.doc("todos/" + t.id).update({ text:v, owner:owner.value, due:due.value });
-          else await S.db.collection("todos").add({ text:v, owner:owner.value, due:due.value, done:false, archived:false, createdAt:Date.now(), by:S.myId || null,
+          else await S.db.collection("todos").add({ text:v, owner:owner.value, due:due.value, done:false, archived:false, createdAt:Date.now(), by:S.myId || null, meeting: curGroup(),
             issueId:t.issueId || null, issueText:t.issueText || null, liveId: S.live ? S.live.startedAt : null });
           if (!editing && t.issueId && covers.checked) {
             await flush("notes-" + t.issueId);
@@ -2148,7 +2386,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
           S.meeting?.minutes === n ? el("span", {class:"tag", style:"margin-left:6px"}, "Minutes") : null,
           el("span", {class:"tag" + (m.leader === false ? " muted" : ""), style:"margin-left:6px" + (m.leader === false ? "" : ";background:var(--tile);color:var(--text)")}, m.leader === false ? "Staff" : "Leadership")),
         el("span", {class:"sub"}, S.isAdmin ? (m.email || "No email yet") : null, S.isAdmin ? state : null,
-          S.isAdmin ? el("span", null, m.leader === false ? "Pages: " + ((m.pages || []).map(p => PAGE_LABELS[p]).filter(Boolean).join(", ") || "none") : "Full access") : null));
+          S.isAdmin ? el("span", null, m.leader === false ? [((m.pages || []).filter(p => p !== "meetings").map(p => PAGE_LABELS[p]).filter(Boolean).join(", ") || "No pages"),
+            allGroups().filter(g => g.id !== "leadership" && roster(g.id).includes(n)).map(g => g.short || g.name).join(", ")].filter(Boolean).join(" · Meetings: ") : "Full access") : null));
       if (S.isAdmin) row.append(el("div", {class:"actions"},
         el("button", {type:"button", onclick:() => openInviteSheet(m)}, m.invitedAt || m.hasPin ? "New invite" : "Invite"),
         el("button", {type:"button", onclick:() => openMemberSheet(m)}, "Edit"),
@@ -2163,6 +2402,12 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   function renderSetup() {
     const box = $("view-setup"); box.replaceChildren();
     const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
+    if (curGroup() !== "leadership") {
+      const gid = curGroup();
+      wrap.append(el("p", {class:"lede"}, S.isAdmin ? "The leadership team picks the chairman. The chairman (or any leader) can change the members and the schedule."
+        : canManage(gid) ? "You're the chairman, so you can change the members and the schedule. The leadership team picks the chairman." : "Only the chairman or the leadership team can change the group."), groupFacts(gid));
+      box.append(wrap); return;
+    }
     if (S.isAdmin) wrap.append(el("p", {class:"lede"}, "To add people or choose who can open which page, go to ", el("a", {href:"#team"}, "People"), "."));
 
     // meeting roles
@@ -2231,15 +2476,15 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       const st = radio("tm-staff", m ? m.leader === false : true);
       const self = m && m.id === S.myId;
       if (self) st.disabled = true;
-      const pg = Object.keys(PAGE_LABELS).map(k => [k, box("tm-page-" + k, m ? (m.pages || []).includes(k) : false)]);
+      const pg = Object.keys(PAGE_LABELS).filter(k => k !== "meetings").map(k => [k, box("tm-page-" + k, m ? (m.pages || []).includes(k) : false)]);
       const pagesBox = el("fieldset", {style:"border:0;margin:0;padding:0 0 0 32px", hidden: ld.checked},
         el("legend", {style:"font-weight:700;color:var(--ink);margin-bottom:8px"}, "Pages they can open"),
-        el("div", {class:"checks"}, pg.map(([k, c]) => el("label", {for:c.id}, c, PAGE_LABELS[k]))));
+        el("div", {class:"checks"}, pg.map(([k, c]) => el("label", {for:c.id}, c, PAGE_LABELS[k]))),
+        el("p", {class:"count", style:"margin:8px 0 0"}, "Meetings: they see the meeting groups they're in. Add them to a group under Meetings › Setup."));
       const sync = () => { pagesBox.hidden = ld.checked; };
       ld.addEventListener("change", sync); st.addEventListener("change", sync);
       const err = el("div", {class:"err", role:"alert"});
       return form(async () => {
-        if (st.checked && !pg.some(([, c]) => c.checked)) { err.textContent = "Tick at least one page they can open."; return; }
         try {
           await teamCall(m ? "team-update" : "team-add", { id: m && m.id, name:n.value, email:e.value, leader:ld.checked, pages: pg.filter(([, c]) => c.checked).map(([k]) => k) });
           close(); toast(m ? "Saved" : `${n.value.trim()} added`);
@@ -2284,7 +2529,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const resolved = S.items.filter(i => i.status === "resolved" && i.resolvedLive === L.startedAt);
     const discussed = open().filter(i => (drafts["notes-" + i.id] ?? i.discussNotes ?? "").trim());
     const newTodos = S.todos.filter(t => t.liveId === L.startedAt && !t.archived);
-    const doneTodos = openTodos().filter(t => t.done);
+    const doneTodos = groupTodos(curGroup()).filter(t => t.done);
     openSheet("Adjourn the meeting?", (close) => {
       const err = el("div", {class:"err", role:"alert"});
       const go = el("button", {type:"button", class:"primary", onclick: async () => {
@@ -2315,26 +2560,27 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 
     // title
     doc.setFont("helvetica", "bold"); doc.setFontSize(16); ink();
-    doc.text((L.title || (isLead ? "Pastor Leadership Meeting" : TYPES[T].label)).toUpperCase(), W / 2, y, { align:"center" });
+    doc.text((L.title || (isLead ? "Pastor Leadership Meeting" : gLabel(T))).toUpperCase(), W / 2, y, { align:"center" });
     y += 16; doc.setFont("helvetica", "normal"); doc.setFontSize(10); mute();
     doc.text("Mt. Zion House of Prayer", W / 2, y, { align:"center" });
     y += 22;
 
     // header box: Present | Absent | details (like the old Google Doc)
     doc.setFontSize(11);
-    const details = [["Date", longDate(L.date || todayISO())], ["Location", L.location || ""], ...(isLead ? [["Chairman", L.chairman || ""], ["Minutes", L.minutes || ""]] : [["Led by", L.leader || ""]]), ["Called to order", ""], ["Adjourned", ""]];
-    const names = isLead ? leaders() : [];
+    const checks = checksIn(T);
+    const details = [["Date", longDate(L.date || todayISO())], ["Location", L.location || ""], ...(checks || L.chairman ? [["Chairman", L.chairman || ""], ["Minutes", L.minutes || ""]] : [["Led by", L.leader || ""]]), ["Called to order", ""], ["Adjourned", ""]];
+    const names = checks ? roster(T) : [];
     const boxH = Math.max(names.length, details.length) * 17 + 34;
     const c1 = M, c2 = M + 150, c3 = M + 280;
     doc.setDrawColor(60, 60, 60); doc.setLineWidth(0.8); doc.rect(M, y, R - M, boxH);
-    if (isLead) { doc.line(c2, y, c2, y + boxH); doc.line(c3, y, c3, y + boxH); }
+    if (checks) { doc.line(c2, y, c2, y + boxH); doc.line(c3, y, c3, y + boxH); }
     let by = y + 20;
-    if (isLead) {
+    if (checks) {
       doc.setFont("helvetica", "bold"); ink(); doc.text("Present:", c1 + 10, by); doc.text("Absent:", c2 + 10, by);
       doc.setFont("helvetica", "normal");
       names.forEach((nm, i) => { const yy = by + 18 + i * 17; doc.setDrawColor(90, 90, 90); doc.rect(c1 + 10, yy - 8.5, 9, 9); doc.text(nm, c1 + 25, yy); });
     }
-    const dx = isLead ? c3 + 10 : M + 12;
+    const dx = checks ? c3 + 10 : M + 12;
     details.forEach(([k, v], i) => {
       const yy = by + i * 17;
       doc.setFont("helvetica", "bold"); ink(); doc.text(k + ":", dx, yy);
@@ -2342,7 +2588,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       doc.setFont("helvetica", "normal");
       if (v) doc.text(String(v), dx + kw, yy, { maxWidth: R - dx - kw - 8 }); else line(dx + kw, yy + 2, R - 12, yy + 2);
     });
-    if (!isLead) { doc.setFont("helvetica", "bold"); doc.text("Attendance:", M + 300, by); line(M + 370, by + 2, R - 12, by + 2); }
+    if (!checks) { doc.setFont("helvetica", "bold"); doc.text("Attendance:", M + 300, by); line(M + 370, by + 2, R - 12, by + 2); }
     y += boxH + 26;
 
     // service schedule (leadership)
@@ -2386,7 +2632,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     });
 
     // open to-dos (leadership)
-    const tds = isLead ? openTodos().filter(t => !t.done) : [];
+    const tds = groupTodos(T).filter(t => !t.done);
     if (tds.length) {
       ensure(44);
       doc.setFont("helvetica", "bold"); doc.setFontSize(12); ink(); doc.text("Open To-dos:", M, y); y += 18;
@@ -2415,7 +2661,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       const L = S.live;
       const blob = buildHandout().output("blob");
       const url = URL.createObjectURL(blob);
-      const a = el("a", {href:url, download:`Mt Zion ${TYPES[typeOf(L.type)].short} Meeting ${L.date || todayISO()}.pdf`, target:"_blank", rel:"noopener"});
+      const a = el("a", {href:url, download:`Mt Zion ${gShort(typeOf(L.type))} Meeting ${L.date || todayISO()}.pdf`, target:"_blank", rel:"noopener"});
       document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
       toast("Handout ready. Open it to print or share.");
@@ -2458,23 +2704,25 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   async function startMeeting(o) {
     if (!o) return;
     S.schedMonth = null; // the schedule defaults to the month after the meeting
+    const gid = typeOf(o.type), lead = gid === "leadership";
+    S.group = gid; store.set("mz-group", gid);
     const today = todayISO(), moved = o.date !== today;
     // Meeting on a different day than planned (e.g. Monday instead of Wednesday): it happens today,
     // so the minutes get today's date and that month's meeting moves to today in the calendar.
     if (moved && o.ym) {
-      const overrides = { ...((S.meeting && S.meeting.overrides) || {}) };
+      const overrides = { ...((lead ? S.meeting?.overrides : gInfo(gid).overrides) || {}) };
       overrides[o.ym] = { ...(overrides[o.ym] || {}), date: today };
       delete overrides[o.ym].skip;
-      await write(saveMeetingConfig({ overrides }));
+      await write(lead ? saveMeetingConfig({ overrides }) : saveGroup(gid, { overrides }));
     }
-    await write(S.db.doc("live/current").set({ startedAt: Date.now(), type: o.type, title: o.title || "", date: today, time: o.time, location: o.location, ym: o.ym || null,
+    await write(S.db.doc("live/" + gid).set({ startedAt: Date.now(), type: o.type, title: o.title || "", date: today, time: o.time, location: o.location, ym: o.ym || null,
       chairman: o.chairman || "", minutes: o.minutes || "", extraId: o.extraId || null, present: [], notes: "", startedBy: S.myId || null }));
     if (moved) toast(`Started today. The ${o.ym ? MONTHS[parseISO(o.date).getMonth()] + " " : ""}meeting is now dated ${shortDate(today)}.`);
   }
 
   async function adjourn() {
     for (const id of Object.keys(pending)) await flush(id);
-    const L = S.live, T = typeOf(L.type), isLead = T === "leadership";
+    const L = S.live, T = typeOf(L.type), isLead = T === "leadership", checks = checksIn(T);
     const present = Array.isArray(L.present) ? L.present : [];
     const resolved = S.items.filter(i => i.status === "resolved" && i.resolvedLive === L.startedAt);
     const stillOpen = openFor(T);
@@ -2482,15 +2730,15 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const dropped = S.items.filter(i => i.status === "dropped" && i.droppedLive === L.startedAt);
     const handed = S.items.filter(i => i.status === "handed" && i.handedLive === L.startedAt);
     const newTodos = S.todos.filter(t => t.liveId === L.startedAt && !t.archived);
-    const doneTodos = isLead ? openTodos().filter(t => t.done) : [];
+    const doneTodos = groupTodos(T).filter(t => t.done);
     const plannedMonth = isLead ? schedMonth() : null;
     const date = L.date || todayISO();
     const id = date + "-" + Date.now().toString(36);
     await S.db.doc("past/" + id).set({
       type: T, title: L.title || "", date, ym: L.ym || null, time: L.time || "", location: L.location || "",
-      chairman: isLead ? (L.chairman || "") : "", minutes: isLead ? (L.minutes || "") : "",
-      present: isLead ? present : [], absent: isLead ? leaders().filter(nm => !present.includes(nm)) : [],
-      headcount: isLead ? null : (L.headcount ?? null), leader: L.leader || "", topic: L.topic || "",
+      chairman: L.chairman || "", minutes: L.minutes || "",
+      present: checks ? present : [], absent: checks ? roster(T).filter(nm => !present.includes(nm)) : [],
+      headcount: checks ? null : (L.headcount ?? null), leader: L.leader || "", topic: L.topic || "",
       startedAt: L.startedAt, adjournedAt: Date.now(), closedAt: Date.now(),
       scheduleMonth: plannedMonth, schedule: isLead ? effectiveMonth(plannedMonth).map(r => ({ date:r.date, message:r.message, moderator:r.moderator })) : [], notes: L.notes || "",
       resolved: resolved.map(i => ({ text:i.text, resolution:i.resolution || "", notes:i.discussNotes || "", who:i.who || "" })),
@@ -2503,8 +2751,9 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     for (const i of [...resolved, ...handed]) await S.db.doc("items/" + i.id).update({ status:"archived", meetingId:id });
     for (const i of discussed) await S.db.doc("items/" + i.id).update({ history:[...(Array.isArray(i.history) ? i.history : []), { date, notes:i.discussNotes }], discussNotes:"" });
     for (const t of doneTodos) await S.db.doc("todos/" + t.id).update({ archived:true, meetingId:id });
-    if (L.extraId) await saveMeetingConfig({ extras: ((S.meeting && S.meeting.extras) || []).filter(e => e.id !== L.extraId) });
-    await S.db.doc("live/current").delete();
+    if (L.extraId) await (isLead ? saveMeetingConfig({ extras: ((S.meeting && S.meeting.extras) || []).filter(e => e.id !== L.extraId) })
+      : saveGroup(T, { extras: (gInfo(T).extras || []).filter(e => e.id !== L.extraId) }));
+    await liveDoc().delete();
   }
 
   // ================= server connection =================
@@ -2694,7 +2943,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const db = localDb;
     db.doc("config/meeting").onSnapshot((s) => { S.meeting = s.exists ? s.data() : null; S.loaded.meeting = S.loadedOnce; renderAll(); });
     db.doc("config/schedule").onSnapshot((s) => { S.schedule = s.exists && Array.isArray(s.data().rows) ? s.data().rows : []; });
-    db.doc("live/current").onSnapshot((s) => { S.live = s.exists ? s.data() : null; S.loaded.live = S.loadedOnce; });
+    db.collection("live").onSnapshot((q) => { S.lives = Object.fromEntries(q.docs.map(d => [d.id, d.data()])); S.loaded.live = S.loadedOnce; });
     db.collection("items").orderBy("order").onSnapshot((q) => { S.items = q.docs.map(d => ({ id:d.id, ...d.data() })); S.loaded.items = S.loadedOnce; });
     db.collection("todos").onSnapshot((q) => { S.todos = q.docs.map(d => ({ id:d.id, ...d.data() })); S.loaded.todos = S.loadedOnce; });
     db.collection("past").orderBy("closedAt", "desc").limit(400).onSnapshot((q) => { S.past = q.docs.map(d => ({ id:d.id, ...d.data() })); });
