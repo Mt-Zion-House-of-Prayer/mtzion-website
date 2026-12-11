@@ -239,11 +239,22 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .row3{display:grid;grid-template-columns:1.4fr .8fr 1fr;gap:10px}
 .minutes .v{color:var(--ink);font-weight:600}
-.pages{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -2px 16px;padding:2px}
+.pages{display:flex;flex-wrap:wrap;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -2px 16px;padding:2px}
 .pages::-webkit-scrollbar{display:none}
 .pages a{flex:none;font:700 14px/1 var(--body);padding:10px 13px;border-radius:999px;text-decoration:none;color:var(--text);background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--line)}
 .pages a[aria-current="page"]{background:var(--accent);color:var(--accent-ink);box-shadow:none}
 .pages .sm{display:none}
+.svc-card{display:flex;flex-direction:column;gap:12px;border-top-width:1px}
+.svc-h{font:400 20px/1.2 var(--display);color:var(--ink);margin:0}
+.svc-field{display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
+.svc-row{display:flex;gap:12px;flex-wrap:wrap}.svc-row>*{flex:1 1 180px}
+.svc-choice{display:flex;flex-direction:column;gap:6px}
+.svc-parts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.svc-part{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:start;border:1px solid var(--line);border-radius:12px;padding:10px}
+.svc-num{font:700 15px/38px var(--body);color:var(--accent);min-width:18px;text-align:right}
+.svc-pf{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.svc-move{display:flex;flex-direction:column;gap:4px}.svc-move button{min-width:38px;padding:6px 8px}
+.svc-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 @media (max-width:430px){.pages{gap:4px}.pages a{font-size:13.5px;padding:9px 10px}.pages .lg{display:none}.pages .sm{display:inline}}
 .board{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .bcard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
@@ -278,6 +289,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     <a href="#agenda" id="pg-meetings">Meetings</a>
     <a href="#docs" id="pg-docs"><span class="lg">Documents</span><span class="sm">Docs</span></a>
     <a href="#calendar" id="pg-calendar">Calendar</a>
+    <a href="#services" id="pg-services"><span class="lg">Special services</span><span class="sm">Services</span></a>
     <a href="#team" id="pg-team">People</a>
   </nav>
   <header>
@@ -294,6 +306,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   <main id="view-home" hidden></main>
   <main id="view-docs" hidden></main>
   <main id="view-calendar" hidden></main>
+  <main id="view-services" hidden></main>
   <main id="view-agenda"></main>
   <main id="view-todos" hidden></main>
   <main id="view-meeting" hidden></main>
@@ -354,16 +367,16 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 
   // Pages a person can open (admins: all). The Team tab lives with Meetings.
   const can = (p) => S.isAdmin || S.pages.includes(p);
-  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents", calendar: "Calendar events", birthdays: "Birthdays & anniversaries" };
+  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents", calendar: "Calendar events", birthdays: "Birthdays & anniversaries", services: "Special services" };
   const canCal = () => can("calendar") || can("birthdays");   // both live on the Calendar screen
 
   // ================= routing =================
-  const VIEWS = ["home","docs","calendar","team","agenda","todos","meeting","minutes","setup"];
+  const VIEWS = ["home","docs","calendar","services","team","agenda","todos","meeting","minutes","setup"];
   const MEET = ["agenda","todos","meeting","minutes","setup"];
-  const TITLES = { home: "Home", docs: "Documents", calendar: "Calendar", team: "People & access" };
+  const TITLES = { home: "Home", docs: "Documents", calendar: "Calendar", services: "Special services", team: "People & access" };
   let view = "agenda";
-  const manyPages = () => S.isAdmin || ["meetings", "docs", "cal"].filter(p => p === "cal" ? canCal() : can(p)).length > 1;
-  function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("meetings") ? "agenda" : can("docs") ? "docs" : canCal() ? "calendar" : "agenda"; }
+  const manyPages = () => S.isAdmin || ["meetings", "docs", "cal", "services"].filter(p => p === "cal" ? canCal() : can(p)).length > 1;
+  function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("meetings") ? "agenda" : can("docs") ? "docs" : canCal() ? "calendar" : can("services") ? "services" : "agenda"; }
   function allowed(v) {
     if (!S.signedIn || v === "home") return true;
     if (MEET.includes(v)) return can("meetings");
@@ -374,7 +387,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   function renderPageNav() {
     const nav = $("page-nav");
     nav.hidden = !S.signedIn || !manyPages();
-    const show = { home: true, meetings: can("meetings"), docs: can("docs"), calendar: canCal(), team: S.isAdmin };
+    const show = { home: true, meetings: can("meetings"), docs: can("docs"), calendar: canCal(), services: can("services"), team: S.isAdmin };
     const cur = MEET.includes(view) ? "meetings" : view;
     for (const k of Object.keys(show)) {
       const a = $("pg-" + k); a.hidden = !show[k];
@@ -406,7 +419,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const a = document.activeElement;
     const keep = a && a.id && (a.tagName === "TEXTAREA" || a.tagName === "INPUT") && !a.closest("#sheet-root")
       ? { id:a.id, s:a.selectionStart, e:a.selectionEnd } : null;
-    renderStatus(); renderCounts(); renderHome(); renderDocs(); renderCalendar(); renderMeLine(); renderPageNav(); renderSetup(); renderAgenda(); renderTodos(); renderMeeting(); renderMinutes(); renderTeam(); renderFab();
+    renderStatus(); renderCounts(); renderHome(); renderDocs(); renderCalendar(); renderServices(); renderMeLine(); renderPageNav(); renderSetup(); renderAgenda(); renderTodos(); renderMeeting(); renderMinutes(); renderTeam(); renderFab();
     if (keep) { const n = $(keep.id); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch {} } }
   }
   function renderStatus() {
@@ -478,6 +491,191 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   }
 
   // ================= Admin home =================
+  // ================= Special services =================
+  // services/template is the one editable template every new service starts from.
+  // services/<id>: name, date, time, location, moderator, food, foodNote, parts [{part, who, note}], notes,
+  // calEventId (the server keeps the service on the church calendar), agendaItemId.
+  const SV = { open: null, showPast: false, other: {} };
+  const FOOD = ["Fellowship meal", "Catered", "Food committee", "None"];
+  const PARTS = ["Welcome", "Opening prayer", "Prayer & Praise", "Congregational singing", "Special music", "Scripture reading",
+    "Testimonies", "Children's story", "Message", "Communion", "Feet washing", "Baptism", "Offering", "Closing prayer", "Benediction", "Fellowship meal"];
+  const PLACES = ["Church", "Fellowship hall"];
+  const SVC_NAMES = ["Easter Sunday", "Christmas program", "Thanksgiving service", "Communion service", "Baptism service", "Revival meetings", "Missions Sunday", "Homecoming"];
+  const BASE_TEMPLATE = { time: "10:00", location: "Church", moderator: "", food: "Fellowship meal", foodNote: "", notes: "",
+    parts: ["Welcome", "Opening prayer", "Prayer & Praise", "Scripture reading", "Special music", "Message", "Offering", "Closing prayer", "Fellowship meal"].map(part => ({ part, who: "", note: "" })) };
+  const svcTemplate = () => ({ ...BASE_TEMPLATE, ...(S.docs["services/template"] || {}) });
+  const svcList = () => Object.entries(S.docs).filter(([k]) => k.startsWith("services/") && k !== "services/template")
+    .map(([k, d]) => ({ id: k.slice(9), ...d })).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  const svcGet = id => id === "template" ? svcTemplate() : S.docs["services/" + id];
+  function svcSave(id, data) {
+    const r = S.db.doc("services/" + id);
+    if (id === "template" && !S.docs["services/template"]) return write(r.set({ ...svcTemplate(), ...data }));
+    return write(r.update(data));
+  }
+  const svcPeople = () => [...new Set([...leaders(), ...(S.teamList || []).map(m => m.name)])];
+  function svcWhen(s) { const d = parseISO(s.date); return d ? `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}` : "No date yet"; }
+
+  // A text box that keeps what's being typed across live refreshes and saves when you leave it.
+  function svcText(id, value, onSave, attrs = {}) {
+    const tag = attrs.rows ? "textarea" : "input";
+    const n = el(tag, { id, autocomplete: "off", ...attrs });
+    n.value = drafts[id] ?? (value || "");
+    n.addEventListener("input", () => { drafts[id] = n.value; });
+    n.addEventListener("change", () => { delete drafts[id]; const v = n.value.trim(); if (v !== (value || "")) onSave(v); });
+    return n;
+  }
+  // A dropdown of the usual answers, plus "Other…" for anything else.
+  function svcChoice(id, options, value, onPick, placeholder) {
+    const opts = value && !options.includes(value) ? [...options, value] : options;
+    const sel = el("select", { id, "aria-label": placeholder },
+      el("option", { value: "" }, placeholder), opts.map(o => el("option", { value: o, selected: o === value }, o)), el("option", { value: "__other" }, "Other…"));
+    const other = svcText(id + "-other", "", (v) => { if (v) { delete SV.other[id]; onPick(v); } }, { placeholder: "Type it in", hidden: !SV.other[id] });
+    sel.addEventListener("change", () => {
+      if (sel.value === "__other") { SV.other[id] = true; other.hidden = false; sel.value = value || ""; other.focus(); return; }
+      delete SV.other[id]; other.hidden = true; onPick(sel.value);
+    });
+    return el("div", { class: "svc-choice" }, sel, other);
+  }
+
+  function renderServices() {
+    const box = $("view-services"); box.replaceChildren();
+    if (!S.signedIn || !can("services")) return;
+    if (SV.open && !svcGet(SV.open)) SV.open = null;
+    if (SV.open) return svcDetail(box, SV.open);
+    const today = todayISO(), all = svcList();
+    const up = all.filter(s => (s.date || "9") >= today), past = all.filter(s => s.date && s.date < today).reverse();
+    const wrap = el("div", { style: "display:flex;flex-direction:column;gap:14px" },
+      el("p", { class: "lede" }, "Plan Easter, Christmas, communion and other special services. Each one starts from the template. Once a service has a name and a date, it goes on the church calendar by itself, and the bulletin lists it under Dates to Remember in the weeks before."),
+      el("div", { style: "display:flex;gap:10px;flex-wrap:wrap;align-items:center" },
+        el("button", { type: "button", class: "primary", onclick: () => openNewService() }, "+ Plan a special service"),
+        el("button", { type: "button", class: "link", onclick: () => { SV.open = "template"; renderServices(); scrollTo(0, 0); } }, "Change the template")));
+    const row = s => el("li", { class: "evt", style: "cursor:pointer", onclick: () => { SV.open = s.id; renderServices(); scrollTo(0, 0); } },
+      el("span", { class: "when" }, s.date ? shortDate(s.date) : "—", el("br"), el("span", { style: "font-weight:500;color:var(--muted)" }, s.time ? niceTime(s.time) : "")),
+      el("span", { class: "ttl" }, s.name || "Untitled service"),
+      el("span", { class: "sub" }, [s.date ? DAYS[parseISO(s.date).getDay()] : null, s.location, s.moderator ? `Moderator: ${s.moderator}` : null, s.food && s.food !== "None" ? s.food : null].filter(Boolean).join(" · ")),
+      el("span", { class: "sub" }, `${(s.parts || []).filter(p => p.part).length} parts in the order of service${s.calEventId ? " · On the calendar" : ""}`));
+    wrap.append(el("div", { class: "cal-month" }, "Coming up"),
+      up.length ? el("ul", { class: "evts" }, up.map(row)) : el("div", { class: "empty" }, "Nothing planned yet."));
+    if (past.length) {
+      wrap.append(el("button", { type: "button", class: "link", style: "align-self:flex-start", onclick: () => { SV.showPast = !SV.showPast; renderServices(); } },
+        SV.showPast ? "Hide past services" : `Show past services (${past.length})`));
+      if (SV.showPast) wrap.append(el("ul", { class: "evts" }, past.map(row)));
+    }
+    box.append(wrap);
+  }
+
+  function openNewService(copyOf) {
+    openSheet(copyOf ? "Copy this service" : "Plan a special service", (close) => {
+      const nm = el("input", { id: "sv-name", list: "sv-names", maxlength: "120", placeholder: "e.g. Easter Sunday", autocomplete: "off", value: copyOf ? copyOf.name : "" });
+      const dt = el("input", { id: "sv-date", type: "date" });
+      const err = el("div", { class: "err", role: "alert" });
+      return form(async () => {
+        if (!nm.value.trim()) { err.textContent = "Give the service a name."; return; }
+        if (!dt.value) { err.textContent = "Pick the date."; return; }
+        const base = copyOf ? { ...copyOf } : svcTemplate();
+        delete base.id; delete base.calEventId; delete base.agendaItemId;
+        const id = newDocId();
+        try { await S.db.doc("services/" + id).set({ ...base, parts: (base.parts || []).map(p => ({ ...p })), name: nm.value.trim(), date: dt.value, createdAt: Date.now(), by: S.myName || "" }); }
+        catch (x) { err.textContent = writeError(x); return; }
+        close(); SV.open = id; renderServices(); scrollTo(0, 0);
+      },
+        el("label", { for: "sv-name" }, "Name of the service", nm, el("datalist", { id: "sv-names" }, SVC_NAMES.map(n => el("option", { value: n })))),
+        el("label", { for: "sv-date" }, "Date", dt),
+        el("p", { class: "count", style: "margin:0" }, copyOf ? "Everything else is copied from this service." : "The time, place, food and order of service start from the template. You can change them next."),
+        err, btns(close, copyOf ? "Make the copy" : "Start planning"));
+    });
+  }
+
+  function svcDetail(box, id) {
+    const tpl = id === "template", s = svcGet(id), save = data => svcSave(id, data);
+    const parts = (s.parts || []).map(p => ({ ...p }));
+    const saveParts = () => save({ parts });
+    const field = (label, forId, input) => el("label", { for: forId, class: "svc-field" }, label, input);
+    const wrap = el("div", { style: "display:flex;flex-direction:column;gap:16px" },
+      el("button", { type: "button", class: "link", style: "align-self:flex-start", onclick: () => { SV.open = null; renderServices(); } }, "← All special services"));
+
+    if (tpl) wrap.append(el("div", { class: "notice" }, "This is the template. Changes here are used by services you plan from now on; ones already planned keep what they have."));
+    const head = el("section", { class: "card svc-card" });
+    if (!tpl) head.append(
+      field("Name", "svc-name", svcText("svc-name", s.name, v => v && save({ name: v }), { maxlength: "120" })),
+      el("div", { class: "svc-row" },
+        field("Date", "svc-date", (() => { const d = el("input", { id: "svc-date", type: "date", value: s.date || "" }); d.addEventListener("change", () => d.value && save({ date: d.value })); return d; })()),
+        field("Starts", "svc-time", (() => { const t = el("input", { id: "svc-time", type: "time", value: s.time || "" }); t.addEventListener("change", () => save({ time: t.value })); return t; })())));
+    else head.append(field("Starts", "svc-time", (() => { const t = el("input", { id: "svc-time", type: "time", value: s.time || "" }); t.addEventListener("change", () => save({ time: t.value })); return t; })()));
+    head.append(el("div", { class: "svc-row" },
+      field("Where", "svc-loc", svcChoice("svc-loc", PLACES, s.location, v => save({ location: v }), "Choose a place")),
+      field("Moderator", "svc-mod", svcChoice("svc-mod", svcPeople(), s.moderator, v => save({ moderator: v }), "Choose who"))));
+    if (!tpl) head.append(el("div", { class: "count" }, svcWhen(s), s.calEventId ? " · On the church calendar" : s.name && s.date ? " · Going on the church calendar…" : ""));
+    wrap.append(head);
+
+    const food = el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, "Food"),
+      el("div", { class: "chips", role: "group", "aria-label": "Food" },
+        [...FOOD, ...(s.food && !FOOD.includes(s.food) ? [s.food] : [])].map(f => el("button", { type: "button", class: "chip", "aria-pressed": String(s.food === f), onclick: () => save({ food: f }) }, f)),
+        el("button", { type: "button", class: "chip", onclick: () => { SV.other["svc-food"] = true; renderServices(); setTimeout(() => $("svc-food-other")?.focus(), 30); } }, "Other…")),
+      SV.other["svc-food"] ? svcText("svc-food-other", "", v => { delete SV.other["svc-food"]; if (v) save({ food: v }); else renderServices(); }, { placeholder: "e.g. Potluck" }) : null,
+      s.food !== "None" ? field("Details", "svc-food-note", svcText("svc-food-note", s.foodNote, v => save({ foodNote: v }), { placeholder: "Who's bringing what, headcount, setup…", maxlength: "500" })) : null);
+    wrap.append(food);
+
+    const ol = el("ol", { class: "svc-parts" });
+    parts.forEach((p, i) => {
+      const move = (d) => { const j = i + d; if (j < 0 || j >= parts.length) return; [parts[i], parts[j]] = [parts[j], parts[i]]; saveParts(); };
+      ol.append(el("li", { class: "svc-part" },
+        el("span", { class: "svc-num" }, String(i + 1)),
+        el("div", { class: "svc-pf" },
+          svcChoice(`svc-p${i}`, PARTS, p.part, v => { parts[i].part = v; saveParts(); }, "Choose a part"),
+          svcChoice(`svc-w${i}`, svcPeople(), p.who, v => { parts[i].who = v; saveParts(); }, "Who"),
+          svcText(`svc-n${i}`, p.note, v => { parts[i].note = v; saveParts(); }, { placeholder: "Note (song, passage, minutes…)", maxlength: "300" })),
+        el("div", { class: "svc-move" },
+          el("button", { type: "button", "aria-label": `Move part ${i + 1} up`, disabled: i === 0, onclick: () => move(-1) }, "↑"),
+          el("button", { type: "button", "aria-label": `Move part ${i + 1} down`, disabled: i === parts.length - 1, onclick: () => move(1) }, "↓"),
+          el("button", { type: "button", class: "danger", "aria-label": `Remove part ${i + 1}`, onclick: () => { parts.splice(i, 1); saveParts(); } }, "✕"))));
+    });
+    wrap.append(el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, "Order of service"),
+      parts.length ? ol : el("div", { class: "empty" }, "No parts yet."),
+      el("button", { type: "button", style: "align-self:flex-start", onclick: () => { parts.push({ part: "", who: "", note: "" }); saveParts(); } }, "+ Add a part")));
+
+    wrap.append(el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, "Notes"),
+      svcText("svc-notes", s.notes, v => save({ notes: v }), { rows: "4", maxlength: "3000", placeholder: tpl ? "Notes every service starts with" : "Anything else to remember" })));
+
+    if (tpl) {
+      wrap.append(el("button", { type: "button", class: "link", style: "align-self:flex-start",
+        onclick: () => confirmSheet("Reset the template?", "The template goes back to the standard order of service. Services already planned aren't changed.", "Reset",
+          () => write(S.db.doc("services/template").set({ ...BASE_TEMPLATE, parts: BASE_TEMPLATE.parts.map(p => ({ ...p })) }))) }, "Reset to the standard template"));
+    } else {
+      const item = s.agendaItemId && S.items.find(i => i.id === s.agendaItemId && (i.status || "open") === "open");
+      wrap.append(el("div", { class: "svc-actions" },
+        el("button", { type: "button", class: "primary", onclick: () => printService(s) }, "Print"),
+        can("meetings") ? (item ? el("span", { class: "count" }, "On the meeting agenda") : el("button", { type: "button", onclick: async () => {
+          const max = S.items.reduce((m, i) => Math.max(m, i.order || 0), 0);
+          try {
+            const r = await S.db.collection("items").add({ text: `Plan the ${s.name} (${shortDate(s.date)})`, note: "The order of service is on the Special services page.", who: S.myName || "", meeting: "leadership", by: S.myId || null, createdAt: Date.now(), order: max + 1, status: "open" });
+            await save({ agendaItemId: r.id }); toast("Added to the meeting agenda.");
+          } catch (x) { toast(writeError(x)); }
+        } }, "Add to meeting agenda")) : null,
+        el("button", { type: "button", onclick: () => openNewService(s) }, "Make a copy"),
+        el("button", { type: "button", class: "danger", onclick: () => confirmSheet("Delete this service?",
+          `“${s.name}” and its order of service will be deleted${s.calEventId ? ", and it comes off the church calendar" : ""}.`, "Delete",
+          async () => { await write(S.db.doc("services/" + id).delete()); SV.open = null; renderServices(); }) }, "Delete")));
+    }
+    box.append(wrap);
+  }
+
+  function printService(s) {
+    const esc = t => String(t || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    const parts = (s.parts || []).filter(p => p.part);
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(s.name)}</title><style>
+      body{font:12pt/1.45 Georgia,serif;color:#000;margin:.7in}h1{font-size:22pt;margin:0 0 4pt}.m{color:#444;margin:0 0 18pt}
+      ol{padding-left:20pt}li{margin:0 0 8pt}.w{font-style:italic}.n{color:#444;font-size:10.5pt}h2{font-size:13pt;margin:18pt 0 6pt}</style></head><body>
+      <h1>${esc(s.name)}</h1><p class="m">${esc(svcWhen(s))}${s.time ? " · " + esc(niceTime(s.time)) : ""}${s.location ? " · " + esc(s.location) : ""}${s.moderator ? "<br>Moderator: " + esc(s.moderator) : ""}</p>
+      <h2>Order of service</h2><ol>${parts.map(p => `<li>${esc(p.part)}${p.who ? ` — <span class="w">${esc(p.who)}</span>` : ""}${p.note ? `<br><span class="n">${esc(p.note)}</span>` : ""}</li>`).join("")}</ol>
+      ${s.food && s.food !== "None" ? `<h2>Food</h2><p>${esc(s.food)}${s.foodNote ? " — " + esc(s.foodNote) : ""}</p>` : ""}
+      ${s.notes ? `<h2>Notes</h2><p>${esc(s.notes).replace(/\n/g, "<br>")}</p>` : ""}</body></html>`;
+    const f = el("iframe", { style: "position:fixed;width:0;height:0;border:0", "aria-hidden": "true" });
+    document.body.append(f);
+    f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
+    setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); }, 250);
+  }
+
   // ---- Home: a wall board of what needs attention, built from what each person can open ----
   function homeEnsure() {
     if (can("calendar") && !C.events && !C.loading && !C.err) calLoad();
@@ -534,6 +732,17 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
           el("span", {class:"r"}, `${DAYS[d.getDay()].slice(0, 3)} ${shortDate(e.date)}`),
           el("span", {class:"s"}, [e.allDay ? "All day" : niceTime(e.time), e.location].filter(Boolean).join(" · "))); })) : null,
         el("div", null, el("button", {type:"button", class:"link", onclick:() => openEventSheet(null)}, "+ Add an event"))));
+    }
+
+    if (can("services")) {
+      const soon = svcList().filter(x => x.date && x.date >= today && x.date <= addDays(today, 60)).slice(0, 4);
+      cards.push(card("Special services", "#services", "All",
+        el("div", {class:"k"}, soon.length ? "Planned in the next two months." : "Nothing planned in the next two months."),
+        soon.length ? el("ul", {class:"blist"}, soon.map(x => el("li", null,
+          el("a", {href:"#services", style:"color:var(--ink);overflow-wrap:anywhere", onclick:() => { SV.open = x.id; }}, x.name),
+          el("span", {class:"r"}, `${DAYS[parseISO(x.date).getDay()].slice(0, 3)} ${shortDate(x.date)}`),
+          el("span", {class:"s"}, [x.time ? niceTime(x.time) : null, x.moderator ? `Moderator: ${x.moderator}` : null, x.food && x.food !== "None" ? x.food : null].filter(Boolean).join(" · ") || "Still being planned")))) : null,
+        el("div", null, el("button", {type:"button", class:"link", onclick:() => { location.hash = "#services"; openNewService(); }}, "+ Plan a special service"))));
     }
 
     if (can("birthdays")) {

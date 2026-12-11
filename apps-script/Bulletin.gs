@@ -14,9 +14,11 @@
  *   fillBulletinFromSheet()   Saturdays ~6 AM: fills the LEFT side for the coming Sunday from the
  *                             "Master Information Lists" spreadsheet (year tab only), fills the
  *                             BIRTHDAYS & ANNIVERSARIES lines on the right side from the
- *                             "Mount Zion Birthdays and Anniversaries" calendar, and emails
+ *                             "Mount Zion Birthdays and Anniversaries" calendar, adds special services
+ *                             (from the admin page) in the next 6 weeks to Dates to Remember, and emails
  *                             mtzhop@gmail.com to review it. Nothing else on the right side is touched.
  *   previewBirthdays()        shows which birthday lines WOULD go in (View -> Logs), without changing the Doc.
+ *   previewDates()            shows what WOULD be added to / taken off Dates to Remember, without changing it.
  *   installTrigger()          one time: schedules the Saturday-morning fill and the Saturday-evening post.
  *
  * The right side of the bulletin (Dates to Remember, announcements, birthdays) and the
@@ -31,6 +33,8 @@
  *   BIRTHDAY_WEEK     optional: "before" (default) = the Sunday-Saturday week BEFORE the bulletin's
  *                     Sunday; "after" = that Sunday through the next Saturday.
  *   BIRTHDAYS_CAL_ID  optional: the birthdays calendar's ID, if it's ever renamed.
+ *   EVENTS_CAL_ID     optional: the church events calendar's ID (default: this account's main calendar).
+ *   AUTO_DATES        kept by the script: the Dates to Remember entries it added, so it can take them off later.
  */
 
 const SITE = 'https://mtzionhouseofprayer.netlify.app';
@@ -244,6 +248,11 @@ function fillBulletinFromSheet() {
       const n = fillBirthdays_(doc, date);
       bdayNote = n ? '\n\nBirthdays & anniversaries: ' + n + ' filled in from the birthdays calendar.' : '\n\nNo birthdays or anniversaries this week (that section was left blank).';
     } catch (e) { bdayNote = '\n\nBirthdays were NOT filled in (' + e.message + '). Type them in by hand.'; }
+    let datesNote = '';
+    try {
+      const r = fillDates_(doc, date);
+      datesNote = r.added.length || r.removed.length ? '\n\nDates to Remember: ' + [r.added.length ? 'added ' + r.added.join(', ') : '', r.removed.length ? 'took off ' + r.removed.join(', ') : ''].filter(String).join('; ') + ' (special services from the admin page).' : '';
+    } catch (e) { datesNote = '\n\nSpecial services were NOT added to Dates to Remember (' + e.message + ').'; }
     doc.saveAndClose();
     const blanks = ORDER_.filter(k => !today.service[k]);
     MailApp.sendEmail(NOTIFY, 'Bulletin draft ready to review - ' + longDate_(date),
@@ -251,7 +260,7 @@ function fillBulletinFromSheet() {
       '\n\nPlease review it, fill in Sunday School and anything missing' +
       (blanks.length ? ' (blank this week: ' + blanks.join(', ') + ')' : '') +
       ', and add the right side (dates, announcements, birthdays) as usual.' +
-      '\n\nOn Saturday evening the order of service is posted to the website automatically.' + bdayNote);
+      '\n\nOn Saturday evening the order of service is posted to the website automatically.' + bdayNote + datesNote);
   } catch (e) {
     MailApp.sendEmail(NOTIFY, 'Bulletin draft could NOT be filled from the spreadsheet',
       'The Saturday-morning auto-fill did not run:\n\n  ' + e.message + '\n\nThe bulletin was not changed; fill it in by hand as usual.');
@@ -328,6 +337,104 @@ function fillBirthdays_(doc, sundayIso) {
   }
   for (let i = old.length - 1; i >= want.length; i--) old[i].removeFromParent();
   return lines.length;
+}
+
+// ---------------------------------------------------------------- special services -> Dates to Remember
+// A special service planned on the admin page puts its own event on the church calendar whose description
+// starts with "Special service". Each Saturday, the ones in the next 6 weeks are added to the bottom of the
+// Dates to Remember box (name, then the date in italics, copying the look of the entries already there).
+// Hand-typed entries are never touched. Entries this script added are remembered (Script Property
+// AUTO_DATES) and taken off once the service is past, moved, or deleted.
+const SVC_MARK_ = 'Special service';
+const DATES_WEEKS_ = 6;
+
+function serviceDates_(sundayIso) {
+  const id = PropertiesService.getScriptProperties().getProperty('EVENTS_CAL_ID');
+  const cal = id ? CalendarApp.getCalendarById(id) : CalendarApp.getDefaultCalendar();
+  const start = Utilities.parseDate(sundayIso, 'America/New_York', 'yyyy-MM-dd');
+  const end = new Date(start.getTime() + (DATES_WEEKS_ * 7 + 1) * 864e5);
+  return cal.getEvents(start, end)
+    .filter(e => String(e.getDescription() || '').split('\n')[0].trim() === SVC_MARK_)
+    .map(e => {
+      const d = e.isAllDayEvent() ? e.getAllDayStartDate() : e.getStartTime();
+      const iso = Utilities.formatDate(d, 'America/New_York', 'yyyy-MM-dd');
+      return { t: d.getTime(), what: e.getTitle().trim(),
+               when: Utilities.formatDate(d, 'America/New_York', 'EEEE') + ', ' + longDate_(iso, true) };
+    })
+    .sort((a, b) => a.t - b.t);
+}
+
+function datesBox_(doc) {
+  let found = null;
+  (function walk(el) {
+    for (let i = 0; i < el.getNumChildren() && !found; i++) {
+      const c = el.getChild(i);
+      if (c.getType() !== DocumentApp.ElementType.TABLE) { if (c.getNumChildren && c.getType() !== DocumentApp.ElementType.PARAGRAPH) walk(c); continue; }
+      const tb = c.asTable();
+      if (tb.getNumRows() >= 2 && /^dates to remember$/i.test(tb.getCell(0, 0).getText().trim())) { found = tb.getCell(1, 0); return; }
+      for (let r = 0; r < tb.getNumRows() && !found; r++) for (let k = 0; k < tb.getRow(r).getNumCells() && !found; k++) walk(tb.getRow(r).getCell(k));
+    }
+  })(doc.getBody());
+  if (!found) throw new Error('the Dates to Remember box was not found');
+  return found;
+}
+
+// dryRun: work out the changes without editing the Doc.
+function fillDates_(doc, sundayIso, dryRun) {
+  const props = PropertiesService.getScriptProperties();
+  const auto = JSON.parse(props.getProperty('AUTO_DATES') || '[]');   // [{what, when}] this script added
+  const want = serviceDates_(sundayIso);
+  const box = datesBox_(doc);
+  const paras = () => { const out = []; for (let i = 0; i < box.getNumChildren(); i++) { const c = box.getChild(i); if (c.getType() === DocumentApp.ElementType.PARAGRAPH) out.push(c.asParagraph()); } return out; };
+  const key = x => x.what + '|' + x.when;
+  const removed = [], added = [];
+  // 1. take off what this script added before and no longer belongs (past, moved, renamed, deleted)
+  const keep = [];
+  for (const a of auto) {
+    if (want.some(w => key(w) === key(a))) { keep.push(a); continue; }
+    const ps = paras();
+    const i = ps.findIndex((p, j) => p.getText().trim() === a.what && ps[j + 1] && ps[j + 1].getText().trim() === a.when);
+    if (i < 0) continue;   // someone already removed or edited it by hand
+    removed.push(a.what);
+    if (!dryRun) {
+      if (ps.length <= 2) { ps[i].setText(' '); ps[i + 1].removeFromParent(); }   // a box can't be left with no paragraph
+      else { ps[i + 1].removeFromParent(); ps[i].removeFromParent(); }
+    }
+  }
+  // 2. add upcoming services that aren't in the box yet (by name, so a hand-typed entry counts)
+  for (const w of want) {
+    const ps = paras();
+    if (ps.some(p => p.getText().trim().toLowerCase() === w.what.toLowerCase())) { if (!keep.some(a => key(a) === key(w)) && auto.some(a => key(a) === key(w))) keep.push(w); continue; }
+    added.push(w.what); keep.push(w);
+    if (dryRun) continue;
+    const filled = ps.filter(p => p.getText().trim());
+    if (!filled.length) {   // empty box: use its blank line, then add the date line
+      const p = ps[0] || box.appendParagraph('');
+      p.setText(w.what);
+      const d = box.insertParagraph(box.getChildIndex(p) + 1, w.when);
+      d.editAsText().setItalic(true).setFontSize(10.5);
+      continue;
+    }
+    // copy the look of the last entry already there (its name line and its date line)
+    const lastWhen = filled[filled.length - 1], lastWhat = filled.length > 1 ? filled[filled.length - 2] : lastWhen;
+    const p1 = lastWhat.copy(), p2 = lastWhen.copy();
+    let at = box.getChildIndex(lastWhen) + 1;
+    box.insertParagraph(at, p1); box.insertParagraph(at + 1, p2);
+    for (const [p, t] of [[p1, w.what], [p2, w.when]]) { const x = p.editAsText(), len = x.getText().length; x.insertText(len, t); if (len) x.deleteText(0, len - 1); }
+  }
+  if (!dryRun) props.setProperty('AUTO_DATES', JSON.stringify(keep.map(x => ({ what: x.what, when: x.when }))));
+  return { added, removed, want: want.map(w => w.what + ' - ' + w.when) };
+}
+
+// Shows what the Saturday fill would do to Dates to Remember, without changing the bulletin.
+function previewDates() {
+  const doc = DocumentApp.openById(PropertiesService.getScriptProperties().getProperty('BULLETIN_DOC_ID'));
+  const box = datesBox_(doc), lines = [];
+  for (let i = 0; i < box.getNumChildren(); i++) lines.push('  [' + box.getChild(i).getType() + '] ' + (box.getChild(i).asText ? box.getChild(i).asText().getText() : ''));
+  const r = fillDates_(doc, nextSunday_(), true);
+  Logger.log('Dates to Remember now:\n' + lines.join('\n') + '\n\nSpecial services in the next ' + DATES_WEEKS_ + ' weeks: ' + (r.want.join('; ') || '(none)') +
+    '\nWould add: ' + (r.added.join(', ') || '(nothing)') + '\nWould take off: ' + (r.removed.join(', ') || '(nothing)'));
+  return r;
 }
 
 // Replace everything after position `at` (the "|" or ",") with " value", keeping the
