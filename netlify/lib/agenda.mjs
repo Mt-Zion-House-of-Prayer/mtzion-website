@@ -100,9 +100,18 @@ const initUsers = () => ({ users: SEED_TEAM.map(name => ({ id: newId(), name, em
 export async function readUsers() { return (await getObj("users.json"))?.data || initUsers(); }
 export const changeUsers = fn => change("users.json", initUsers, fn);
 
+// Pages a person can open. Admins get every page; others get the ones ticked on the Team tab.
+// People added before pages existed were all leadership-team members, so they keep Meetings.
+export const PAGES = ["meetings", "docs"];
+export const pagesOf = u => u.admin ? PAGES.slice() : (Array.isArray(u.pages) ? u.pages.filter(p => PAGES.includes(p)) : ["meetings"]);
+export const can = (u, page) => pagesOf(u).includes(page);
+// On the leadership team (shows in attendance, roles and name dropdowns). Default yes for older entries.
+export const isLeader = u => u.leader !== false;
+export const leaderNames = users => users.filter(isLeader).map(u => u.name);
+
 // What the app may see about each person. Emails only for admins.
 export const publicTeam = (users, forAdmin) => users.map(u => ({
-  id: u.id, name: u.name, admin: !!u.admin,
+  id: u.id, name: u.name, admin: !!u.admin, leader: isLeader(u), pages: pagesOf(u),
   ...(forAdmin ? { email: u.email || "", invitedAt: u.invitedAt || null, joinedAt: u.joinedAt || null, hasPin: !!u.pinHash } : {}),
 }));
 
@@ -200,9 +209,13 @@ export const todayET = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Ameri
 
 // ---------- the church Google Apps Script: email + schedule sheet ----------
 
-export const scriptReady = () => !!(env("AGENDA_SCRIPT_URL") && env("AGENDA_SCRIPT_SECRET"));
+export const scriptReady = () => !!(env("AGENDA_SCRIPT_URL") && env("AGENDA_SCRIPT_SECRET")) || !!env("AGENDA_FAKE_DRIVE");
 export async function callScript(payload) {
   if (!scriptReady()) return { skipped: true };
+  if (env("AGENDA_FAKE_DRIVE") && !env("AGENDA_SCRIPT_URL")) { // local development: a stand-in Drive on disk
+    const { fakeScript } = await import("./fake-script.mjs");
+    try { return await fakeScript(payload); } catch (e) { return { ok: false, error: e.message }; }
+  }
   const res = await fetch(env("AGENDA_SCRIPT_URL"), {
     method: "POST", headers: { "content-type": "application/json" }, redirect: "follow",
     body: JSON.stringify({ ...payload, secret: env("AGENDA_SCRIPT_SECRET") }),

@@ -122,6 +122,14 @@ setup" with the site's ADMIN_PASSWORD. Admins are flagged in users.json (Austin 
 sheet. Optional `AGENDA_SECRET` signs cookies (else derived from `R2_SECRET_ACCESS_KEY`).
 Test locally without R2: `AGENDA_LOCAL_DIR=/tmp/agenda ADMIN_PASSWORD=x netlify dev --offline`.
 
+### Admin portal (round 1, Dec 2026)
+- `/agenda/` is now the admin portal: a home screen with tiles (`#home`), Meetings (the agenda tabs), Documents (`#docs`), and People & access (`#team`). Calendar, Records, Special services and Org chart show as "coming soon".
+- **Access:** `users.json` entries have `pages` (`meetings`, `docs`) and `leader` (on the leadership team; default true). Admins open everything. Older entries without `pages` get Meetings. The server enforces it per action (`can()` in netlify/lib/agenda.mjs). Only `leader` people fill name dropdowns and get emailed minutes.
+- **Documents** go through the church Apps Script (`apps-script/Agenda.gs`): `drive-list`, `drive-search`, `drive-file` (Google files as PDF, 4 MB max), `drive-upload` (4 MB max, the Netlify body limit), `drive-send` (emails a file as an attachment; the address isn't stored). It can only reach inside the "Mt Zion House of Prayer" folder (DOCS_ROOT_ID).
+- **Minutes backup:** every saved or edited set of app minutes is written as a Google Doc in Meeting Minutes › Saved from the app › <year> (`backupDocId` on the past doc). **Old minutes import** (admins, Minutes tab): `minutes-scan` lists the Docs under Meeting Minutes, and `minutes-import` reads up to 4 at a time and parses the header into a past doc with `imported: true`, `body`, `sourceDocId` and "Print original".
+- **Local testing:** set `AGENDA_FAKE_DRIVE` to a folder laid out like the Drive (`<dir>/Mt Zion House of Prayer/...`, with `*.gdoc.txt` standing in for Docs). `netlify/lib/fake-script.mjs` then answers in place of the Apps Script and prints emails to the console.
+- After changing Agenda.gs: paste it into the "Mt Zion Agenda" project (mtzhop), then Deploy › Manage deployments › edit › New version. The URL stays the same.
+
 ## Podcast
 
 `scripts/build_feed.py` runs on every Netlify deploy and writes `podcast.xml` from

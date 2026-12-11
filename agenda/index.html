@@ -203,6 +203,29 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
 .minutes li{margin-bottom:6px}
 .minutes .decision{display:block;color:var(--text);font-size:15px}
 .minutes .k{font-size:13px;color:var(--muted)}
+.home-link{display:inline-block;margin-bottom:10px;font-weight:600;font-size:15px;color:var(--accent);text-decoration:none}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tile{display:flex;flex-direction:column;gap:6px;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:14px;padding:16px;text-decoration:none;color:var(--text);font-size:14px;line-height:1.35;min-height:118px}
+.tile b{font:400 20px/1.2 var(--display);color:var(--ink)}
+.tile:hover b{color:var(--accent)}
+.tile.soon{border-top-color:var(--line);background:var(--tile);opacity:.7}
+@media (max-width:360px){.tiles{grid-template-columns:minmax(0,1fr)}}
+.crumbs{display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center;font-size:15px;color:var(--muted)}
+.crumbs button{padding:4px 0}
+.files{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
+.file{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.file .ic{width:38px;height:38px;border-radius:8px;background:var(--tile);display:grid;place-items:center;font:700 10px/1 var(--body);letter-spacing:.04em;color:var(--accent);grid-row:span 2}
+.file .nm{font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.file .mt{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.file .actions{grid-column:2;margin-top:4px}
+.file.folder{cursor:pointer}
+.file.folder:hover .nm{color:var(--accent)}
+a.btnlink{display:inline-block;font:700 13px/1 var(--body);letter-spacing:.03em;text-transform:uppercase;border-radius:3px;padding:12px 14px;text-decoration:none;box-shadow:inset 0 0 0 1.5px var(--line);color:var(--ink);background:var(--surface)}
+a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:none}
+.checks{display:flex;flex-direction:column;gap:8px}
+.checks label{flex-direction:row;align-items:center;gap:10px;font-weight:500}
+.checks input{width:22px;height:22px;accent-color:var(--accent);flex:none}
+.imp-group{font-weight:700;color:var(--ink);margin-top:6px}
 .minutes .v{color:var(--ink);font-weight:600}
 </style>
 </head>
@@ -216,9 +239,10 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
   <div id="signin" hidden></div>
   <div id="app" hidden style="display:contents">
   <header>
-    <div class="eyebrow">Mt. Zion House of Prayer</div><h1>Meetings &amp; Agenda</h1>
+    <a href="#home" id="home-link" class="home-link" hidden>← Admin home</a>
+    <div class="eyebrow">Mt. Zion House of Prayer</div><h1 id="page-title">Meetings &amp; Agenda</h1>
   </header>
-  <nav class="tabs" aria-label="Views">
+  <nav class="tabs" id="meet-tabs" aria-label="Views">
     <a href="#agenda" id="tab-agenda">Agenda<span class="tab-count" id="c-agenda" hidden></span></a>
     <a href="#todos" id="tab-todos">To-dos<span class="tab-count" id="c-todos" hidden></span></a>
     <a href="#meeting" id="tab-meeting">Meeting</a>
@@ -226,6 +250,8 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
     <a href="#team" id="tab-team">Team</a>
   </nav>
   <div id="status"></div>
+  <main id="view-home" hidden></main>
+  <main id="view-docs" hidden></main>
   <main id="view-agenda"></main>
   <main id="view-todos" hidden></main>
   <main id="view-meeting" hidden></main>
@@ -270,7 +296,7 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
   const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
   // ================= state =================
-  const S = { db:null, myId:null, isAdmin:false, canWrite:true, dbChecked:false, offline:false,
+  const S = { db:null, myId:null, isAdmin:false, pages:[], canWrite:true, dbChecked:false, offline:false,
     meeting:null, team:null, schedule:[], items:[], todos:[], live:null, past:[],
     loaded:{meeting:false, items:false, todos:false, live:false} };
   const open = () => S.items.filter(i => (i.status || "open") === "open");
@@ -282,16 +308,35 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
   const canRunNow = () => S.canWrite && (S.isAdmin || [S.live ? S.live.chairman : S.meeting?.chairman, S.live ? S.live.minutes : S.meeting?.minutes].includes(S.myName));
   const mayStart = (o) => S.canWrite && !!o && (S.isAdmin || (o.type === "leadership" ? o.chairman : S.meeting?.chairman) === S.myName);
 
+  // Pages a person can open (admins: all). The Team tab lives with Meetings.
+  const can = (p) => S.isAdmin || S.pages.includes(p);
+  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents" };
+
   // ================= routing =================
-  const VIEWS = ["agenda","todos","meeting","minutes","team"];
+  const VIEWS = ["home","docs","agenda","todos","meeting","minutes","team"];
+  const MEET = ["agenda","todos","meeting","minutes","team"];
+  const TITLES = { home: "Admin", docs: "Documents" };
   let view = "agenda";
+  const manyPages = () => S.isAdmin || Object.keys(PAGE_LABELS).filter(can).length > 1;
+  function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("docs") && !can("meetings") ? "docs" : "agenda"; }
+  function allowed(v) {
+    if (!S.signedIn || v === "home") return true;
+    if (MEET.includes(v)) return can("meetings");
+    return can(v);
+  }
   function route() {
     const h = location.hash.slice(1);
-    view = VIEWS.includes(h) ? h : "agenda";
+    view = VIEWS.includes(h) ? h : defaultView();
+    if (!allowed(view)) view = defaultView();
     for (const v of VIEWS) {
       $("view-" + v).hidden = v !== view;
-      const t = $("tab-" + v); if (v === view) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current");
+      const t = $("tab-" + v); if (!t) continue;
+      if (v === view) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current");
     }
+    $("meet-tabs").hidden = !MEET.includes(view);
+    $("page-title").textContent = TITLES[view] || "Meetings & Agenda";
+    $("home-link").hidden = view === "home" || !S.signedIn || !manyPages();
+    if (view === "docs" && S.signedIn) docsEnsure();
     renderFab();
   }
   addEventListener("hashchange", route);
@@ -302,7 +347,7 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
     const a = document.activeElement;
     const keep = a && a.id && (a.tagName === "TEXTAREA" || a.tagName === "INPUT") && !a.closest("#sheet-root")
       ? { id:a.id, s:a.selectionStart, e:a.selectionEnd } : null;
-    renderStatus(); renderCounts(); renderAgenda(); renderTodos(); renderMeeting(); renderMinutes(); renderTeam(); renderFab();
+    renderStatus(); renderCounts(); renderHome(); renderDocs(); renderAgenda(); renderTodos(); renderMeeting(); renderMinutes(); renderTeam(); renderFab();
     if (keep) { const n = $(keep.id); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch {} } }
   }
   function renderStatus() {
@@ -371,6 +416,145 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
         el("button", {type:"button", class:"link", onclick:() => openTodoSheet(t)}, "Edit"),
         el("button", {type:"button", class:"link", style:"color:var(--danger)", onclick:() => confirmSheet("Remove this to-do?", `“${t.text}” will be deleted.`, "Remove", () => S.db.doc("todos/" + t.id).delete())}, "Remove")));
     return row;
+  }
+
+  // ================= Admin home =================
+  function renderHome() {
+    const box = $("view-home"); box.replaceChildren();
+    if (!S.signedIn) return;
+    const tile = (href, title, text) => el("a", {class:"tile", href}, el("b", null, title), el("span", null, text));
+    const tiles = [];
+    if (can("meetings")) {
+      const nx = S.meeting ? nextOcc() : null, n = open().length;
+      tiles.push(tile("#agenda", "Meetings", [nx ? `Next: ${shortDate(nx.date)} at ${niceTime(nx.time)}` : "Agenda, to-dos, and minutes", n ? ` · ${plural(n, "open item")}` : ""].join("")));
+    }
+    if (can("docs")) tiles.push(tile("#docs", "Documents", "Church files in Google Drive. Open, upload, and send them."));
+    if (S.isAdmin) tiles.push(tile("#team", "People & access", "Add people and choose which pages each one can open."));
+    if (S.isAdmin) for (const [t, d] of [["Calendar", "Church events, and birthdays for the bulletin"], ["Records", "Edit the spreadsheet tabs from here"], ["Special services", "Plan Easter, Christmas, Communion"], ["Org chart", "Who leads what"]])
+      tiles.push(el("div", {class:"tile soon", "aria-disabled":"true"}, el("b", null, t), el("span", null, d + " · coming soon")));
+    box.append(el("div", {style:"display:flex;flex-direction:column;gap:16px"},
+      el("p", {class:"lede"}, `Welcome${S.myName ? ", " + S.myName.split(" ")[0] : ""}. Pick what you need.`),
+      el("div", {class:"tiles"}, tiles),
+      el("div", {class:"count", style:"display:flex;gap:12px;align-items:center;flex-wrap:wrap"},
+        `Signed in as ${S.myName || "you"}`, el("button", {type:"button", class:"link", onclick:() => location.reload()}, "Refresh app"), el("button", {type:"button", class:"link", onclick:signOut}, "Sign out"))));
+  }
+
+  // ================= Documents (the church Google Drive) =================
+  const D = { data:null, loading:false, err:"", q:"", results:null, searching:false, uploading:"" };
+  async function docsLoad(folderId) {
+    D.loading = true; D.err = ""; D.results = null; renderDocs();
+    try { D.data = await api("docs-list", { folderId: folderId || "" }); } catch (x) { D.err = x.message; }
+    D.loading = false; renderDocs();
+    if (view === "docs") scrollTo({ top: 0 });
+  }
+  function docsEnsure() { if (!D.data && !D.loading && !D.err) docsLoad(""); }
+  const FILE_KIND = [[/google-apps\.document|wordprocessing|msword/, "DOC"], [/google-apps\.spreadsheet|spreadsheet|excel|csv/, "SHEET"], [/google-apps\.presentation|presentation|powerpoint/, "SLIDES"],
+    [/google-apps\.form/, "FORM"], [/pdf/, "PDF"], [/^image\//, "IMG"], [/^audio\//, "AUDIO"], [/^video\//, "VIDEO"]];
+  const kindOf = (mime) => (FILE_KIND.find(([re]) => re.test(mime || "")) || [0, "FILE"])[1];
+  function sizeText(n) { if (!n) return ""; return n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`; }
+  function fileRow(f, showPath) {
+    const isForm = kindOf(f.mime) === "FORM";
+    return el("li", {class:"file"},
+      el("span", {class:"ic", "aria-hidden":"true"}, kindOf(f.mime)),
+      el("span", {class:"nm"}, f.name),
+      el("span", {class:"mt"}, [showPath && f.path?.length ? f.path.join(" › ") : null, f.modified ? `Updated ${msDate(f.modified)}${new Date(f.modified).getFullYear() !== new Date().getFullYear() ? ", " + new Date(f.modified).getFullYear() : ""}` : null, sizeText(f.size)].filter(Boolean).join(" · ")),
+      el("div", {class:"actions"},
+        isForm ? el("span", {class:"mt"}, "Google Forms open only in Google Drive") : el("button", {type:"button", onclick:(e) => openDriveFile(f, e.currentTarget, "docs-open")}, "Open"),
+        isForm ? null : el("button", {type:"button", onclick:() => openSendSheet(f)}, "Send")));
+  }
+  function renderDocs() {
+    const box = $("view-docs"); box.replaceChildren();
+    if (!S.signedIn || !can("docs")) return;
+    const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
+    const d = D.data;
+    // where we are
+    const crumbs = el("nav", {class:"crumbs", "aria-label":"Folder"});
+    const go = (id) => el("button", {type:"button", class:"link", onclick:() => docsLoad(id)});
+    if (d && !d.folder.isRoot) {
+      crumbs.append(Object.assign(go(""), { textContent: "All documents" }));
+      for (const p of d.path) crumbs.append(" › ", Object.assign(go(p.id), { textContent: p.name }));
+      crumbs.append(" › ", el("strong", {style:"color:var(--ink)"}, d.folder.name));
+    }
+    // search
+    const q = el("input", {id:"docs-q", type:"search", placeholder:"Search all church documents", value:D.q, autocomplete:"off", enterkeyhint:"search"});
+    q.addEventListener("input", () => { D.q = q.value; });
+    const search = el("form", {style:"display:flex;gap:8px", onsubmit: async (e) => {
+      e.preventDefault(); const term = q.value.trim(); if (!term) { D.results = null; renderDocs(); return; }
+      D.searching = true; renderDocs();
+      try { D.results = (await api("docs-search", { q: term })).files; } catch (x) { toast(x.message); }
+      D.searching = false; renderDocs();
+    }}, q, el("button", {type:"submit"}, D.searching ? "Searching…" : "Search"));
+    wrap.append(el("p", {class:"lede"}, "The church's Google Drive folders. Open a file to read or print it, send one to someone by email, or upload a file from your phone."), search);
+    if (D.results) {
+      wrap.append(el("div", {style:"display:flex;justify-content:space-between;align-items:center"},
+        el("strong", {style:"color:var(--ink)"}, D.results.length ? `${plural(D.results.length, "match")} for “${D.q}”` : `Nothing found for “${D.q}”`),
+        el("button", {type:"button", class:"link", onclick:() => { D.results = null; D.q = ""; renderDocs(); }}, "Clear search")));
+      if (D.results.length) wrap.append(el("ul", {class:"files"}, D.results.map(f => fileRow(f, true))));
+      box.append(wrap); return;
+    }
+    if (crumbs.childNodes.length) wrap.append(crumbs);
+    if (D.err) wrap.append(el("div", {class:"notice"}, D.err, " ", el("button", {type:"button", class:"link", onclick:() => docsLoad(d ? d.folder.id : "")}, "Try again")));
+    else if (D.loading || !d) wrap.append(el("div", {class:"empty"}, "Opening the folder…"));
+    else {
+      if (d.folders.length) wrap.append(el("ul", {class:"files"}, d.folders.map(f => el("li", {class:"file folder", role:"button", tabindex:"0", onclick:() => docsLoad(f.id), onkeydown:(e) => { if (e.key === "Enter") docsLoad(f.id); }},
+        el("span", {class:"ic", "aria-hidden":"true"}, "📁"), el("span", {class:"nm"}, f.name), el("span", {class:"mt"}, "Folder")))));
+      if (d.files.length) wrap.append(el("ul", {class:"files"}, d.files.map(f => fileRow(f))));
+      if (!d.folders.length && !d.files.length) wrap.append(el("div", {class:"empty"}, "This folder is empty."));
+      wrap.append(el("div", {style:"display:flex;gap:10px;align-items:center;flex-wrap:wrap"},
+        el("button", {type:"button", class:"primary", disabled: !!D.uploading, onclick:() => uploadInput.click()}, D.uploading ? `Uploading ${D.uploading}…` : `+ Upload a file to ${d.folder.isRoot ? "this folder" : "“" + d.folder.name + "”"}`),
+        el("span", {class:"count"}, "Up to 4 MB.")));
+    }
+    if (!manyPages()) wrap.append(el("div", {class:"count", style:"margin-top:10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"},
+      `Signed in as ${S.myName || "you"}`, el("button", {type:"button", class:"link", onclick:() => location.reload()}, "Refresh app"), el("button", {type:"button", class:"link", onclick:signOut}, "Sign out")));
+    box.append(wrap);
+  }
+  // one file picker for the whole page, so a refresh while it's open doesn't lose the choice
+  const uploadInput = el("input", {type:"file", hidden:true});
+  document.body.append(uploadInput);
+  uploadInput.addEventListener("change", async () => {
+    const f = uploadInput.files && uploadInput.files[0]; uploadInput.value = "";
+    if (!f || !D.data) return;
+    if (f.size > 4 * 1024 * 1024) { toast("That file is over 4 MB. Add it in Google Drive instead."); return; }
+    D.uploading = f.name; renderDocs();
+    try {
+      const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = rej; r.readAsDataURL(f); });
+      await api("docs-upload", { folderId: D.data.folder.id, name: f.name, mime: f.type, data });
+      toast(`Uploaded ${f.name}`);
+      D.uploading = ""; await docsLoad(D.data.folder.id);
+    } catch (x) { D.uploading = ""; renderDocs(); toast(x.message); }
+  });
+  // Files come through the server (people don't need their own Drive access). The browser only
+  // opens a file from a tap, so once it's ready we show it in a sheet with an Open button.
+  async function openDriveFile(f, btn, action) {
+    const label = btn.textContent; btn.disabled = true; btn.textContent = "Getting it…";
+    try {
+      const r = await api(action, { fileId: f.id });
+      const bytes = Uint8Array.from(atob(r.data), c => c.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: r.mime }));
+      const viewable = /pdf|^image\/|^text\//.test(r.mime);
+      openSheet(r.name, (close) => el("div", {style:"display:flex;flex-direction:column;gap:14px"},
+        el("p", {class:"lede"}, viewable ? "Ready. Open it to read, print, or share." : "Ready. This kind of file opens in another app."),
+        el("div", {class:"btns"}, el("button", {type:"button", onclick:() => { close(); setTimeout(() => URL.revokeObjectURL(url), 60000); }}, "Close"),
+          viewable ? el("a", {class:"btnlink primary", href:url, target:"_blank", rel:"noopener"}, "Open") : null,
+          el("a", {class: viewable ? "btnlink" : "btnlink primary", href:url, download:r.name}, "Save a copy"))));
+    } catch (x) { toast(x.message); }
+    finally { btn.disabled = false; btn.textContent = label; }
+  }
+  function openSendSheet(f) {
+    openSheet(`Send “${f.name}”`, (close) => {
+      const to = el("input", {id:"snd-to", type:"email", placeholder:"name@example.com", autocomplete:"off"});
+      const note = el("textarea", {id:"snd-note", rows:"3", maxlength:"2000", placeholder:"Optional, e.g. It was good to meet you Sunday. Here's our statement of faith."});
+      const err = el("div", {class:"err", role:"alert"});
+      return form(async () => {
+        if (!to.value.trim()) { err.textContent = "Type the email address to send it to."; return; }
+        try { await api("docs-send", { fileId: f.id, to: to.value.trim(), note: note.value.trim(), subject: f.name }); close(); toast(`Sent to ${to.value.trim()}`); }
+        catch (x) { err.textContent = writeError(x); }
+      },
+        el("p", {class:"lede"}, "It's emailed from the church account as an attachment (a PDF for Google files). The address isn't saved."),
+        el("label", {for:"snd-to"}, "Send to", to),
+        el("label", {for:"snd-note"}, el("span", null, "Message ", el("small", null, "(optional)")), note),
+        err, btns(close, "Send"));
+    });
   }
 
   // ================= Agenda (running list) =================
@@ -818,7 +1002,23 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
   }
 
   // ================= Minutes =================
+  function importedView(p) {
+    const box = el("div", {class:"minutes"});
+    const kv = (k, v) => el("div", null, el("div", {class:"k"}, k), el("div", {class:"v"}, v || "—"));
+    box.append(el("div", {class:"box"},
+      kv("Present", (p.present || []).join(", ")), kv("Absent", (p.absent || []).join(", ")), kv("Location", p.location),
+      kv("Chairman", p.chairman), kv("Minutes", p.minutes), kv("Called to order", p.calledText), kv("Adjourned", p.adjournedText)));
+    if (p.dateGuessed) box.append(el("div", {class:"k"}, "The date was worked out from the document's name. If it's off, fix it with Edit minutes."));
+    if (p.body) box.append(el("div", null, el("h4", null, "Minutes"), el("div", {style:"white-space:pre-wrap;color:var(--ink);overflow-wrap:anywhere"}, p.body)));
+    box.append(el("div", {class:"k"}, `Brought in from the Google Doc “${p.sourceName || "minutes"}”${p.sourcePath?.length ? ` (Meeting Minutes › ${p.sourcePath.join(" › ")})` : ""}.`));
+    if (p.editedAt) box.append(el("div", {class:"k"}, `Edited${p.editedBy ? " by " + p.editedBy : ""} on ${shortDate(iso(new Date(p.editedAt)))}`));
+    box.append(el("div", {class:"btns", style:"justify-content:flex-start"},
+      p.sourceDocId ? el("button", {type:"button", onclick:(e) => openDriveFile({ id:p.sourceDocId }, e.currentTarget, "minutes-original")}, "Print original") : null,
+      canEditPast(p) ? el("button", {type:"button", onclick:() => openPastSheet(p)}, "Edit minutes") : null));
+    return box;
+  }
   function minutesView(p) {
+    if (p.imported) return importedView(p);
     const box = el("div", {class:"minutes"});
     const kv = (k, v) => el("div", null, el("div", {class:"k"}, k), el("div", {class:"v"}, v || "—"));
     if (typeOf(p.type) === "leadership") box.append(el("div", {class:"box"},
@@ -849,12 +1049,17 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
     if (p.notes) box.append(el("div", null, el("h4", null, "Other notes"), el("div", {style:"white-space:pre-wrap;color:var(--ink)"}, p.notes)));
     if (p.carried?.length) box.append(el("div", {class:"k"}, `${plural(p.carried.length, "item")} carried over to the next meeting.`));
     if (p.editedAt) box.append(el("div", {class:"k"}, `Edited${p.editedBy ? " by " + p.editedBy : ""} on ${shortDate(iso(new Date(p.editedAt)))}`));
-    if (canEditPast(p)) box.append(el("div", null, el("button", {type:"button", onclick: () => openPastSheet(p)}, "Edit minutes")));
+    box.append(el("div", {class:"btns", style:"justify-content:flex-start"},
+      p.backupDocId ? el("button", {type:"button", onclick:(e) => openDriveFile({ id:p.backupDocId }, e.currentTarget, "minutes-original")}, "Print") : null,
+      canEditPast(p) ? el("button", {type:"button", onclick: () => openPastSheet(p)}, "Edit minutes") : null));
+    if (p.backupDocId) box.append(el("div", {class:"k"}, "A copy is saved in Google Drive (Meeting Minutes › Saved from the app)."));
     return box;
   }
   function renderMinutes() {
     const box = $("view-minutes"); box.replaceChildren();
     const wrap = el("div", {class:"past"});
+    if (S.isAdmin && S.emailReady) wrap.append(el("div", {style:"display:flex;justify-content:flex-end"},
+      el("button", {type:"button", class:"link", onclick:openImportSheet}, "Bring in old minutes from Google Drive")));
     if (!S.past.length) wrap.append(el("div", {class:"empty"}, "Minutes from each meeting show up here after you adjourn."));
     S.past.forEach((p, i) => {
       const d = el("details", {open: (S.minutesOpen ? p.id === S.minutesOpen : i === 0) ? true : null, id: "past-" + p.id}, el("summary", null, longDate(p.date) || "Meeting", el("div", {class:"up-sub", style:"font-family:var(--body);font-size:14px"}, p.title || TYPES[typeOf(p.type)].label)), el("div", {style:"margin-top:12px"}, minutesView(p)));
@@ -947,7 +1152,53 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
 
   // Fix the minutes after a meeting: attendance, decisions, notes. The service schedule isn't
   // here because it was already written to the spreadsheet when the meeting adjourned.
+  function openImportSheet() {
+    openSheet("Bring in old minutes", (close) => {
+      const body = el("div", {style:"display:flex;flex-direction:column;gap:12px"}, el("div", {class:"empty"}, "Looking through the Meeting Minutes folder in Google Drive…"));
+      (async () => {
+        let docs;
+        try { docs = (await api("minutes-scan")).docs; } catch (x) { body.replaceChildren(el("div", {class:"notice"}, x.message)); return; }
+        const done = (d) => S.past.some(p => p.sourceDocId === d.id);
+        // months the app already has its own minutes for (so we don't bring those in twice)
+        const ownMonths = new Set(S.past.filter(p => !p.imported).map(p => String(p.date || "").slice(0, 7)));
+        const monthOf = (d) => { const t = `${d.name} ${d.path.join(" ")}`.toLowerCase(); const mi = MONTHS.findIndex(m => t.includes(m.slice(0, 3).toLowerCase())); const y = /\b(20\d\d)\b/.exec(t); return mi >= 0 && y ? `${y[1]}-${String(mi + 1).padStart(2, "0")}` : ""; };
+        const groups = {};
+        for (const d of docs) (groups[d.path.join(" › ") || "Meeting Minutes"] ||= []).push(d);
+        const boxes = [];
+        const list = el("div", {class:"checks", style:"max-height:46vh;overflow:auto;padding:2px"});
+        for (const g of Object.keys(groups).sort()) {
+          list.append(el("div", {class:"imp-group"}, g));
+          for (const d of groups[g].sort((a, b) => b.modified - a.modified)) {
+            const already = done(d), dup = !already && ownMonths.has(monthOf(d));
+            const c = el("input", {type:"checkbox", id:"imp-" + boxes.length, checked: !already && !dup, disabled: already});
+            boxes.push([c, d]);
+            list.append(el("label", {for:c.id}, c, el("span", null, d.name, already ? el("small", {class:"count"}, " · already brought in") : dup ? el("small", {class:"count"}, " · the app already has this month") : null)));
+          }
+        }
+        const status = el("div", {class:"count", role:"status"});
+        const go = el("button", {type:"button", class:"primary", onclick: async () => {
+          const pick = boxes.filter(([c]) => c.checked && !c.disabled).map(([, d]) => d.id);
+          if (!pick.length) { status.textContent = "Tick at least one."; return; }
+          go.disabled = true; let n = 0;
+          try {
+            for (let i = 0; i < pick.length; i += 3) {
+              status.textContent = `Bringing in ${n + 1}–${Math.min(n + 3, pick.length)} of ${pick.length}…`;
+              const r = await api("minutes-import", { ids: pick.slice(i, i + 3) });
+              n += r.imported || 0; applyServer(r);
+            }
+            close(); toast(`Brought in ${plural(n, "set")} of minutes`);
+          } catch (x) { go.disabled = false; status.textContent = `${n ? `Brought in ${n}. ` : ""}${x.message}`; }
+        }}, "Bring them in");
+        body.replaceChildren(
+          el("p", {class:"lede"}, docs.length ? "These are the minutes Docs in Google Drive. Each one comes in with its date, who was there, and its text, plus a button to print the original. The Docs themselves aren't changed." : "No minutes Docs were found."),
+          list, status, el("div", {class:"btns"}, el("button", {type:"button", onclick:close}, "Cancel"), docs.length ? go : null));
+      })();
+      return body;
+    });
+  }
+
   function openPastSheet(p) {
+    if (p.imported) return openImportedSheet(p);
     openSheet("Edit minutes", (close) => {
       const lead = typeOf(p.type) === "leadership";
       const area = (id, v, rows, ph) => { const t = el("textarea", {id, rows: String(rows || 2), maxlength: "4000", placeholder: ph || "", style: "min-height:52px"}); t.value = v || ""; return t; };
@@ -996,6 +1247,24 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
         try { await S.db.doc("past/" + p.id).update(o); close(); toast("Minutes saved"); }
         catch (x) { err.textContent = writeError(x); }
       }, ...kids, err, btns(close, "Save minutes"));
+    });
+  }
+
+  function openImportedSheet(p) {
+    openSheet("Edit minutes", (close) => {
+      const f = (id, label, v, type) => { const i = el("input", {id, type: type || "text", value: v || "", maxlength:"300"}); return [i, el("label", {for:id}, label, i)]; };
+      const [dt, dtL] = f("pi-date", "Meeting date", p.date, "date");
+      const [ti, tiL] = f("pi-title", "Title", p.title);
+      const [pr, prL] = f("pi-present", "Present", (p.present || []).join(", "));
+      const [ab, abL] = f("pi-absent", "Absent", (p.absent || []).join(", "));
+      const bd = el("textarea", {id:"pi-body", rows:"12", maxlength:"50000"}); bd.value = p.body || "";
+      const err = el("div", {class:"err", role:"alert"});
+      const names = (v) => v.split(",").map(x => x.trim()).filter(Boolean);
+      return form(async () => {
+        const o = { title: ti.value.trim(), present: names(pr.value), absent: names(ab.value), body: bd.value, editedAt: Date.now(), editedBy: S.myName || "" };
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dt.value)) { o.date = dt.value; if (dt.value !== p.date) { o.dateGuessed = false; o.closedAt = new Date(dt.value + "T12:00:00").getTime(); } }
+        try { await S.db.doc("past/" + p.id).update(o); close(); toast("Minutes saved"); } catch (x) { err.textContent = writeError(x); }
+      }, dtL, tiL, prL, abL, el("label", {for:"pi-body"}, "Minutes", bd), err, btns(close, "Save minutes"));
     });
   }
 
@@ -1074,7 +1343,7 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
     const box = $("view-team"); box.replaceChildren();
     const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
     wrap.append(el("p", {class:"lede"}, S.isAdmin
-      ? "The current leadership team. Names here fill every dropdown in the app. Invite each person; they choose their own PIN to get in. Removing someone ends their access right away."
+      ? "Everyone who can sign in. Leadership-team members fill every name dropdown in Meetings. Admins can open every page; for anyone else, tap Edit to choose their pages. Invite each person; they choose their own PIN to get in. Removing someone ends their access right away."
       : "The current leadership team."));
     const team = S.teamList || [];
     if (!team.length) wrap.append(el("div", {class:"empty"}, "No one on the team yet."));
@@ -1085,15 +1354,17 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
         el("span", {class:"name"}, n,
           S.meeting?.chairman === n ? el("span", {class:"tag", style:"margin-left:6px"}, "Chairman") : null,
           S.meeting?.minutes === n ? el("span", {class:"tag", style:"margin-left:6px"}, "Minutes") : null,
-          m.admin ? el("span", {class:"tag", style:"margin-left:6px;background:var(--tile);color:var(--text)"}, "Admin") : null),
-        el("span", {class:"sub"}, S.isAdmin ? (m.email || "No email yet") : null, S.isAdmin ? state : null));
+          m.admin ? el("span", {class:"tag", style:"margin-left:6px;background:var(--tile);color:var(--text)"}, "Admin") : null,
+          S.isAdmin && m.leader === false ? el("span", {class:"tag muted", style:"margin-left:6px"}, "Not on leadership") : null),
+        el("span", {class:"sub"}, S.isAdmin ? (m.email || "No email yet") : null, S.isAdmin ? state : null,
+          S.isAdmin && !m.admin ? el("span", null, "Pages: " + ((m.pages || []).map(p => PAGE_LABELS[p]).filter(Boolean).join(", ") || "none")) : null));
       if (S.isAdmin) row.append(el("div", {class:"actions"},
         el("button", {type:"button", onclick:() => openInviteSheet(m)}, m.invitedAt || m.hasPin ? "New invite" : "Invite"),
         el("button", {type:"button", onclick:() => openMemberSheet(m)}, "Edit"),
         m.id === S.myId ? null : el("button", {type:"button", class:"danger", onclick:() => confirmSheet(`Remove ${n}?`, `${n} comes off the leadership team and can't sign in anymore. Past minutes still show their name.`, "Remove", () => teamCall("team-remove", { id:m.id }))}, "Remove")));
       wrap.append(row);
     });
-    if (S.isAdmin) wrap.append(el("button", {type:"button", class:"primary", style:"align-self:flex-start", onclick:() => openMemberSheet(null)}, "+ Add a leader"));
+    if (S.isAdmin) wrap.append(el("button", {type:"button", class:"primary", style:"align-self:flex-start", onclick:() => openMemberSheet(null)}, "+ Add a person"));
 
     // meeting roles
     const canEdit = S.isAdmin && S.canWrite;
@@ -1154,21 +1425,31 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
   }
   function openMemberSheet(m) {
     m = m || null;
-    openSheet(m ? `Edit ${m.name}` : "Add a leader", (close) => {
+    openSheet(m ? `Edit ${m.name}` : "Add a person", (close) => {
       const n = el("input", {id:"tm-name", value:m ? m.name : "", placeholder:"Full name", autocomplete:"off"});
       const e = el("input", {id:"tm-email", type:"email", value:(m && m.email) || "", placeholder:"name@example.com", autocomplete:"off"});
-      const ad = el("input", {id:"tm-admin", type:"checkbox", checked: !!(m && m.admin), style:"width:22px;height:22px;accent-color:var(--accent)"});
+      const box = (id, on) => el("input", {id, type:"checkbox", checked: on});
+      const ad = box("tm-admin", !!(m && m.admin));
+      const ld = box("tm-leader", m ? m.leader !== false : true);
+      const pg = Object.keys(PAGE_LABELS).map(k => [k, box("tm-page-" + k, m ? (m.pages || []).includes(k) : k === "meetings")]);
+      const pagesBox = el("fieldset", {style:"border:0;margin:0;padding:0", hidden: ad.checked},
+        el("legend", {style:"font-weight:700;color:var(--ink);margin-bottom:8px"}, "Pages they can open"),
+        el("div", {class:"checks"}, pg.map(([k, c]) => el("label", {for:c.id}, c, PAGE_LABELS[k]))));
+      ad.addEventListener("change", () => { pagesBox.hidden = ad.checked; });
       const err = el("div", {class:"err", role:"alert"});
       return form(async () => {
         try {
-          await teamCall(m ? "team-update" : "team-add", { id: m && m.id, name:n.value, email:e.value, admin:ad.checked });
-          close(); toast(m ? "Saved" : `${n.value.trim()} added to the team`);
+          await teamCall(m ? "team-update" : "team-add", { id: m && m.id, name:n.value, email:e.value, admin:ad.checked, leader:ld.checked, pages: pg.filter(([, c]) => c.checked).map(([k]) => k) });
+          close(); toast(m ? "Saved" : `${n.value.trim()} added`);
         } catch (x) { err.textContent = writeError(x); }
       },
         el("label", {for:"tm-name"}, "Name", n),
         el("label", {for:"tm-email"}, el("span", null, "Email ", el("small", null, "(for invites and to-do reminders; only admins see it)")), e),
-        el("label", {for:"tm-admin", style:"flex-direction:row;align-items:center;gap:10px"}, ad, "Admin (can manage the team and meeting settings)"),
-        err, btns(close, m ? "Save" : "Add to team"));
+        el("div", {class:"checks"},
+          el("label", {for:"tm-leader"}, ld, "On the leadership team (shows in attendance and name lists)"),
+          el("label", {for:"tm-admin"}, ad, "Admin (can open every page and manage people and settings)")),
+        pagesBox,
+        err, btns(close, m ? "Save" : "Add"));
     });
   }
   function openInviteSheet(m) {
@@ -1448,7 +1729,11 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
   function applyServer(r) {
     if (!r || !r.docs) return;
     S.rev = r.rev; S.teamList = r.team || []; S.emailReady = !!r.emailReady;
-    if (r.me) { S.myId = r.me.id; S.myName = r.me.name; S.isAdmin = !!r.me.admin; }
+    if (r.me) {
+      const before = `${S.isAdmin}|${S.pages.join()}`;
+      S.myId = r.me.id; S.myName = r.me.name; S.isAdmin = !!r.me.admin; S.pages = r.me.pages || [];
+      if (before !== `${S.isAdmin}|${S.pages.join()}`) route(); // access changed: show the right pages
+    }
     if (inFlight === 0) S.docs = r.docs; // don't overwrite changes that are still on their way
     notifyAll();
   }
@@ -1596,7 +1881,8 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
       S.signinNames = me.names || []; S.allNames = me.adminNames || [];
       showSignIn(); return;
     }
-    S.signedIn = true; S.myId = me.user.id; S.myName = me.user.name; S.isAdmin = me.user.admin;
+    S.signedIn = true; S.myId = me.user.id; S.myName = me.user.name; S.isAdmin = me.user.admin; S.pages = me.user.pages || ["meetings"];
+    route();
     if (!store.get("mz-name")) store.set("mz-name", me.user.name);
     $("signin").hidden = true; $("app").hidden = false;
     S.db = localDb; S.dbChecked = true;
@@ -1606,7 +1892,7 @@ nav.tabs a[aria-current="page"] .tab-count{background:var(--accent);color:var(--
     db.doc("live/current").onSnapshot((s) => { S.live = s.exists ? s.data() : null; S.loaded.live = S.loadedOnce; });
     db.collection("items").orderBy("order").onSnapshot((q) => { S.items = q.docs.map(d => ({ id:d.id, ...d.data() })); S.loaded.items = S.loadedOnce; });
     db.collection("todos").onSnapshot((q) => { S.todos = q.docs.map(d => ({ id:d.id, ...d.data() })); S.loaded.todos = S.loadedOnce; });
-    db.collection("past").orderBy("closedAt", "desc").limit(60).onSnapshot((q) => { S.past = q.docs.map(d => ({ id:d.id, ...d.data() })); });
+    db.collection("past").orderBy("closedAt", "desc").limit(400).onSnapshot((q) => { S.past = q.docs.map(d => ({ id:d.id, ...d.data() })); });
     subs.push({ doc:true, path:"__render", cb:() => renderAll() }); // one render after every change
     await refresh();
   })();

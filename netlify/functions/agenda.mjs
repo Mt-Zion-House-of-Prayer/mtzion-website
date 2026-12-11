@@ -2,8 +2,11 @@
 //
 // Signed out:  me · login {name, pin} · invite-info {token} · set-pin {token, pin}
 //              admin-setup {password, name, pin}  (first sign-in, using the site's Admin password)
-// Signed in:   state · write {ops} · logout
-// Admins:      team-add · team-update · team-remove · team-invite
+// Signed in:   state · write {ops} · logout                                    (Meetings page)
+//              docs-list · docs-search · docs-open · docs-upload · docs-send    (Documents page)
+//              minutes-original {fileId}                                         (Meetings page)
+// Admins:      team-add · team-update · team-remove · team-invite · minutes-scan · minutes-import
+// Each person can open only the pages ticked for them on the Team tab; admins can open everything.
 //
 // The page keeps its data as small documents ("items/abc", "todos/xyz", "config/meeting"...),
 // and `write` applies set/update/delete operations to them. Rules live in checkWrite().
@@ -12,7 +15,7 @@ import { json, HttpError, text } from "../lib/shared.mjs";
 import {
   readUsers, changeUsers, publicTeam, checkPinFormat, setPin, pinMatches, newInvite, findByInvite,
   sessionCookie, clearCookie, readSession, readState, changeState, scriptReady, callScript, sendEmail,
-  setDeployContext,
+  setDeployContext, PAGES, pagesOf, can, isLeader, leaderNames, firstWednesday,
 } from "../lib/agenda.mjs";
 
 export const config = { path: "/api/agenda" };
@@ -39,7 +42,7 @@ export default async (req, context) => {
     // ---------- signed out ----------
     if (action === "me") {
       if (session?.renew) cookies.push(sessionCookie(session.user, secure));
-      return reply({ user: session ? { id: session.user.id, name: session.user.name, admin: !!session.user.admin } : null,
+      return reply({ user: session ? { id: session.user.id, name: session.user.name, admin: !!session.user.admin, pages: pagesOf(session.user) } : null,
         names: session ? undefined : users.filter(u => u.pinHash).map(u => u.name),
         adminNames: session ? undefined : users.filter(u => u.admin).map(u => u.name) });
     }
@@ -104,12 +107,53 @@ export default async (req, context) => {
     if (!session) throw new HttpError(401, "Please sign in.");
     const me = session.user;
     if (session.renew) cookies.push(sessionCookie(me, secure));
-    const view = (state, list = users) => ({ rev: state.rev, docs: state.docs, team: publicTeam(list, !!me.admin),
-      me: { id: me.id, name: me.name, admin: !!me.admin }, emailReady: scriptReady() });
+    const meetings = can(me, "meetings");
+    // People without the Meetings page still get a small view (who they are), but no meeting data.
+    const view = (state, list = users) => ({ rev: meetings ? state.rev : 0, docs: meetings ? state.docs : {}, team: meetings || me.admin ? publicTeam(list, !!me.admin) : [],
+      me: { id: me.id, name: me.name, admin: !!me.admin, pages: pagesOf(me) }, emailReady: scriptReady() });
+    const need = page => { if (!can(me, page)) throw new HttpError(403, "You don't have access to that page. Ask an admin to turn it on for you."); };
+    const script = async (payload) => {
+      if (!scriptReady()) throw new HttpError(503, "The church Google connection isn't set up yet.");
+      const r = await callScript(payload);
+      if (!r || !r.ok) throw new HttpError(r?.error === "too big" ? 413 : 502, r?.error === "too big" ? "That file is too big to open here. Open it in Google Drive instead." : `Google said: ${r?.error || "no answer"}. Try again.`);
+      return r;
+    };
 
     if (action === "logout") { cookies.push(clearCookie(secure)); return reply({ ok: true }); }
 
     if (action === "state") return reply(view(await readState()));
+
+    // ---------- Documents (the church Google Drive, through the Apps Script) ----------
+    if (action === "docs-list") { need("docs"); return reply(await script({ kind: "drive-list", folderId: str(body.folderId) })); }
+    if (action === "docs-search") { need("docs"); return reply(await script({ kind: "drive-search", q: String(body.q || "").slice(0, 80) })); }
+    if (action === "docs-open") { need("docs"); return reply(await script({ kind: "drive-file", fileId: str(body.fileId), root: "docs" })); }
+    if (action === "docs-upload") {
+      need("docs");
+      const data = String(body.data || "");
+      if (!data || data.length > MAX_UPLOAD * 1.37) throw new HttpError(413, "That file is too big to upload here (4 MB at most). Add it in Google Drive instead.");
+      return reply(await script({ kind: "drive-upload", folderId: str(body.folderId), name: text(body.name, "File name", { max: 200 }), mime: String(body.mime || "").slice(0, 120), data, by: me.name }));
+    }
+    if (action === "docs-send") {
+      need("docs");
+      const to = email(body.to); if (!to) throw new HttpError(400, "Type the email address to send it to.");
+      return reply(await script({ kind: "drive-send", fileId: str(body.fileId), to, note: String(body.note || "").slice(0, 2000), subject: String(body.subject || "").slice(0, 200), by: me.name }));
+    }
+    if (action === "minutes-original") { need("meetings"); return reply(await script({ kind: "drive-file", fileId: str(body.fileId), root: "minutes" })); }
+
+    if (action === "write" || action === "minutes-scan" || action === "minutes-import") need("meetings");
+
+    if (action === "minutes-scan") {
+      if (!me.admin) throw new HttpError(403, "Only team admins can import old minutes.");
+      return reply(await script({ kind: "minutes-scan" }));
+    }
+    if (action === "minutes-import") {
+      if (!me.admin) throw new HttpError(403, "Only team admins can import old minutes.");
+      const ids = (Array.isArray(body.ids) ? body.ids : []).map(str).filter(Boolean).slice(0, 4);
+      const r = await script({ kind: "minutes-read", ids });
+      const names = leaderNames(users);
+      const { data } = await changeState(s => { for (const d of r.docs) { const p = parseOldMinutes(d, names); s.docs["past/" + p.id] = p.doc; } });
+      return reply({ ...view(data), imported: r.docs.length });
+    }
 
     if (action === "write") {
       const ops = Array.isArray(body.ops) ? body.ops.slice(0, 40) : [];
@@ -125,19 +169,20 @@ export default async (req, context) => {
 
     // ---------- admins: the team ----------
     if (!me.admin) throw new HttpError(403, "Only team admins can do that.");
+    const access = () => ({ leader: body.leader !== false, pages: (Array.isArray(body.pages) ? body.pages : ["meetings"]).filter(p => PAGES.includes(p)) });
     let extra = {};
     const { data: ud } = await changeUsers(async d => {
       if (action === "team-add") {
         const name = text(body.name, "Name", { max: 60 });
         if (d.users.some(u => u.name.toLowerCase() === name.toLowerCase())) throw new HttpError(400, `${name} is already on the team.`);
-        d.users.push({ id: "u" + Math.random().toString(16).slice(2, 14), name, email: email(body.email), admin: !!body.admin, ver: 1 });
+        d.users.push({ id: "u" + Math.random().toString(16).slice(2, 14), name, email: email(body.email), admin: !!body.admin, ...access(), ver: 1 });
       } else if (action === "team-update") {
         const u = d.users.find(x => x.id === body.id); if (!u) throw new HttpError(404, "That person wasn't found.");
         const name = text(body.name, "Name", { max: 60 });
         if (d.users.some(x => x.id !== u.id && x.name.toLowerCase() === name.toLowerCase())) throw new HttpError(400, `${name} is already on the team.`);
         if (u.id === me.id && !body.admin) throw new HttpError(400, "You can't remove your own admin access.");
         extra.renamed = u.name !== name ? [u.name, name] : null;
-        u.name = name; u.email = email(body.email); u.admin = !!body.admin;
+        u.name = name; u.email = email(body.email); u.admin = !!body.admin; Object.assign(u, access());
       } else if (action === "team-remove") {
         if (body.id === me.id) throw new HttpError(400, "You can't remove yourself.");
         const i = d.users.findIndex(x => x.id === body.id); if (i < 0) throw new HttpError(404, "That person wasn't found.");
@@ -151,14 +196,14 @@ export default async (req, context) => {
     // keep the names list the page uses for dropdowns in step with the team
     const st = await changeState(s => {
       const m = s.docs["config/meeting"] || (s.docs["config/meeting"] = {});
-      m.leaders = ud.users.map(u => u.name);
+      m.leaders = leaderNames(ud.users);
       if (extra.renamed) for (const k of ["chairman", "minutes"]) if (m[k] === extra.renamed[0]) m[k] = extra.renamed[1];
     });
     if (action === "team-invite") {
       let emailed = false;
       if (extra.email && scriptReady()) {
         const r = await sendEmail(extra.email, "Your invite to the Mt. Zion meeting agenda",
-          `Hi ${extra.name.split(" ")[0]},\n\nYou've been added to the Mt. Zion leadership meeting agenda. Tap this link on your phone to choose your PIN:\n\n${extra.link}\n\nThe link works for 14 days. After you set your PIN, add the page to your home screen so it opens like an app.\n\nMt. Zion House of Prayer`);
+          `Hi ${extra.name.split(" ")[0]},\n\nYou've been added to the Mt. Zion admin page. Tap this link on your phone to choose your PIN:\n\n${extra.link}\n\nThe link works for 14 days. After you set your PIN, add the page to your home screen so it opens like an app.\n\nMt. Zion House of Prayer`);
         emailed = !!r.ok;
       }
       return reply({ ...view(st.data, ud.users), invite: { link: extra.link, emailed } });
@@ -171,6 +216,8 @@ export default async (req, context) => {
   }
 };
 
+const MAX_UPLOAD = 4 * 1024 * 1024;
+const str = v => String(v || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 200);
 const origin = req => { const u = new URL(req.url); return u.hostname === "localhost" || u.hostname.endsWith(".netlify.app") ? u.origin : SITE; };
 function email(v) {
   const s = String(v || "").trim();
@@ -204,18 +251,26 @@ function applyOp(s, op, me, users, effects) {
   if (op.op === "set") next = { ...op.data };
   else if (op.op === "update") { if (!before) throw new HttpError(409, "That item was removed by someone else."); next = { ...before, ...op.data }; }
   else throw new HttpError(400, "That change couldn't be saved.");
-  if (p === "config/meeting") next.leaders = users.map(u => u.name); // the team list is managed on the Team tab
+  if (p === "config/meeting") next.leaders = leaderNames(users); // the team list is managed on the Team tab
   if (JSON.stringify(next).length > MAX_DOC) throw new HttpError(413, "That's too long to save.");
   s.docs[p] = next;
   // side effects, sent after the save succeeds
   if (coll === "todos" && next.owner && !next.done && (!before || before.owner !== next.owner)) effects.push({ kind: "todo-assigned", todo: next, by: me.name });
   if (coll === "past" && !before) effects.push({ kind: "minutes", past: next, meeting: s.docs["config/meeting"] || {} });
+  if (coll === "past" && !next.imported) effects.push({ kind: "backup", path: p, past: next }); // a Google Doc copy, new or edited
 }
 
 async function runEffects(effects, users) {
   const byName = n => users.find(u => u.name === n);
   for (const e of effects) {
     try {
+      if (e.kind === "backup") {
+        // copy of the minutes in the church Drive, in case the website is ever down
+        const p = e.past, year = String(p.date || "").slice(0, 4) || String(new Date().getFullYear());
+        const title = `${p.title || ({ leadership: "Leadership Meeting", members: "Members Meeting", mens: "Men's Meeting" })[p.type] || "Meeting"} ${p.date || ""}`.trim();
+        const r = await callScript({ kind: "minutes-doc", docId: p.backupDocId || "", year, title, text: minutesText(p, false) });
+        if (r?.ok && r.docId && r.docId !== p.backupDocId) await changeState(s => { if (s.docs[e.path]) s.docs[e.path].backupDocId = r.docId; });
+      }
       if (e.kind === "todo-assigned") {
         const u = byName(e.todo.owner);
         if (u?.email) await sendEmail(u.email, `To-do: ${e.todo.text}`,
@@ -226,14 +281,14 @@ async function runEffects(effects, users) {
         await callScript({ kind: "schedule", rows: e.past.schedule.map(r => ({ date: r.date, message: r.message || "", moderator: r.moderator || "" })) });
       }
       if (e.kind === "minutes" && e.meeting.emailMinutes) {
-        const to = users.map(u => u.email).filter(Boolean).join(",");
+        const to = users.filter(isLeader).map(u => u.email).filter(Boolean).join(",");
         if (to) await sendEmail(to, `Minutes: ${e.past.title || "Leadership meeting"} ${e.past.date}`, minutesText(e.past));
       }
     } catch (err) { console.error("Agenda follow-up failed:", e.kind, err); }
   }
 }
 
-function minutesText(p) {
+function minutesText(p, withLink = true) {
   const L = [];
   L.push(`${p.title || (p.type === "leadership" ? "Pastor Leadership Meeting" : "Meeting")} — ${p.date}`, "");
   if (p.present?.length) L.push(`Present: ${p.present.join(", ")}`);
@@ -244,8 +299,65 @@ function minutesText(p) {
   if (p.resolved?.length) { L.push("RESOLVED"); p.resolved.forEach(r => L.push(`- ${r.text}${r.resolution ? `\n    Decision: ${r.resolution}` : ""}${r.notes ? `\n    ${r.notes}` : ""}`)); L.push(""); }
   if (p.handedOff?.length) { L.push("HANDED OFF TO A TO-DO"); p.handedOff.forEach(r => L.push(`- ${r.text}`)); L.push(""); }
   if (p.discussed?.length) { L.push("DISCUSSED, STILL OPEN"); p.discussed.forEach(r => L.push(`- ${r.text}\n    ${r.notes}`)); L.push(""); }
+  if (p.dropped?.length) { L.push("DROPPED"); p.dropped.forEach(r => L.push(`- ${r.text}${r.reason ? ` (${r.reason})` : ""}`)); L.push(""); }
   if (p.newTodos?.length) { L.push("TO-DOS ASSIGNED"); p.newTodos.forEach(t => L.push(`- ${t.text} (${t.owner || "unassigned"}${t.due ? `, due ${t.due}` : ""})`)); L.push(""); }
+  if (p.doneTodos?.length) { L.push("TO-DOS COMPLETED"); p.doneTodos.forEach(t => L.push(`- ${t.text}${t.owner ? ` (${t.owner})` : ""}`)); L.push(""); }
+  if (p.schedule?.length) { L.push(`SERVICE SCHEDULE${p.scheduleMonth ? " " + p.scheduleMonth : ""}`); p.schedule.forEach(r => L.push(`- ${r.date}: Message ${r.message || "-"}, Moderator ${r.moderator || "-"}`)); L.push(""); }
   if (p.notes) { L.push("OTHER NOTES", p.notes, ""); }
-  L.push(`Full minutes: ${SITE}/agenda/#minutes`);
+  if (p.editedAt) L.push(`Edited${p.editedBy ? " by " + p.editedBy : ""} ${new Date(p.editedAt).toDateString()}`);
+  if (withLink) L.push(`Full minutes: ${SITE}/agenda/#minutes`);
   return L.join("\n");
+}
+
+// ---------- importing old minutes (Google Docs) ----------
+// The old Docs start with a loose header (Present / Absent / Date / Location / Chairman / Minutes /
+// Called to order / Adjourned), then free text. The header becomes fields; the rest is kept as text.
+const MONTH_NAMES = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const pad = n => String(n).padStart(2, "0");
+function parseOldMinutes(d, leaderList) {
+  const lines = String(d.text || "").replace(/\r/g, "").split("\n").map(l => l.replace(/\t/g, " ").replace(/\s+$/, ""));
+  const field = (label) => { const re = new RegExp("^\\s*" + label + "\\s*:\\s*(.*)$", "i"); for (const l of lines) { const m = re.exec(l); if (m) return m[1].trim(); } return ""; };
+  // names listed under Present: / Absent: (one per line, or on the same line, comma separated)
+  const block = (label, stops) => {
+    const i = lines.findIndex(l => new RegExp("^\\s*" + label + "\\s*:", "i").test(l)); if (i < 0) return [];
+    const out = [lines[i].replace(/^[^:]*:/, "")];
+    for (let j = i + 1; j < lines.length && !stops.some(s => new RegExp("^\\s*" + s + "\\s*:", "i").test(lines[j])); j++) out.push(lines[j]);
+    return out.join(",").split(/[,\n]/).map(x => x.trim()).filter(x => x && x.length < 40);
+  };
+  const full = n => { const hits = leaderList.filter(f => f.toLowerCase().split(" ")[0] === n.toLowerCase() || f.toLowerCase() === n.toLowerCase()); return hits.length === 1 ? hits[0] : n; };
+  const stops = ["absent", "present", "date", "location", "chairman", "minutes", "called to order", "adjourned", "service schedule", "agenda"];
+
+  // the date: "Date: 11/4/26", else a month (and year) in the name or folders
+  let date = "", guessed = false;
+  const dm = /(\d{1,2})\s*[\/.-]\s*(\d{1,2})\s*[\/.-]\s*(\d{2,4})/.exec(field("date"));
+  if (dm) { const y = dm[3].length === 2 ? 2000 + +dm[3] : +dm[3]; date = `${y}-${pad(dm[1])}-${pad(dm[2])}`; }
+  if (!date) {
+    const hay = `${d.name} ${(d.path || []).join(" ")}`.toLowerCase();
+    const mi = MONTH_NAMES.findIndex(m => new RegExp("\\b" + m + "[a-z]*\\b").test(hay));
+    const ym = /\b(20\d\d)\b/.exec(hay) || /\b(20\d\d)\b/.exec(new Date(d.modified || Date.now()).getFullYear() + "");
+    const dayM = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b/.exec(hay);
+    if (mi >= 0 && ym) {
+      if (dayM) date = `${ym[1]}-${pad(mi + 1)}-${pad(dayM[1])}`;
+      else { date = firstWednesday(`${ym[1]}-${pad(mi + 1)}`); guessed = true; }
+    } else { const t = new Date(d.modified || Date.now()); date = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`; guessed = true; }
+  }
+  // the body: everything after the header lines, without empty table cells
+  const headerEnd = (() => { let last = -1; lines.forEach((l, i) => { if (i < 60 && /^\s*(present|absent|date|location|chairman|minutes|called to order|adjourned)\s*:/i.test(l)) last = i; }); return last; })();
+  const rest = lines.slice(headerEnd + 1);
+  // drop an empty "Service Schedule" table (just its column headings)
+  const si = rest.findIndex(l => /^\s*service schedule\s*:?\s*$/i.test(l));
+  if (si >= 0) { let j = si + 1; while (j < rest.length && /^\s*(date|message|moderator|worship)?\s*$/i.test(rest[j])) j++; if (j > si + 1) rest.splice(si, j - si); }
+  const bodyText = rest.filter((l, i, a) => l.trim() || (a[i - 1] || "").trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  const path = d.path || [];
+  const type = path.some(x => /men'?s/i.test(x)) ? "mens" : "leadership";
+  const folderTitle = path.find(x => /joint|finance|other/i.test(x));
+  const at = new Date(date + "T12:00:00").getTime();
+  return { id: "imp-" + createHash("sha256").update(String(d.id)).digest("hex").slice(0, 24), doc: {
+    imported: true, sourceDocId: d.id, sourceUrl: d.url || "", sourceName: d.name, sourcePath: path,
+    type, title: folderTitle ? `${folderTitle}: ${d.name}` : d.name, date, dateGuessed: guessed,
+    present: block("present", stops.filter(x => x !== "present")).map(full), absent: block("absent", stops.filter(x => x !== "absent")).map(full),
+    location: field("location"), chairman: full(field("chairman")), minutes: full(field("minutes")),
+    calledText: field("called to order"), adjournedText: field("adjourned"),
+    body: bodyText.slice(0, 50000), closedAt: at, startedAt: null, importedAt: Date.now(),
+  } };
 }
