@@ -133,7 +133,7 @@ Test locally without R2: `AGENDA_LOCAL_DIR=/tmp/agenda ADMIN_PASSWORD=x netlify 
 - Copying a .gs file to paste: use `LANG=en_US.UTF-8 pbcopy < file`. Plain `pbcopy` garbles non-ASCII (the ♥ in Bulletin.gs). Compare a SHA-256 of the editor text with the file before saving.
 
 ### Org chart (Dec 2026)
-- Admin page `#org` (page key `org`; staff with it can look, only leaders edit). One doc per office, `org/<id>`: title, level, parent (office id, "" = top), line `solid`|`dashed`, color (cream/green/pink/tan/blue/gray), seats, people (names), order. `config/org` = {levels:[{id,name}]}. Seeded once (`seedOrg`) from the church's 2026 "Leadership Flow Chart" image.
+- Admin page `#org` (page key `org`; staff with it can look, only leaders edit). One doc per office, `org/<id>`: title, level, parent (office id, "" = top), line `solid`|`dashed`, color (cream/green/pink/tan/blue/gray), seats, people (names), duties (list of strings, the job description), order. `config/org` = {levels:[{id,name}]}. Seeded once (`seedOrg`) from the church's 2026 "Leadership Flow Chart" image.
 - It's the structure only. The "Current Offices" sheet tab tracks terms/history and is deliberately NOT linked (Austin's decision).
 - Seat names: dropdown from the "Attendee List" column of the "Attendee/Member List" tab (Apps Script `people-list`, read only, deployed as version 7) plus leaders/team, or typed.
 - Public view-only page `leadership.html` (menu: Beliefs › Leadership) reads `GET /api/org-chart` (`netlify/functions/org-chart.mjs`): offices + names only.

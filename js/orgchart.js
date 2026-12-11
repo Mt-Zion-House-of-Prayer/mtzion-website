@@ -2,27 +2,39 @@
  * Laid out like the church's own "Leadership Flow Chart": a gray band for each level, with each
  * office sitting in its level's band, under the office it falls under, and lines drawn between them.
  *
- *   MZOrg.draw(box, { levels:[{id,name}], offices:[{id,title,level,parent,line,color,seats,people,order}] },
- *              { onClick(id), openText:"Open seat" })  -> the chart element
+ *   MZOrg.draw(box, { levels:[{id,name}], offices:[{id,title,level,parent,color,seats,people,duties,order}] },
+ *              { onClick(id), onLevelClick(id), openText, openIds:Set })  -> the chart element
  *   MZOrg.zoomer(scroller, chart, label, state)       -> { in(), out(), fit() } with pinch zoom
  */
 (function () {
   const css = `
-.mzo{position:relative;display:grid;column-gap:12px;row-gap:0;width:max-content;font-family:inherit;color:#262626}
-.mzo-band{z-index:0;border-radius:0}
-.mzo-band.b0{background:#f1f2f4}.mzo-band.b1{background:#e2e5e9}.mzo-band.b2{background:#d3d8de}.mzo-band.b3{background:linear-gradient(#c5cbd3,#9aa1ab)}.mzo-band.b4{background:#b9c0c9}
-.mzo-lbl{z-index:2;align-self:start;padding:18px 10px 16px 16px;font-weight:700;font-size:19px;line-height:1.2;color:#1f1f1f;text-align:left;background:none;border:0;box-shadow:none;text-transform:none;letter-spacing:0;font-family:inherit}
-button.mzo-lbl{cursor:pointer}button.mzo-lbl:hover{color:#9c3f2b;text-decoration:underline}
-.mzo-lbl .n{display:block;font-weight:500;font-size:12px;color:rgb(0 0 0 / .45);margin-top:4px}
+.mzo{position:relative;display:grid;column-gap:26px;row-gap:0;width:max-content;font-family:inherit;color:#262626}
+.mzo-band{z-index:0}
+.mzo-band.b0{background:#f6f6f4}.mzo-band.b1{background:#eeeeeb}.mzo-band.b2{background:#e6e6e2}.mzo-band.b3{background:#dedcd7}.mzo-band.b4{background:#d6d4cf}
+.mzo-band+.mzo-band,.mzo-band{border-top:1px solid rgb(0 0 0 / .06)}
+.mzo-lbl{z-index:4;position:sticky;left:0;align-self:start;padding:22px 10px 16px 22px;font-weight:600;font-size:13px;letter-spacing:.12em;text-transform:uppercase;line-height:1.4;color:#5d6470;text-align:left;background:none;border:0;box-shadow:none;font-family:inherit;min-height:0}
+button.mzo-lbl{cursor:pointer}button.mzo-lbl:hover{color:#9c3f2b}
+.mzo-lbl .n{font-weight:500;color:rgb(0 0 0 / .35);margin-left:8px;letter-spacing:.04em}
 .mzo svg{position:absolute;left:0;top:0;z-index:1;pointer-events:none;overflow:visible}
-.mzo-card{z-index:3;align-self:start;justify-self:center;width:136px;box-sizing:border-box;margin:16px 0;border:1px solid rgb(0 0 0 / .35);border-radius:4px;padding:9px 8px;text-align:center;
-  box-shadow:0 1px 2px rgb(0 0 0 / .08);font:inherit;color:#262626;line-height:1.25;text-transform:none;letter-spacing:0;min-height:0;display:block}
-button.mzo-card{cursor:pointer}
-button.mzo-card:hover{box-shadow:0 0 0 2px #9c3f2b;color:#262626}
-.mzo-card .t{display:block;font-weight:700;font-size:14px}
-.mzo-card .p{display:block;font-weight:500;font-size:13.5px;margin-top:3px}
-.mzo-card .p.open{font-style:italic;color:rgb(0 0 0 / .45)}
-.mzo-card.c-cream{background:#f7f2e2}.mzo-card.c-green{background:#e8f1e6}.mzo-card.c-pink{background:#f9e9e9}.mzo-card.c-tan{background:#e6dfc8}.mzo-card.c-blue{background:#e3ebf5}.mzo-card.c-gray{background:#ecebe8}
+.mzo-card{z-index:3;align-self:start;justify-self:center;width:214px;box-sizing:border-box;margin:22px 0;background:#fff;border:1px solid rgb(0 0 0 / .12);border-top:4px solid var(--mzo-c);border-radius:10px;
+  box-shadow:0 1px 2px rgb(0 0 0 / .05),0 4px 14px rgb(0 0 0 / .05);text-align:left;color:#262626;line-height:1.3;overflow:hidden;transition:box-shadow .15s}
+.mzo-card:hover{box-shadow:0 2px 4px rgb(0 0 0 / .08),0 8px 22px rgb(0 0 0 / .09)}
+.mzo-head{display:flex;gap:11px;align-items:flex-start;padding:12px 13px;width:100%;box-sizing:border-box;background:none;border:0;font:inherit;color:inherit;text-align:left;text-transform:none;letter-spacing:0;min-height:0;box-shadow:none;border-radius:0}
+button.mzo-head{cursor:pointer}
+.mzo-av{flex:none;width:38px;height:38px;border-radius:8px;background:var(--mzo-t);color:rgb(0 0 0 / .55);display:grid;place-items:center;font-size:13px;font-weight:600;letter-spacing:.03em}
+.mzo-txt{min-width:0}
+.mzo-card .t{display:block;font-weight:700;font-size:15px;line-height:1.25;color:#1f1f1f}
+.mzo-card .p{display:block;font-size:14px;color:#5f5f5f;margin-top:2px}
+.mzo-card .p.open{font-style:italic;color:rgb(0 0 0 / .38)}
+.mzo-foot{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;padding:8px 13px;border:0;border-top:1px solid rgb(0 0 0 / .07);background:#fafaf8;font:inherit;font-size:13px;color:#6b6b6b;cursor:pointer;text-transform:none;letter-spacing:0;min-height:0;box-shadow:none;border-radius:0;text-align:left}
+.mzo-foot:hover{color:#9c3f2b}
+.mzo-foot .chev{margin-left:auto;transition:transform .15s}
+.mzo-card.open .mzo-foot .chev{transform:rotate(180deg)}
+.mzo-duties{display:none;margin:0;padding:4px 14px 12px 34px;font-size:13.5px;line-height:1.4;color:#333;background:#fafaf8}
+.mzo-duties li{margin:5px 0}.mzo-duties li::marker{color:rgb(0 0 0 / .35);font-size:12px}
+.mzo-card.open .mzo-duties{display:block}
+.mzo-card.c-cream{--mzo-c:#d8c48c;--mzo-t:#f5eedb}.mzo-card.c-green{--mzo-c:#8db487;--mzo-t:#e4efe1}.mzo-card.c-pink{--mzo-c:#d99b9b;--mzo-t:#f7e4e4}
+.mzo-card.c-tan{--mzo-c:#b5a374;--mzo-t:#e9e1cb}.mzo-card.c-blue{--mzo-c:#8eabd4;--mzo-t:#e1e9f4}.mzo-card.c-gray{--mzo-c:#aeaba4;--mzo-t:#ecebe8}
 `;
   function addCss() {
     if (document.getElementById("mzo-css")) return;
@@ -65,24 +77,41 @@ button.mzo-card:hover{box-shadow:0 0 0 2px #9c3f2b;color:#262626}
     const rowStart = []; rowsIn.reduce((acc, n, i) => (rowStart[i] = acc, acc + n), 1);
 
     const grid = mk("div", "mzo");
-    grid.style.gridTemplateColumns = `150px repeat(${ncols}, 136px) 12px`; grid.style.paddingBottom = "8px";
+    grid.style.gridTemplateColumns = `190px repeat(${ncols}, 214px) 18px`; grid.style.paddingBottom = "8px";
     bands.forEach((name, i) => {
       const r = `${rowStart[i]} / span ${rowsIn[i]}`;
       const b = mk("div", "mzo-band b" + Math.min(i, 4)); b.style.gridRow = r; b.style.gridColumn = "1 / -1"; grid.append(b);
       const lv = levels[i], count = all.filter(o => lvOf(o) === i).length;
       const l = mk(opts.onLevelClick && lv ? "button" : "div", "mzo-lbl", name);
       if (opts.onLevelClick && lv) { l.type = "button"; l.title = "Change this level"; l.addEventListener("click", () => opts.onLevelClick(lv.id)); }
-      if (opts.onLevelClick) l.append(mk("span", "n", count ? count + (count === 1 ? " role" : " roles") : "No roles yet"));
+      l.append(mk("span", "n", String(count)));
       l.style.gridRow = `${rowStart[i]} / span ${rowsIn[i]}`; l.style.gridColumn = "1"; grid.append(l);
     });
     const cards = {};
+    const initials = t => String(t).split(/[\s\/&-]+/).filter(w => /^[A-Za-z]/.test(w) && !/^(of|the|and)$/i.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join("");
     for (const o of all) {
       if (col[o.id] == null) continue;
-      const c = mk(opts.onClick ? "button" : "div", "mzo-card c-" + (/^[a-z]+$/.test(o.color || "") ? o.color : "cream"));
-      if (opts.onClick) { c.type = "button"; c.title = "Change this office"; c.addEventListener("click", () => opts.onClick(o.id)); }
-      c.append(mk("span", "t", o.title));
-      const seats = Math.max(1, +o.seats || 1), ppl = o.people || [];
-      for (let i = 0; i < seats; i++) c.append(ppl[i] ? mk("span", "p", ppl[i]) : mk("span", "p open", opts.openText || "Open seat"));
+      const c = mk("div", "mzo-card c-" + (/^[a-z]+$/.test(o.color || "") ? o.color : "cream"));
+      const seats = Math.max(1, +o.seats || 1), ppl = o.people || [], duties = (o.duties || []).filter(Boolean);
+      const head = mk(opts.onClick || duties.length ? "button" : "div", "mzo-head");
+      const first = ppl.find(Boolean);
+      head.append(mk("span", "mzo-av", initials(first || o.title) || "·"));
+      const txt = mk("span", "mzo-txt"); txt.append(mk("span", "t", o.title));
+      for (let i = 0; i < seats; i++) txt.append(ppl[i] ? mk("span", "p", ppl[i]) : mk("span", "p open", opts.openText || "Open seat"));
+      head.append(txt); c.append(head);
+      const toggle = () => { c.classList.toggle("open"); lines(); };
+      if (duties.length) {
+        const foot = mk("button", "mzo-foot"); foot.type = "button";
+        foot.setAttribute("aria-expanded", "false");
+        foot.append(mk("span", null, "≡"), mk("span", null, duties.length + (duties.length === 1 ? " duty" : " duties")), mk("span", "chev", "▾"));
+        foot.addEventListener("click", () => { toggle(); foot.setAttribute("aria-expanded", String(c.classList.contains("open"))); });
+        const ol = mk("ol", "mzo-duties"); duties.forEach(d => ol.append(mk("li", null, d)));
+        c.append(foot, ol);
+        if (opts.openIds && opts.openIds.has(o.id)) c.classList.add("open");
+        if (opts.openIds) foot.addEventListener("click", () => c.classList.contains("open") ? opts.openIds.add(o.id) : opts.openIds.delete(o.id));
+      }
+      if (opts.onClick) { head.type = "button"; head.title = "Change this office"; head.addEventListener("click", () => opts.onClick(o.id)); }
+      else if (duties.length) { head.type = "button"; head.addEventListener("click", () => c.querySelector(".mzo-foot").click()); }
       c.style.gridRow = String(rowStart[lvOf(o)] + sub[o.id]);
       c.style.gridColumn = `${col[o.id] + 2} / span ${span[o.id]}`;
       cards[o.id] = c; grid.append(c);
@@ -102,7 +131,7 @@ button.mzo-card:hover{box-shadow:0 0 0 2px #9c3f2b;color:#262626}
         if (!c || !p || o.parent === o.id) continue;
         const x1 = p.offsetLeft + p.offsetWidth / 2, y1 = p.offsetTop + p.offsetHeight;
         const x2 = c.offsetLeft + c.offsetWidth / 2, y2 = c.offsetTop;
-        const ym = Math.abs(x1 - x2) < 2 ? y1 : Math.max(y1 + 8, y2 - 12);
+        const ym = Math.abs(x1 - x2) < 2 ? y1 : Math.max(y1 + 10, y2 - 16);
         const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
         path.setAttribute("d", `M${x1} ${y1} V${ym} H${x2} V${y2 - 1}`);
         path.setAttribute("fill", "none"); path.setAttribute("stroke", "#6f6f6f"); path.setAttribute("stroke-width", "1.3");

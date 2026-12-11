@@ -255,7 +255,7 @@ body.xwide .wrap{max-width:1240px}
 .org-zoom{display:flex;gap:8px;align-items:center}
 .org-zoom button{min-width:44px;font-size:18px;padding:7px 12px}
 .org-zoom .count{margin-left:4px}
-.org-key .c-cream{background:#f7f2e2}.org-key .c-green{background:#e8f1e6}.org-key .c-pink{background:#f9e9e9}.org-key .c-tan{background:#e6dfc8}.org-key .c-blue{background:#e3ebf5}.org-key .c-gray{background:#ecebe8}
+.org-key .c-cream{background:#d8c48c}.org-key .c-green{background:#8db487}.org-key .c-pink{background:#d99b9b}.org-key .c-tan{background:#b5a374}.org-key .c-blue{background:#8eabd4}.org-key .c-gray{background:#aeaba4}
 .org-seat{display:flex;gap:8px;align-items:center}
 .org-seat select,.org-seat input{flex:1;min-width:0}
 @media print{body.xwide{background:#fff}body.xwide .site-header,body.xwide #page-nav,body.xwide #status,body.xwide .org-tools,body.xwide #view-org .lede,body.xwide #me-line,body.xwide #fab,body.xwide footer{display:none!important}
@@ -483,7 +483,7 @@ body.xwide .wrap{max-width:1240px}
         orgWide.matches ? null : el("span", {class:"count"}, "· drag to move, pinch to zoom")), scroller);
       box.append(wrap);
       const edit = S.isAdmin && S.canWrite;
-      const chart = MZOrg.draw(holder, { levels: orgLevels(), offices: all }, { onClick: edit ? (id) => openOrgSheet(id) : null, onLevelClick: edit ? (id) => openOrgLevelSheet(id) : null });
+      const chart = MZOrg.draw(holder, { levels: orgLevels(), offices: all }, { openIds: O.openIds || (O.openIds = new Set()), onClick: edit ? (id) => openOrgSheet(id) : null, onLevelClick: edit ? (id) => openOrgLevelSheet(id) : null });
       var z = MZOrg.zoomer(scroller, chart, label, O);
     }
     if (S.isAdmin && O.err) wrap.append(el("p", {class:"count"}, "Couldn't read the Attendee List for names (" + O.err + "). You can still type names."));
@@ -523,6 +523,8 @@ body.xwide .wrap{max-width:1240px}
         seatBox.replaceChildren(...fields.map((f, i) => el("div", {class:"org-seat"}, el("span", {class:"count", style:"width:54px;flex:none"}, n > 1 ? `Seat ${i + 1}` : "Who"), f.node)));
       };
       seats.addEventListener("change", drawSeats); drawSeats();
+      const duties = el("textarea", {id:"o-duties", rows:"6", maxlength:"6000", placeholder:"One per line, e.g.\nPlans the Sunday School year\nFinds substitute teachers"});
+      duties.value = (o && o.duties || []).join("\n");
       const err = el("div", {class:"err", role:"alert"});
       const extra = [];
       if (o) {
@@ -545,7 +547,8 @@ body.xwide .wrap{max-width:1240px}
         const t = title.value.trim(); if (!t) { err.textContent = "Give the office a name."; return; }
         const people = fields.map(f => f.value());
         while (people.length && !people[people.length - 1]) people.pop();
-        const data = { title: t, level: level.value, parent: parent.value, line: "solid", color: color.value, seats: fields.length, people };
+        const dl = duties.value.split("\n").map(x => x.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim()).filter(Boolean).slice(0, 40);
+        const data = { title: t, level: level.value, parent: parent.value, line: "solid", color: color.value, seats: fields.length, people, duties: dl };
         try {
           if (o) {
             if (data.parent !== (o.parent || "")) data.order = orgKids(data.parent, all).length;
@@ -564,6 +567,8 @@ body.xwide .wrap{max-width:1240px}
         el("label", {for:"o-seats", style:"flex-direction:row;align-items:center;gap:10px"}, "How many people serve in it", seats),
         seatBox,
         O.names && O.names.length ? el("p", {class:"count", style:"margin:0"}, "Names come from the Attendee List in Master Information Lists. Pick “Someone else…” to type one.") : null,
+        el("label", {for:"o-duties"}, "Duties (job description)", duties),
+        el("p", {class:"count", style:"margin:-6px 0 0"}, "One duty per line. Anyone looking at the chart, here or on the website, can open the card to read them."),
         err, btns(close, o ? "Save" : "Add"), ...extra);
     });
   }

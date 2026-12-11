@@ -12,8 +12,9 @@ export default async (req, context) => {
   if (!s.docs["config/org"]) seedOrg(s);            // not opened in the app yet: show the starting chart (nothing is saved)
   const levels = (s.docs["config/org"]?.levels || []).map(l => ({ id: l.id, name: l.name }));
   const offices = Object.entries(s.docs).filter(([k]) => k.startsWith("org/")).map(([k, o]) => ({
-    id: k.slice(4), title: String(o.title || ""), level: o.level || "", parent: o.parent || "", line: o.line === "dashed" ? "dashed" : "solid",
-    color: o.color || "cream", seats: Math.max(1, Math.min(12, +o.seats || 1)), people: (o.people || []).map(String), order: +o.order || 0 }));
+    id: k.slice(4), title: String(o.title || ""), level: o.level || "", parent: o.parent || "", 
+    color: o.color || "cream", seats: Math.max(1, Math.min(12, +o.seats || 1)), people: (o.people || []).map(String),
+    duties: (Array.isArray(o.duties) ? o.duties : []).map(d => String(d).slice(0, 300)).filter(Boolean).slice(0, 40), order: +o.order || 0 }));
   return new Response(JSON.stringify({ levels, offices }), {
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=120" } });
 };
