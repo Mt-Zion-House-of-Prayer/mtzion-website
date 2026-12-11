@@ -5,6 +5,7 @@
 //   tuesday: {on, week, weekday, time, title, location} (the second regular meeting, default 3rd Tuesday); tueOverrides["YYYY-MM"] {date, time, location, skip}   (3rd Tuesday, no agenda)
 //   levents: other leadership events [{id, title, date, time, endTime, location, notes, repeat, until}]
 //     skips: ["YYYY-MM-DD", ...] dates of a repeating event that are skipped
+//     moves: {"YYYY-MM-DD" (the usual date): {date, time, endTime, location}} one date of a repeating event changed
 //     repeat: "" | weekly | 2weeks | monthly-nth (same weekday, e.g. 3rd Tuesday) | monthly-date; until: last date or ""
 //     (the same rules are in agenda/index.html, leventDates: keep them alike)
 import { mainDate, nthWeekday } from "./agenda.mjs";
@@ -63,8 +64,12 @@ export function leadershipEvents(m, fromYm, months) {
     const time = x.time || "19:00";
     out.push({ uid: `x-${x.id}`, title: x.title || TYPE_LABEL[x.type] || "Meeting", date: x.date, time, endTime: addMin(time, 90), location: x.location || "Church" });
   }
-  for (const e of m.levents || []) for (const date of leventDates(e, first, last)) if (!(e.repeat && (e.skips || []).includes(date)))
-    out.push({ uid: e.repeat ? `le-${e.id}-${date}` : `le-${e.id}`, title: e.title || "Leadership event", date, time: e.time || "", endTime: e.time ? (e.endTime || addMin(e.time, 60)) : "", location: e.location || "", notes: e.notes || "" });
+  for (const e of m.levents || []) for (const orig of leventDates(e, first, last)) if (!(e.repeat && (e.skips || []).includes(orig))) {
+    const mv = (e.repeat && (e.moves || {})[orig]) || {};
+    const date = mv.date || orig, time = mv.time != null ? mv.time : (e.time || "");
+    const endTime = time ? (mv.endTime || (mv.time ? "" : e.endTime) || addMin(time, 60)) : "";
+    out.push({ uid: e.repeat ? `le-${e.id}-${orig}` : `le-${e.id}`, title: e.title || "Leadership event", date, time, endTime, location: mv.location || e.location || "", notes: e.notes || "" });
+  }
   return out.sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
 }
 

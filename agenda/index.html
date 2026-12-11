@@ -1623,9 +1623,12 @@ details.fold:not([open]){gap:0}
     }
     for (const x of (S.meeting && S.meeting.extras) || []) if (x.date >= today && x.date < last)
       out.push({ kind: "extra", key: "x-" + x.id, extraId: x.id, title: x.title || gLabel(typeOf(x.type)), date: x.date, time: x.time || "19:00", location: x.location || "Church" });
-    for (const e of (S.meeting && S.meeting.levents) || []) for (const date of leventDates(e, today, last))
-      out.push({ kind: "event", key: "le-" + e.id + "-" + date, ev: e, title: e.title, date, time: e.time || "", location: e.location || "", repeats: repeatLabel(e),
-        skip: !!(e.repeat && (e.skips || []).includes(date)) });
+    for (const e of (S.meeting && S.meeting.levents) || []) for (const orig of leventDates(e, ymAdd(start, -1) + "-01", last)) {
+      const mv = (e.repeat && (e.moves || {})[orig]) || null, date = (mv && mv.date) || orig;
+      if (date < today) continue;
+      out.push({ kind: "event", key: "le-" + e.id + "-" + orig, ev: e, orig, title: e.title, date, time: mv && mv.time != null ? mv.time : (e.time || ""), location: (mv && mv.location) || e.location || "", repeats: repeatLabel(e),
+        skip: !!(e.repeat && (e.skips || []).includes(orig)), changed: !!mv });
+    }
     return out.sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
   }
   const nextTuesday = () => leadershipList(3).find(o => o.kind === "tue" && !o.skip) || null;
@@ -1638,11 +1641,11 @@ details.fold:not([open]){gap:0}
     for (const o of leadershipList(4)) {
       const mk = o.date.slice(0, 7), d = parseISO(o.date);
       if (mk !== lastMonth) { lastMonth = mk; wrap.append(el("div", { class: "cal-month" }, `${MONTHS[d.getMonth()]} ${d.getFullYear()}`)); list = el("ul", { class: "evts" }); wrap.append(list); }
-      const change = o.kind === "wed" ? () => openOccurrenceSheet(o) : o.kind === "tue" ? () => openTueSheet(o) : o.kind === "extra" ? () => openScheduleMeetingSheet(o) : () => openLeventSheet(o.ev, o.date);
+      const change = o.kind === "wed" ? () => openOccurrenceSheet(o) : o.kind === "tue" ? () => openTueSheet(o) : o.kind === "extra" ? () => openScheduleMeetingSheet(o) : () => openLeventSheet(o.ev, o.orig);
       list.append(el("li", { class: "evt" + (o.skip ? " skipped" : "") },
         el("span", { class: "when" }, `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()}`, el("br"), el("span", { style: "font-weight:500;color:var(--muted)" }, o.time ? niceTime(o.time) : "All day")),
         el("span", { class: "ttl", style: o.skip ? "text-decoration:line-through;color:var(--muted)" : null }, o.title),
-        el("span", { class: "sub" }, [o.location, o.skip ? (o.kind === "event" ? "Skipped this time" : "Skipped this month") : null, o.changed ? "Changed this month" : null, o.kind === "extra" ? "Meeting with an agenda" : null, o.repeats || null].filter(Boolean).join(" · ")),
+        el("span", { class: "sub" }, [o.location, o.skip ? (o.kind === "event" ? "Skipped this time" : "Skipped this month") : null, o.changed ? (o.kind === "event" ? "Changed this time" : "Changed this month") : null, o.kind === "extra" ? "Meeting with an agenda" : null, o.repeats || null].filter(Boolean).join(" · ")),
         el("div", { class: "actions" }, el("button", { type: "button", onclick: change }, o.kind === "event" ? "Edit" : "Change"))));
     }
     const m = S.meeting || {}, t = tueCfg();
@@ -1745,7 +1748,8 @@ details.fold:not([open]){gap:0}
         if (!date.value) { err.textContent = "Pick the date."; return; }
         if (repeat.value && until.value && until.value < date.value) { err.textContent = "The Until date is before the first date."; return; }
         const x = { id: e ? e.id : newDocId(), title: title.value.trim(), date: date.value, time: allDay.checked ? "" : time.value, endTime: allDay.checked ? "" : end.value, location: loc.value.trim(), notes: notes.value.trim(),
-          repeat: repeat.value, until: repeat.value ? until.value : "", skips: repeat.value && e && e.repeat === repeat.value && e.date === date.value ? (e.skips || []) : [] };
+          repeat: repeat.value, until: repeat.value ? until.value : "", skips: repeat.value && e && e.repeat === repeat.value && e.date === date.value ? (e.skips || []) : [],
+          moves: repeat.value && e && e.repeat === repeat.value && e.date === date.value ? (e.moves || {}) : {} };
         const all = list().filter(y => y.id !== x.id); all.push(x);
         try { await saveMeetingConfig({ levents: all }); close(); toast("Saved. It's on the leadership calendar."); } catch (x2) { err.textContent = writeError(x2); }
       },
@@ -1755,12 +1759,14 @@ details.fold:not([open]){gap:0}
         untilBox,
         e && e.repeat ? el("p", { class: "count", style: "margin:0" }, "Changes here apply to every date it repeats. Deleting removes them all.") : null,
         e && e.repeat && when ? (() => {
-          const skipped = (e.skips || []).includes(when);
+          const skipped = (e.skips || []).includes(when), mv = (e.moves || {})[when];
           return el("div", { class: "notice", style: "display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap" },
-            el("span", null, skipped ? `${longDate(when)} is skipped.` : `Just ${longDate(when)}:`),
+            el("span", null, skipped ? `${longDate(when)} is skipped.` : mv ? `Usually ${longDate(when)}; this time ${longDate(mv.date || when)}${mv.time ? " at " + niceTime(mv.time) : ""}.` : `Just ${longDate(when)}:`),
+            skipped ? null : el("button", { type: "button", onclick: () => { close(); openLeventMoveSheet(e, when); } }, "Change just this date"),
             el("button", { type: "button", onclick: async () => {
               const skips = skipped ? (e.skips || []).filter(d => d !== when) : [...new Set([...(e.skips || []), when])].sort();
-              const all = list().map(y => y.id === e.id ? { ...y, skips } : y);
+              const moves = { ...(e.moves || {}) }; delete moves[when];
+              const all = list().map(y => y.id === e.id ? { ...y, skips, moves } : y);
               try { await saveMeetingConfig({ levents: all }); close(); toast(skipped ? "Back on the calendar" : "Skipped. It's off everyone's phone for that date."); } catch (x) { err.textContent = writeError(x); }
             } }, skipped ? "Bring this date back" : "Skip this date"));
         })() : null,
@@ -1771,6 +1777,40 @@ details.fold:not([open]){gap:0}
         err,
         el("div", { class: "btns", style: "justify-content:space-between" },
           e ? el("button", { type: "button", class: "danger", onclick: async () => { try { await saveMeetingConfig({ levents: list().filter(y => y.id !== e.id) }); close(); toast("Removed from the leadership calendar"); } catch (x) { err.textContent = writeError(x); } } }, "Delete") : el("span"),
+          el("span", { style: "display:flex;gap:10px" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, "Save"))));
+    });
+  }
+
+  // One date of a repeating leadership event, moved or changed; stored in levents[].moves[<usual date>]
+  function openLeventMoveSheet(e, when) {
+    const mv = (e.moves || {})[when] || {};
+    openSheet(`Just ${longDate(when)}`, (close) => {
+      const date = el("input", { id: "lm-date", type: "date", value: mv.date || when });
+      const time = el("input", { id: "lm-time", type: "time", value: mv.time != null ? mv.time : (e.time || "") });
+      const end = el("input", { id: "lm-end", type: "time", value: mv.time != null ? (mv.endTime || "") : (e.endTime || "") });
+      const loc = el("input", { id: "lm-loc", value: mv.location || e.location || "", maxlength: "200" });
+      const err = el("div", { class: "err", role: "alert" });
+      const list = () => ((S.meeting && S.meeting.levents) || []).slice();
+      const save = async (moves, msg) => {
+        try { await saveMeetingConfig({ levents: list().map(y => y.id === e.id ? { ...y, moves } : y) }); close(); toast(msg); } catch (x) { err.textContent = writeError(x); }
+      };
+      return form(async () => {
+        if (!date.value) { err.textContent = "Pick the date."; return; }
+        const x = {};
+        if (date.value !== when) x.date = date.value;
+        if (e.time && time.value !== e.time || (e.time && end.value !== (e.endTime || ""))) { x.time = time.value; x.endTime = end.value; }
+        if (loc.value.trim() && loc.value.trim() !== (e.location || "")) x.location = loc.value.trim();
+        const moves = { ...(e.moves || {}) };
+        if (Object.keys(x).length) moves[when] = x; else delete moves[when];
+        await save(moves, "Saved. Only that date changed.");
+      },
+        el("p", { class: "count", style: "margin:0" }, `${e.title} is usually ${longDate(when)}${e.time ? " at " + niceTime(e.time) : ""}. Changes here are for that one time; the rest stay the same.`),
+        el("label", { for: "lm-date" }, "Date", date),
+        e.time ? el("div", { class: "row2" }, el("label", { for: "lm-time" }, "Starts", time), el("label", { for: "lm-end" }, "Ends (optional)", end)) : null,
+        el("label", { for: "lm-loc" }, "Where", loc),
+        err,
+        el("div", { class: "btns", style: "justify-content:space-between" },
+          (e.moves || {})[when] ? el("button", { type: "button", onclick: () => { const moves = { ...(e.moves || {}) }; delete moves[when]; save(moves, "Back to the usual"); } }, "Put it back to usual") : el("span"),
           el("span", { style: "display:flex;gap:10px" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, "Save"))));
     });
   }
