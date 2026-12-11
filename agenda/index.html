@@ -1603,18 +1603,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       el("div", {class:"sec-head"}, el("h2", null, "Upcoming meetings")),
       el("div", {class:"table-scroll"}, el("table", {class:"up"}, tbody))));
 
-    const m = S.meeting || {};
-    const regular = el("section", {class:"card", style:"border-top-width:1px"},
-      el("h3", {style:"font-size:18px;margin-bottom:10px"}, "Leadership meeting"),
-      el("dl", {class:"facts", style:"margin:0;padding:0;border:0"},
-        el("div", null, el("dt", null, "Meets"), el("dd", null, `${patternLabel(mainPattern().week, mainPattern().weekday)} of the month · ${niceTime(m.regularTime || "19:00")}`)),
-        el("div", null, el("dt", null, "Location"), el("dd", null, m.location || "Church")),
-        el("div", null, el("dt", null, "Chairman"), el("dd", null, m.chairman || "—")),
-        el("div", null, el("dt", null, "Minutes"), el("dd", null, m.minutes || "—"))));
-    if (S.isAdmin) regular.append(el("div", {style:"margin-top:12px;display:flex;gap:20px;flex-wrap:wrap"},
-      el("button", {class:"link", type:"button", onclick:openMeetingSheet}, "Edit regular schedule"),
-      el("a", {href:"#team", style:"font-weight:600;font-size:15px;text-decoration:none;padding:4px 0"}, "People & access")));
-    wrap.append(regular);
+    wrap.append(leadershipFacts());
     return wrap;
   }
 
@@ -2408,58 +2397,87 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
         : canManage(gid) ? "You're the chairman, so you can change the members and the schedule. The leadership team picks the chairman." : "Only the chairman or the leadership team can change the group."), groupFacts(gid));
       box.append(wrap); return;
     }
-    if (S.isAdmin) wrap.append(el("p", {class:"lede"}, "To add people or choose who can open which page, go to ", el("a", {href:"#team"}, "People"), "."));
-
-    // meeting roles
-    const canEdit = S.isAdmin && S.canWrite;
-    const roleCell = (key, label) => {
-      const id = `role-${key}`;
-      if (!canEdit) return el("div", null, el("label", null, label), el("div", {class:"ro"}, (S.meeting && S.meeting[key]) || "—"));
-      const sel = nameField(id, S.meeting && S.meeting[key], "—");
-      sel.addEventListener("change", () => write(saveMeetingConfig({ [key]: sel.value })).then(() => toast(`${label} saved`)));
-      return el("label", {for:id}, label, sel);
-    };
-    wrap.append(el("section", {class:"step"},
-      el("div", {class:"sec-head"}, el("h2", null, "Meeting roles")),
-      el("p", {class:"lede"}, "The chairman starts and adjourns the meeting. The minutes taker types the notes. Everyone else can open the meeting and follow along. Admins can step in for either. To use someone else for one month, tap ••• beside that meeting."),
-      el("div", {class:"sun"}, roleCell("chairman", "Chairman"), roleCell("minutes", "Minutes"))));
-
-    // default Sunday rotation: who usually has the message / moderates on the 1st..5th Sunday
-    const rot = (S.meeting && S.meeting.rotation) || {};
-    const rows = el("div", {class:"sched-list"});
-    ["1","2","3","4","5"].forEach((k) => {
-      const r = rot[k] || {};
-      const cell = (key, label) => {
-        const id = `rot-${key}-${k}`;
-        if (!canEdit) return el("div", null, el("label", null, label), el("div", {class:"ro"}, r[key] || "—"));
-        const sel = nameOrOther(id, r[key], (v) => setRotation(k, key, v));
-        return el("label", {for:id}, label, sel);
-      };
-      rows.append(el("div", {class:"sun"}, el("div", {class:"d"}, `${ORD[+k]} Sunday${k === "5" ? " (when there is one)" : ""}`), cell("message", "Message"), cell("moderator", "Moderator")));
-    });
-    wrap.append(el("section", {class:"step", style:"margin-top:14px"},
-      el("div", {class:"sec-head"}, el("h2", null, "Default Sunday rotation")),
-      el("p", {class:"lede"}, "Who usually brings the message and moderates on each Sunday of the month. When you plan a month, every Sunday starts with these names, and you change only the ones that don't work."),
-      rows));
-    if (S.isAdmin) {
-      const em = el("input", {type:"checkbox", id:"email-minutes", checked: !!(S.meeting && S.meeting.emailMinutes), style:"width:22px;height:22px;accent-color:var(--accent)"});
-      em.addEventListener("change", () => write(saveMeetingConfig({ emailMinutes: em.checked })));
-      wrap.append(el("section", {class:"card", style:"border-top-width:1px;margin-top:14px"},
-        el("h3", {style:"font-size:18px;margin-bottom:8px"}, "Email"),
-        S.emailReady
-          ? el("label", {for:"email-minutes", style:"flex-direction:row;align-items:center;gap:10px"}, em, "Email the minutes to the team after each meeting")
-          : el("p", {class:"lede"}, "Email isn't set up yet, so invites are links you copy and send yourself, and no to-do emails or reminders go out. Setup steps are in apps-script/Agenda.gs.")));
-    }
+    wrap.append(el("p", {class:"lede"}, "The leadership team is everyone marked Leadership under ", el("a", {href:"#team"}, "People"), ". Everything else about the meeting is set here."), leadershipFacts());
     box.append(wrap);
   }
-  const ORD = ["", "1st", "2nd", "3rd", "4th", "5th"];
-  let rotChain = Promise.resolve();
-  function setRotation(k, key, value) {
-    const m = S.meeting || {};
-    const rotation = JSON.parse(JSON.stringify(m.rotation || {}));
-    rotation[k] = { ...(rotation[k] || {}), [key]: value };
-    rotChain = rotChain.then(() => saveMeetingConfig({ rotation })).then(() => toast("Default saved"), (x) => toast(writeError(x)));
+  // Leadership's summary card, laid out like the other groups'
+  function leadershipFacts() {
+    const m = S.meeting || {}, t = tueCfg(), rot = m.rotation || {};
+    const sundays = ["1","2","3","4","5"].filter(k => rot[k] && (rot[k].message || rot[k].moderator)).length;
+    const box = el("section", {class:"card", style:"border-top-width:1px"},
+      el("h3", {style:"font-size:18px;margin-bottom:10px"}, "Leadership meeting"),
+      el("dl", {class:"facts", style:"margin:0;padding:0;border:0"},
+        el("div", null, el("dt", null, "Meets"), el("dd", null, `${patternLabel(mainPattern().week, mainPattern().weekday)} of the month · ${niceTime(m.regularTime || "19:00")} · ${m.location || "Church"}`)),
+        el("div", null, el("dt", null, "Second meeting"), el("dd", null, t.on === false ? "None" : `${tueLabel()} · ${niceTime(t.time)} · ${t.location} · “${t.title}”, no agenda`)),
+        el("div", null, el("dt", null, "Chairman"), el("dd", null, m.chairman || "—")),
+        el("div", null, el("dt", null, "Minutes"), el("dd", null, m.minutes || "—")),
+        el("div", null, el("dt", null, "Members"), el("dd", null, leaders().join(", ") || "—")),
+        el("div", null, el("dt", null, "Attendance"), el("dd", null, "Check off who's there")),
+        el("div", null, el("dt", null, "Sunday rotation"), el("dd", null, sundays ? `Defaults set for ${plural(sundays, "Sunday")} of the month` : "No defaults yet")),
+        el("div", null, el("dt", null, "Minutes email"), el("dd", null, !S.emailReady ? "Email isn't set up" : m.emailMinutes ? "Sent to the team after each meeting" : "Off"))));
+    if (S.isAdmin && S.canWrite) box.append(el("div", {style:"margin-top:12px;display:flex;gap:20px;flex-wrap:wrap"},
+      el("button", {class:"link", type:"button", onclick: openLeadershipSheet}, "Change the group"),
+      el("a", {href:"#team", style:"font-weight:600;font-size:15px;text-decoration:none;padding:4px 0"}, "People & access")));
+    return box;
   }
+  // Every leadership default in one sheet: schedule, roles, the second meeting, the Sunday rotation, email.
+  function openLeadershipSheet() {
+    const m = S.meeting || {}, t = tueCfg(), rot = m.rotation || {};
+    openSheet("Change the leadership meeting", (close) => {
+      const sec = (title, ...kids) => el("div", {style:"display:flex;flex-direction:column;gap:12px"}, el("h4", {style:"margin:8px 0 0;font-size:17px"}, title), ...kids);
+      const chk = (id, on) => el("input", {id, type:"checkbox", checked: on, style:"width:22px;height:22px;accent-color:var(--accent)"});
+      const pat = patternField("l-pat", mainPattern().week, mainPattern().weekday);
+      const time = el("input", {id:"l-time", type:"time", value: m.regularTime || "19:00"});
+      const place = placeField("l-loc", m.location);
+      const chair = nameField("l-chair", m.chairman, "Choose", leaders()), mins = nameField("l-min", m.minutes, "Choose", leaders());
+      const tOn = chk("l-t-on", t.on !== false);
+      const tPat = patternField("l-t-pat", t.week, t.weekday);
+      const tTitle = el("input", {id:"l-t-title", value: t.title, maxlength:"80"});
+      const tTime = el("input", {id:"l-t-time", type:"time", value: t.time});
+      const tPlace = placeField("l-t-loc", t.location);
+      const tBox = el("div", {style:"display:flex;flex-direction:column;gap:12px", hidden: !tOn.checked},
+        el("label", {for:"l-t-pat-week"}, "Meets on the", tPat.node, el("span", {class:"count"}, "of every month")),
+        el("label", {for:"l-t-title"}, "Name on the calendar", tTitle),
+        el("div", {class:"row2"}, el("label", {for:"l-t-time"}, "Time", tTime), el("label", {for:"l-t-loc"}, "Usually at", tPlace.node)));
+      tOn.addEventListener("change", () => { tBox.hidden = !tOn.checked; });
+      // Sunday rotation: a leader, or someone else typed in
+      const who = (id, cur) => {
+        const names = leaders(), custom = !!cur && !names.includes(cur);
+        const sel = el("select", {id}, el("option", {value:""}, "—"), names.map(n => el("option", {value:n, selected: n === cur}, n)), el("option", {value:"__other", selected: custom}, "Someone else…"));
+        const other = el("input", {id: id + "-other", value: custom ? cur : "", placeholder:"Type a name", maxlength:"80", hidden: !custom, "aria-label":"Name"});
+        sel.addEventListener("change", () => { other.hidden = sel.value !== "__other"; if (!other.hidden) other.focus(); });
+        return { node: el("div", {style:"display:flex;flex-direction:column;gap:6px"}, sel, other), value: () => sel.value === "__other" ? other.value.trim() : sel.value };
+      };
+      const rows = ["1","2","3","4","5"].map(k => ({ k, msg: who(`l-rot-m-${k}`, rot[k]?.message || ""), mod: who(`l-rot-d-${k}`, rot[k]?.moderator || "") }));
+      const email = chk("l-email", !!m.emailMinutes);
+      const err = el("div", {class:"err", role:"alert"});
+      return form(async () => {
+        if (tOn.checked && !tTime.value) { err.textContent = "Pick a time for the second meeting."; return; }
+        const rotation = {}; for (const r of rows) { const v = { message: r.msg.value(), moderator: r.mod.value() }; if (v.message || v.moderator) rotation[r.k] = v; }
+        try {
+          await saveMeetingConfig({ week: pat.week(), weekday: pat.weekday(), regularTime: time.value || "19:00", location: place.value(), chairman: chair.value, minutes: mins.value,
+            tuesday: { ...tueCfg(), on: tOn.checked, week: tPat.week(), weekday: tPat.weekday(), title: tTitle.value.trim() || TUE_DEFAULT.title, time: tTime.value || t.time, location: tPlace.value() },
+            rotation, emailMinutes: email.checked });
+          close(); toast("Saved");
+        } catch (x) { err.textContent = writeError(x); }
+      },
+        sec("Regular meeting",
+          el("p", {class:"count", style:"margin:0"}, "With the agenda and minutes. Changing the day changes every month from now on; to move or skip one month, use ••• beside it on the Meeting tab."),
+          el("label", {for:"l-pat-week"}, "Meets on the", pat.node, el("span", {class:"count"}, "of every month")),
+          el("div", {class:"row2"}, el("label", {for:"l-time"}, "Time", time), el("label", {for:"l-loc"}, "Usually at", place.node)),
+          el("div", {class:"row2"}, el("label", {for:"l-chair"}, "Chairman", chair), el("label", {for:"l-min"}, "Minutes", mins))),
+        sec("Second meeting",
+          el("label", {for:"l-t-on", style:"flex-direction:row;align-items:center;gap:10px"}, tOn, "We also meet a second time each month (no agenda)"),
+          tBox),
+        sec("Default Sunday rotation",
+          el("p", {class:"count", style:"margin:0"}, "Who usually brings the message and moderates on each Sunday of the month. Planning a month starts from these names."),
+          el("div", {class:"sched-list"}, rows.map(r => el("div", {class:"sun"}, el("div", {class:"d"}, `${ORD[+r.k]} Sunday${r.k === "5" ? " (when there is one)" : ""}`),
+            el("label", {for:`l-rot-m-${r.k}`}, "Message", r.msg.node), el("label", {for:`l-rot-d-${r.k}`}, "Moderator", r.mod.node))))),
+        S.emailReady ? sec("Email", el("label", {for:"l-email", style:"flex-direction:row;align-items:center;gap:10px"}, email, "Email the minutes to the team after each meeting")) : null,
+        err, btns(close, "Save"));
+    });
+  }
+  const ORD = ["", "1st", "2nd", "3rd", "4th", "5th"];
   async function teamCall(action, data) {
     const r = await api(action, data);
     applyServer(r);
