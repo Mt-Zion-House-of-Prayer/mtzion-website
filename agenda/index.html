@@ -466,7 +466,7 @@ body.xwide .wrap{max-width:1240px}
     const all = orgAll();
     const wrap = el("div", {style:"display:flex;flex-direction:column;gap:16px"});
     const used = new Set(all.map(o => o.color || "cream"));
-    wrap.append(el("p", {class:"lede", style:"margin:0"}, S.isAdmin ? "How the church is organized. Tap an office to change it, fill a seat or move it under someone else." : "How the church is organized and who serves where."),
+    wrap.append(el("p", {class:"lede", style:"margin:0"}, S.isAdmin ? "How the church is organized. Tap an office to change it, fill a seat or move it under someone else. Tap a level's name on the left to rename it, add a level or move it." : "How the church is organized and who serves where."),
       el("div", {class:"org-key"}, ORG_COLORS.filter(([c]) => used.has(c)).map(([c, n]) => el("span", null, el("i", {class:"c-" + c}), n)),
         el("span", null, el("i", {style:"border:0;border-top:1.5px solid #8f8f8f;border-radius:0;height:0;width:22px"}), "Reports to"),
         el("span", null, el("i", {style:"border:0;border-top:1.5px dashed #8f8f8f;border-radius:0;height:0;width:22px"}), "Works alongside")));
@@ -484,7 +484,8 @@ body.xwide .wrap{max-width:1240px}
         el("button", {type:"button", onclick:() => z.fit()}, "Fit"), label,
         orgWide.matches ? null : el("span", {class:"count"}, "· drag to move, pinch to zoom")), scroller);
       box.append(wrap);
-      const chart = MZOrg.draw(holder, { levels: orgLevels(), offices: all }, { onClick: S.isAdmin && S.canWrite ? (id) => openOrgSheet(id) : null });
+      const edit = S.isAdmin && S.canWrite;
+      const chart = MZOrg.draw(holder, { levels: orgLevels(), offices: all }, { onClick: edit ? (id) => openOrgSheet(id) : null, onLevelClick: edit ? (id) => openOrgLevelSheet(id) : null });
       var z = MZOrg.zoomer(scroller, chart, label, O);
     }
     if (S.isAdmin && O.err) wrap.append(el("p", {class:"count"}, "Couldn't read the Attendee List for names (" + O.err + "). You can still type names."));
@@ -500,7 +501,7 @@ body.xwide .wrap{max-width:1240px}
     sel.addEventListener("change", () => { other.hidden = sel.value !== "__other"; if (!other.hidden) other.focus(); });
     return { node: el("div", {style:"display:flex;flex-direction:column;gap:6px;flex:1;min-width:0"}, sel, other), value: () => sel.value === "__other" ? other.value.trim() : sel.value };
   }
-  function openOrgSheet(id, parentFor) {
+  function openOrgSheet(id, parentFor, levelFor) {
     const all = orgAll(), o = id ? all.find(x => x.id === id) : null;
     if (id && !o) return;
     const parent0 = o ? (o.parent || "") : (parentFor || "");
@@ -508,7 +509,7 @@ body.xwide .wrap{max-width:1240px}
     openSheet(o ? "Change this office" : "Add an office", (close) => {
       const title = el("input", {id:"o-title", value: o ? o.title : "", maxlength:"80", placeholder:"e.g. Sunday School Superintendent"});
       const levels = orgLevels();
-      const level = el("select", {id:"o-level"}, levels.map(l => el("option", {value:l.id, selected: l.id === (o ? o.level : (levels[2] || levels[0] || {}).id)}, l.name)));
+      const level = el("select", {id:"o-level"}, levels.map(l => el("option", {value:l.id, selected: l.id === (o ? o.level : levelFor || (levels[2] || levels[0] || {}).id)}, l.name)));
       const banned = o ? new Set([o.id, ...orgDescendants(o.id, all)]) : new Set();
       const parent = el("select", {id:"o-parent"}, el("option", {value:""}, "Nobody (top of the chart)"),
         all.filter(x => !banned.has(x.id)).sort((a, b) => orgLabel(a).localeCompare(orgLabel(b))).map(x => el("option", {value:x.id, selected: x.id === parent0}, orgLabel(x))));
@@ -579,6 +580,35 @@ body.xwide .wrap{max-width:1240px}
       for (const k of kids) await write(S.db.doc("org/" + k.id).update({ parent: o.parent || "" }));
       await write(S.db.doc("org/" + o.id).delete());
       toast("Removed");
+    });
+  }
+  // One level (band): rename, move it up or down, add an office in it, add a level below it, or remove it when it's empty.
+  function openOrgLevelSheet(lid) {
+    const levels = orgLevels(), i = levels.findIndex(l => l.id === lid), lv = levels[i];
+    if (!lv) return;
+    const roles = orgAll().filter(o => o.level === lid);
+    const save = (list) => S.db.doc("config/org").update({ levels: list });
+    openSheet("Change this level", (close) => {
+      const name = el("input", {id:"lv-name", value: lv.name, maxlength:"60"});
+      const err = el("div", {class:"err", role:"alert"});
+      const move = async (d) => { const list = levels.slice(); [list[i], list[i + d]] = [list[i + d], list[i]]; close(); await write(save(list)); toast("Moved"); };
+      return form(async () => {
+        const n = name.value.trim(); if (!n) { err.textContent = "Give the level a name."; return; }
+        try { await save(levels.map(l => l.id === lid ? { ...l, name: n } : l)); close(); toast("Saved"); } catch (x) { err.textContent = writeError(x); }
+      },
+        el("label", {for:"lv-name"}, "Level name", name),
+        el("p", {class:"count", style:"margin:0"}, roles.length ? `${plural(roles.length, "role")} in this level: ${roles.map(r => r.title).join(", ")}. The band grows and shrinks with them.` : "No roles in this level yet. The band stays thin until you add one."),
+        err, btns(close, "Save"),
+        el("div", {style:"display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:14px"},
+          el("button", {type:"button", disabled: i <= 0, onclick:() => move(-1)}, "↑ Move up"),
+          el("button", {type:"button", disabled: i >= levels.length - 1, onclick:() => move(1)}, "↓ Move down"),
+          el("button", {type:"button", onclick:() => { close(); openOrgSheet(null, "", lid); }}, "+ Add a role in this level"),
+          el("button", {type:"button", onclick: async () => {
+            const nid = "lv" + Date.now().toString(36), list = levels.slice(); list.splice(i + 1, 0, { id: nid, name: "New level" });
+            close(); await write(save(list)); openOrgLevelSheet(nid);
+          }}, "+ Add a level below"),
+          el("button", {type:"button", class:"danger", disabled: roles.length > 0 || levels.length < 2, title: roles.length ? "Move its roles to another level first" : "",
+            onclick:() => { close(); confirmSheet(`Remove ${lv.name}?`, "The band comes off the chart.", "Remove", async () => { await write(save(levels.filter(l => l.id !== lid))); toast("Removed"); }); }}, "Remove level")));
     });
   }
   function openOrgLevelsSheet() {

@@ -137,6 +137,7 @@ Test locally without R2: `AGENDA_LOCAL_DIR=/tmp/agenda ADMIN_PASSWORD=x netlify 
 - It's the structure only. The "Current Offices" sheet tab tracks terms/history and is deliberately NOT linked (Austin's decision).
 - Seat names: dropdown from the "Attendee List" column of the "Attendee/Member List" tab (Apps Script `people-list`, read only, deployed as version 7) plus leaders/team, or typed.
 - Public view-only page `leadership.html` (menu: Beliefs › Leadership) reads `GET /api/org-chart` (`netlify/functions/org-chart.mjs`): offices + names only.
+- Leaders tap a level name on the chart to rename it, move it, add a role in it, add a level below, or remove it (only when empty). Bands size to their roles.
 - Both draw the full chart; phones start shrunk to fit with − / + / Fit and pinch zoom (CSS `zoom`), drag to move.
 
 ### Meeting groups (Dec 2026)

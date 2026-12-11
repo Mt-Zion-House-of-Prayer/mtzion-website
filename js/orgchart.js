@@ -11,7 +11,9 @@
 .mzo{position:relative;display:grid;column-gap:12px;row-gap:0;width:max-content;font-family:inherit;color:#262626}
 .mzo-band{z-index:0;border-radius:0}
 .mzo-band.b0{background:#f1f2f4}.mzo-band.b1{background:#e2e5e9}.mzo-band.b2{background:#d3d8de}.mzo-band.b3{background:linear-gradient(#c5cbd3,#9aa1ab)}.mzo-band.b4{background:#b9c0c9}
-.mzo-lbl{z-index:2;align-self:start;padding:18px 10px 0 16px;font-weight:700;font-size:19px;line-height:1.2;color:#1f1f1f}
+.mzo-lbl{z-index:2;align-self:start;padding:18px 10px 16px 16px;font-weight:700;font-size:19px;line-height:1.2;color:#1f1f1f;text-align:left;background:none;border:0;box-shadow:none;text-transform:none;letter-spacing:0;font-family:inherit}
+button.mzo-lbl{cursor:pointer}button.mzo-lbl:hover{color:#9c3f2b;text-decoration:underline}
+.mzo-lbl .n{display:block;font-weight:500;font-size:12px;color:rgb(0 0 0 / .45);margin-top:4px}
 .mzo svg{position:absolute;left:0;top:0;z-index:1;pointer-events:none;overflow:visible}
 .mzo-card{z-index:3;align-self:start;justify-self:center;width:136px;box-sizing:border-box;margin:16px 0;border:1px solid rgb(0 0 0 / .35);border-radius:4px;padding:9px 8px;text-align:center;
   box-shadow:0 1px 2px rgb(0 0 0 / .08);font:inherit;color:#262626;line-height:1.25;text-transform:none;letter-spacing:0;min-height:0;display:block}
@@ -67,7 +69,11 @@ button.mzo-card:hover{box-shadow:0 0 0 2px #9c3f2b;color:#262626}
     bands.forEach((name, i) => {
       const r = `${rowStart[i]} / span ${rowsIn[i]}`;
       const b = mk("div", "mzo-band b" + Math.min(i, 4)); b.style.gridRow = r; b.style.gridColumn = "1 / -1"; grid.append(b);
-      const l = mk("div", "mzo-lbl", name); l.style.gridRow = `${rowStart[i]}`; l.style.gridColumn = "1"; grid.append(l);
+      const lv = levels[i], count = all.filter(o => lvOf(o) === i).length;
+      const l = mk(opts.onLevelClick && lv ? "button" : "div", "mzo-lbl", name);
+      if (opts.onLevelClick && lv) { l.type = "button"; l.title = "Change this level"; l.addEventListener("click", () => opts.onLevelClick(lv.id)); }
+      if (opts.onLevelClick) l.append(mk("span", "n", count ? count + (count === 1 ? " role" : " roles") : "No roles yet"));
+      l.style.gridRow = `${rowStart[i]} / span ${rowsIn[i]}`; l.style.gridColumn = "1"; grid.append(l);
     });
     const cards = {};
     for (const o of all) {
