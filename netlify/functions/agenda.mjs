@@ -16,7 +16,7 @@ import {
   readUsers, changeUsers, publicTeam, checkPinFormat, setPin, pinMatches, newInvite, findByInvite,
   sessionCookie, clearCookie, readSession, readState, changeState, scriptReady, callScript, sendEmail,
   setDeployContext, PAGES, pagesOf, can, isLeader, leaderNames, firstWednesday, calToken,
-  gidOf, myGroups, groupName, migrateGroups, seedOrg, linkOrgSheet, orgSheet, setOrgDuties, logSchedule, scheduleLog, RECORD_TABS,
+  gidOf, myGroups, groupName, migrateGroups, seedOrg, linkOrgSheet, orgSheet, setOrgDuties, logSchedule, scheduleLog,
 } from "../lib/agenda.mjs";
 
 export const config = { path: "/api/agenda" };
@@ -193,24 +193,6 @@ export default async (req, context) => {
 
     // ---------- Records: the Sunday schedule (the year tabs of Master Information Lists) ----------
     // Reads a year; writes only the cells someone changed (each change logged in sched-log.json).
-    // The other tabs open to the app (RECORD_TABS): read whole, written one cell at a time (logged too).
-    if (action === "tab-read" || action === "tab-set") {
-      need("records");
-      const tab = String(body.tab || "");
-      if (!RECORD_TABS.includes(tab)) throw new HttpError(400, "That tab isn't open to the app.");
-      if (action === "tab-read") return reply(await script({ kind: "tab-read", tab }));
-      const changes = (Array.isArray(body.changes) ? body.changes : []).slice(0, 40).map(c => ({ r: Math.floor(+c.r), c: Math.floor(+c.c), from: String(c.from ?? "").slice(0, 1000), to: String(c.to ?? "").slice(0, 1000) }))
-        .filter(c => c.r >= 0 && c.c >= 0 && c.r < 5000 && c.c < 60);
-      if (!changes.length) return reply({ ok: true, changed: [] });
-      if (!scriptReady()) throw new HttpError(503, "The church Google connection isn't set up yet.");
-      const ins = Number.isInteger(body.insertAfter) && body.insertAfter >= 0 && body.insertAfter < 5000 ? { insertAfter: body.insertAfter, anchor: String(body.anchor || "").slice(0, 5000) } : {};
-      const r = await callScript({ kind: "tab-set", tab, changes, ...ins });
-      if (r && r.conflict) return reply({ ok: false, conflict: true, conflicts: r.conflicts });
-      if (!r || !r.ok) throw new HttpError(502, `Google said: ${r?.error || "no answer"}. Try again.`);
-      const A1 = (rr, cc) => { let s = "", n = cc + 1; while (n) { s = String.fromCharCode(65 + (n - 1) % 26) + s; n = Math.floor((n - 1) / 26); } return s + (rr + 1); };
-      await logSchedule(me.name, tab, (r.changed || []).map(c => ({ tab, r: c.r, c: c.c, date: "", col: A1(c.r, c.c), before: c.before, after: c.after, label: String(body.label || "").slice(0, 120) })));
-      return reply(r);
-    }
     if (action.startsWith("sched-")) {
       need("records");
       const year = /^\d{4}$/.test(String(body.year || "")) ? String(body.year) : "";

@@ -77,8 +77,6 @@ function doPost(e) {
     if (req.kind === 'sched-read') return out_(schedRead_(req));
     if (req.kind === 'sched-set') return out_(schedSet_(req));
     if (req.kind === 'sched-new-year') return out_(schedNewYear_(req));
-    if (req.kind === 'tab-read') return out_(tabRead_(req));
-    if (req.kind === 'tab-set') return out_(tabSet_(req));
     return out_({ ok: false, error: 'unknown kind' });
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message || err) });
@@ -713,54 +711,3 @@ function schedNewYear_(req) {
   } finally { lock.releaseLock(); }
 }
 
-
-// ---------------------------------------------------------------- other tabs (Records page)
-// Only these tabs can be read or written from the app, one cell at a time (Pastor Care and Master Lists are left out).
-const RECORD_TABS_ = ['Baptism Records', 'Baby Dedication Records', 'Attendee/Member List', 'Current Offices', 'Job Descriptions'];
-function recordTab_(name) {
-  if (RECORD_TABS_.indexOf(String(name || '')) < 0) throw new Error('That tab is not open to the app.');
-  const sh = schedBook_().getSheetByName(name);
-  if (!sh) throw new Error('There is no "' + name + '" tab.');
-  return sh;
-}
-function tabRead_(req) {
-  const sh = recordTab_(req.tab);
-  const lastR = Math.max(1, sh.getLastRow()), lastC = Math.max(1, sh.getLastColumn());
-  const cells = sh.getRange(1, 1, lastR, lastC).getDisplayValues().map(function (r) { return r.map(function (v) { return String(v).trim(); }); });
-  return { ok: true, tab: req.tab, cells: cells };
-}
-// changes: [{r, c (0-based), from: what the app showed, to}]. Written only if every cell still holds `from`.
-// insertAfter (0-based row) + anchor (that row's text, as the app showed it): first adds a blank row right
-// below that row (same formatting and borders), so a new person can go in with their family.
-function tabSet_(req) {
-  const sh = recordTab_(req.tab);
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
-    if (req.insertAfter != null) {
-      const at = Math.floor(+req.insertAfter);
-      if (!(at >= 0 && at < sh.getMaxRows())) return { ok: false, error: 'bad row' };
-      const here = sh.getRange(at + 1, 1, 1, Math.max(1, sh.getLastColumn())).getDisplayValues()[0].map(function (v) { return String(v).trim(); }).join('\t').replace(/\t+$/, '');
-      if (here !== String(req.anchor || '').replace(/\t+$/, '')) return { ok: false, conflict: true, conflicts: [{ r: at, c: 0, now: here }] };
-      sh.insertRowAfter(at + 1);
-    }
-    const changes = (req.changes || []).slice(0, 40).filter(function (ch) { return ch.r >= 0 && ch.c >= 0 && ch.r < 5000 && ch.c < 60; });
-    const maxR = Math.max.apply(null, [1].concat(changes.map(function (ch) { return ch.r + 1; })));
-    const maxC = Math.max.apply(null, [1].concat(changes.map(function (ch) { return ch.c + 1; })));
-    if (sh.getMaxRows() < maxR) sh.insertRowsAfter(sh.getMaxRows(), maxR - sh.getMaxRows());
-    if (sh.getMaxColumns() < maxC) sh.insertColumnsAfter(sh.getMaxColumns(), maxC - sh.getMaxColumns());
-    const now = sh.getRange(1, 1, maxR, maxC).getDisplayValues();
-    const conflicts = [];
-    changes.forEach(function (ch) { const v = String(now[ch.r][ch.c]).trim(); if (v !== String(ch.from == null ? '' : ch.from).trim()) conflicts.push({ r: ch.r, c: ch.c, now: v }); });
-    if (conflicts.length) return { ok: false, conflict: true, conflicts: conflicts };
-    const done = [];
-    changes.forEach(function (ch) {
-      const to = String(ch.to == null ? '' : ch.to).trim().slice(0, 1000), from = String(now[ch.r][ch.c]).trim();
-      if (to === from) return;
-      // kept exactly as typed: formulas never run, and "8-2003" or "007" isn't turned into a date or a number
-      sh.getRange(ch.r + 1, ch.c + 1).setValue(/^[=+\-@]/.test(to) || /^[\d\s\/.\-:,()]+$/.test(to) ? "'" + to : to);
-      done.push({ r: ch.r, c: ch.c, before: from, after: to });
-    });
-    return { ok: true, changed: done };
-  } finally { lock.releaseLock(); }
-}
