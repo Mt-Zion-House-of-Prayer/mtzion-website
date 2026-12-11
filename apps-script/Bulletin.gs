@@ -11,10 +11,10 @@
  *                             automatically every Saturday evening (installTrigger).
  *                             Emails mtzhop@gmail.com what it posted, or what went wrong.
  *   previewBulletin()         shows what WOULD be posted, without posting (View -> Logs).
- *   fillBulletinFromSheet()   Fridays ~6 AM: fills the LEFT side for the coming Sunday from the
+ *   fillBulletinFromSheet()   Saturdays ~6 AM: fills the LEFT side for the coming Sunday from the
  *                             "Master Information Lists" spreadsheet (year tab only) and emails
  *                             mtzhop@gmail.com to review it. The right side is never touched.
- *   installTrigger()          one time: schedules the Friday fill and the Saturday post.
+ *   installTrigger()          one time: schedules the Saturday-morning fill and the Saturday-evening post.
  *
  * The right side of the bulletin (Dates to Remember, announcements, birthdays) and the
  * offering amount are NEVER read or sent - only the left column is parsed.
@@ -152,7 +152,7 @@ function buildLeft_(L, d) {
   txt(L, 'LAST SUNDAY OFFERING - ', { font: SANS, size: 11.5, before: 10 });
 }
 
-// ---------------------------------------------------------------- Friday: fill from the schedule sheet
+// ---------------------------------------------------------------- Saturday morning: fill from the schedule sheet
 // Reads ONLY the year tab (e.g. "2026") of the Master Information Lists spreadsheet -
 // never the member, baptism, or other tabs.
 
@@ -242,7 +242,7 @@ function fillBulletinFromSheet() {
       '\n\nOn Saturday evening the order of service is posted to the website automatically.');
   } catch (e) {
     MailApp.sendEmail(NOTIFY, 'Bulletin draft could NOT be filled from the spreadsheet',
-      'The Friday auto-fill did not run:\n\n  ' + e.message + '\n\nThe bulletin was not changed; fill it in by hand as usual.');
+      'The Saturday-morning auto-fill did not run:\n\n  ' + e.message + '\n\nThe bulletin was not changed; fill it in by hand as usual.');
     throw e;
   }
 }
@@ -441,7 +441,7 @@ function postBulletin() {
 function installTrigger() {
   ScriptApp.getProjectTriggers().filter(t => ['postBulletin', 'fillBulletinFromSheet'].includes(t.getHandlerFunction()))
     .forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('fillBulletinFromSheet').timeBased().onWeekDay(ScriptApp.WeekDay.FRIDAY).atHour(6).inTimezone('America/New_York').create();
+  ScriptApp.newTrigger('fillBulletinFromSheet').timeBased().onWeekDay(ScriptApp.WeekDay.SATURDAY).atHour(6).inTimezone('America/New_York').create();
   ScriptApp.newTrigger('postBulletin').timeBased().onWeekDay(ScriptApp.WeekDay.SATURDAY).atHour(20).inTimezone('America/New_York').create();
-  Logger.log('fillBulletinFromSheet: Fridays ~6 AM.  postBulletin: Saturdays ~8 PM (Eastern).');
+  Logger.log('fillBulletinFromSheet: Saturdays ~6 AM.  postBulletin: Saturdays ~8 PM (Eastern).');
 }

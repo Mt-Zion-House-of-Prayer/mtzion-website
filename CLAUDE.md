@@ -159,7 +159,7 @@ older than 3 months are pruned weekly by `.github/workflows/prune-bulletins.yml`
 (script.google.com, signed in as mtzhop). It builds a bulletin Google Doc whose
 left column is real text ("Label | Name" lines), and every Saturday ~8 PM reads
 ONLY that left column and POSTs it to `admin-post-bulletin` (admin password in
-the script's properties), then emails mtzhop@gmail.com what it posted. Every Friday ~6 AM,
+the script's properties), then emails mtzhop@gmail.com what it posted. Every Saturday ~6 AM,
 `fillBulletinFromSheet` fills the bulletin's LEFT side for the coming Sunday from the
 "Master Information Lists" spreadsheet (the year tab only, e.g. "2026" — never the
 member/baptism/etc. tabs; crossed-out names count as blank) and emails a "review it"
@@ -169,7 +169,7 @@ script in sync with the one in Google.
 
 **The bulletin Doc is hand-edited by Austin and is the source of truth for its layout.**
 The script must never rebuild, restyle, or re-template it: `createBulletinTemplate` is
-locked, and the Friday fill only swaps the names after each "Label |" (and the dates)
+locked, and the Saturday-morning fill only swaps the names after each "Label |" (and the dates)
 in place. Before any script change that depends on the Doc's wording or layout, look at
 the LIVE Doc (ask Austin to open it, or read it) rather than trusting the template code
 in this repo, which is out of date with his edits.
