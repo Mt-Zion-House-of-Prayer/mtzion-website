@@ -250,37 +250,16 @@ body.xwide .wrap{max-width:1240px}
 .org-key{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:14px}
 .org-key span{display:inline-flex;align-items:center;gap:6px}
 .org-key i{width:14px;height:14px;border-radius:4px;border:1px solid rgb(0 0 0 / .2);display:inline-block}
-.org-scroll{overflow:auto;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface);touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}
+.org-scroll{overflow:auto;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}
 @media (max-width:899px){.org-scroll{max-height:72vh}}
 .org-zoom{display:flex;gap:8px;align-items:center}
 .org-zoom button{min-width:44px;font-size:18px;padding:7px 12px}
 .org-zoom .count{margin-left:4px}
-.org-node{display:flex;flex-direction:column;align-items:stretch;min-width:0}
-.org-card{display:block;width:100%;text-align:left;font:inherit;border:1px solid rgb(0 0 0 / .22);border-radius:8px;padding:9px 11px;color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0 / .06);text-transform:none;letter-spacing:0;min-height:0}
-button.org-card{cursor:pointer}
-button.org-card:hover{box-shadow:0 0 0 2px var(--accent)}
-.org-card .lv{display:block;font:700 10px/1.2 var(--body);letter-spacing:.08em;text-transform:uppercase;color:rgb(0 0 0 / .45);margin-bottom:3px}
-.org-card .t{display:block;font-weight:700;font-size:15px;line-height:1.25}
-.org-card .p{display:block;font-weight:500;font-size:14px;line-height:1.35;margin-top:2px}
-.org-card .p.open{font-style:italic;color:rgb(0 0 0 / .45)}
-.c-cream{background:#f7f2e2}.c-green{background:#e6f0e3}.c-pink{background:#f8e6e6}.c-tan{background:#e6dfc8}.c-blue{background:#e3ebf5}.c-gray{background:#ecebe8}
-.org-list{display:flex;flex-direction:column;gap:10px;margin:10px 0 0 10px;padding-left:14px;border-left:1.5px solid #8f8f8f}
-.org-item{position:relative}
-.org-item::before{content:"";position:absolute;left:-14px;top:20px;width:12px;border-top:1.5px solid #8f8f8f}
-.org-item.dashed::before{border-top-style:dashed}
-.org-cols{display:flex;gap:14px;align-items:flex-start;justify-content:center;position:relative;padding-top:16px}
-.org-cols::before{content:"";position:absolute;top:0;left:50%;height:16px;border-left:1.5px solid #8f8f8f}
-.org-col{position:relative;flex:1 1 0;min-width:168px;padding-top:16px}
-.org-col::before{content:"";position:absolute;top:0;left:-7px;right:-7px;border-top:1.5px solid #8f8f8f}
-.org-col:first-child::before{left:50%}.org-col:last-child::before{right:50%}.org-col:only-child::before{display:none}
-.org-col::after{content:"";position:absolute;top:0;left:50%;height:16px;border-left:1.5px solid #8f8f8f}
-.org-col.dashed::after{border-left-style:dashed}
-.org-cols .org-card,.org-root.w > .org-node > .org-card{max-width:240px;margin:0 auto}
-.org-cols.one{padding-top:0}.org-cols.one::before{display:none}
+.org-key .c-cream{background:#f7f2e2}.org-key .c-green{background:#e8f1e6}.org-key .c-pink{background:#f9e9e9}.org-key .c-tan{background:#e6dfc8}.org-key .c-blue{background:#e3ebf5}.org-key .c-gray{background:#ecebe8}
 .org-seat{display:flex;gap:8px;align-items:center}
 .org-seat select,.org-seat input{flex:1;min-width:0}
 @media print{body.xwide{background:#fff}body.xwide .site-header,body.xwide #page-nav,body.xwide #status,body.xwide .org-tools,body.xwide #view-org .lede,body.xwide #me-line,body.xwide #fab,body.xwide footer{display:none!important}
-  body.xwide .wrap{max-width:none;padding:0}body.xwide .org-scroll{overflow:visible}body.xwide .org-card{break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+  body.xwide .wrap{max-width:none;padding:0}body.xwide .org-scroll{overflow:visible}body.xwide .mzo *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 .pages a{flex:none;font:700 14px/1 var(--body);letter-spacing:.03em;text-transform:uppercase;color:var(--text);text-decoration:none;padding:10px 0 12px;border-bottom:3px solid transparent;margin-bottom:-1px}
 .pages a[aria-current="page"]{color:var(--accent);border-bottom-color:var(--accent)}
 .pages .sm{display:none}
@@ -370,6 +349,7 @@ button.org-card:hover{box-shadow:0 0 0 2px var(--accent)}
 <div id="sheet-root"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+<script src="/js/orgchart.js"></script>
 <script>
 (() => {
   // ================= helpers =================
@@ -480,55 +460,10 @@ button.org-card:hover{box-shadow:0 0 0 2px var(--accent)}
   const orgPeople = () => [...new Set([...(O.names || []), ...leaders(), ...(S.teamList || []).map(m => m.name)])];
   let orgWide = matchMedia("(min-width: 900px)");
   orgWide.addEventListener?.("change", () => { O.zoom = null; renderOrg(); });
-  // Zoom: the whole chart is always drawn; on a phone it starts shrunk to fit and can be pinched or zoomed with − / +.
-  function orgZoomer(scroller, root, label) {
-    const natural = () => { const prev = root.style.zoom; root.style.zoom = 1; const w = root.scrollWidth; root.style.zoom = prev; return w; };
-    const fit = () => Math.max(0.15, Math.min(1, (scroller.clientWidth - 18) / natural()));
-    const apply = (z, cx, cy) => {
-      const old = O.zoom || 1; z = Math.max(0.15, Math.min(2, z)); O.zoom = z;
-      const ax = (scroller.scrollLeft + (cx ?? scroller.clientWidth / 2)) / old, ay = (scroller.scrollTop + (cy ?? scroller.clientHeight / 2)) / old;
-      root.style.zoom = z;
-      scroller.scrollLeft = ax * z - (cx ?? scroller.clientWidth / 2); scroller.scrollTop = ay * z - (cy ?? scroller.clientHeight / 2);
-      label.textContent = Math.round(z * 100) + "%";
-    };
-    requestAnimationFrame(() => {   // keep the zoom and place across refreshes
-      const z = O.zoom ?? fit(); O.zoom = z; root.style.zoom = z; label.textContent = Math.round(z * 100) + "%";
-      scroller.scrollLeft = O.sl || 0; scroller.scrollTop = O.st || 0;
-    });
-    scroller.addEventListener("scroll", () => { O.sl = scroller.scrollLeft; O.st = scroller.scrollTop; }, {passive:true});
-    let pinch = null;
-    const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-    scroller.addEventListener("touchstart", e => { if (e.touches.length === 2) { const r = scroller.getBoundingClientRect(); pinch = { d: dist(e.touches), z: O.zoom || 1, cx: (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, cy: (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top }; } }, {passive:true});
-    scroller.addEventListener("touchmove", e => { if (pinch && e.touches.length === 2) { e.preventDefault(); apply(pinch.z * dist(e.touches) / pinch.d, pinch.cx, pinch.cy); } }, {passive:false});
-    scroller.addEventListener("touchend", () => { pinch = null; });
-    return { in: () => apply((O.zoom || 1) * 1.25), out: () => apply((O.zoom || 1) / 1.25), fit: () => { apply(fit()); scroller.scrollLeft = 0; scroller.scrollTop = 0; } };
-  }
-
-  function orgCard(o) {
-    const seats = Math.max(1, +o.seats || 1), ppl = o.people || [];
-    const kids = [el("span", {class:"lv"}, orgLevelName(o.level)), el("span", {class:"t"}, o.title)];
-    for (let i = 0; i < seats; i++) kids.push(ppl[i] ? el("span", {class:"p"}, ppl[i]) : el("span", {class:"p open"}, "Open seat"));
-    const cls = "org-card c-" + (o.color || "cream");
-    return S.isAdmin && S.canWrite ? el("button", {type:"button", class:cls, title:"Change this office", onclick:() => openOrgSheet(o.id)}, kids) : el("div", {class:cls}, kids);
-  }
-  function orgNode(o, all, wide, seen) {
-    if (seen.has(o.id)) return el("div"); seen.add(o.id);
-    const node = el("div", {class:"org-node"}, orgCard(o));
-    const kids = orgKids(o.id, all);
-    if (!kids.length) return node;
-    const branching = kids.filter(k => orgKids(k.id, all).length).length >= 2;
-    if (wide && (branching || kids.length === 1)) {
-      node.append(el("div", {class:"org-cols" + (kids.length === 1 && !wide ? " one" : "")},
-        kids.map(k => el("div", {class:"org-col" + (k.line === "dashed" ? " dashed" : "")}, orgNode(k, all, wide, seen)))));
-    } else {
-      node.append(el("div", {class:"org-list"}, kids.map(k => el("div", {class:"org-item" + (k.line === "dashed" ? " dashed" : "")}, orgNode(k, all, wide, seen)))));
-    }
-    return node;
-  }
   function renderOrg() {
     const box = $("view-org"); if (!box) return; box.replaceChildren();
     if (!S.signedIn || !can("org")) return;
-    const all = orgAll(), wide = true, seen = new Set();
+    const all = orgAll();
     const wrap = el("div", {style:"display:flex;flex-direction:column;gap:16px"});
     const used = new Set(all.map(o => o.color || "cream"));
     wrap.append(el("p", {class:"lede", style:"margin:0"}, S.isAdmin ? "How the church is organized. Tap an office to change it, fill a seat or move it under someone else." : "How the church is organized and who serves where."),
@@ -542,14 +477,15 @@ button.org-card:hover{box-shadow:0 0 0 2px var(--accent)}
     if (!S.loadedOnce) wrap.append(el("p", {class:"empty"}, "Loading…"));
     else if (!all.length) wrap.append(el("p", {class:"empty"}, "No offices yet." + (S.isAdmin ? " Tap Add an office to start." : "")));
     else {
-      const root = el("div", {class:"org-root w", style:"min-width:1000px;width:max-content;margin:0 auto"}, orgRoots(all).map(r => orgNode(r, all, wide, seen)));
-      const scroller = el("div", {class:"org-scroll"}, root), label = el("span", {class:"count"});
-      const z = orgZoomer(scroller, root, label);
+      const holder = el("div"), scroller = el("div", {class:"org-scroll"}, holder), label = el("span", {class:"count"});
       wrap.append(el("div", {class:"org-zoom"},
-        el("button", {type:"button", "aria-label":"Zoom out", onclick: z.out}, "−"),
-        el("button", {type:"button", "aria-label":"Zoom in", onclick: z.in}, "+"),
-        el("button", {type:"button", onclick: z.fit}, "Fit"), label,
+        el("button", {type:"button", "aria-label":"Zoom out", onclick:() => z.out()}, "−"),
+        el("button", {type:"button", "aria-label":"Zoom in", onclick:() => z.in()}, "+"),
+        el("button", {type:"button", onclick:() => z.fit()}, "Fit"), label,
         orgWide.matches ? null : el("span", {class:"count"}, "· drag to move, pinch to zoom")), scroller);
+      box.append(wrap);
+      const chart = MZOrg.draw(holder, { levels: orgLevels(), offices: all }, { onClick: S.isAdmin && S.canWrite ? (id) => openOrgSheet(id) : null });
+      var z = MZOrg.zoomer(scroller, chart, label, O);
     }
     if (S.isAdmin && O.err) wrap.append(el("p", {class:"count"}, "Couldn't read the Attendee List for names (" + O.err + "). You can still type names."));
     box.append(wrap);
@@ -712,7 +648,7 @@ button.org-card:hover{box-shadow:0 0 0 2px var(--accent)}
     if (view === "home" && S.signedIn) homeEnsure();
     if (view === "docs" && S.signedIn) docsEnsure();
     if (view === "calendar" && S.signedIn) calEnsure();
-    if (view === "org" && S.signedIn) orgEnsure();
+    if (view === "org" && S.signedIn) { orgEnsure(); renderOrg(); }
     document.body.classList.toggle("xwide", view === "org");
     renderFab();
   }
