@@ -12,16 +12,15 @@
 .mzo-band{z-index:0}
 .mzo-band.b0{background:#f6f6f4}.mzo-band.b1{background:#eeeeeb}.mzo-band.b2{background:#e6e6e2}.mzo-band.b3{background:#dedcd7}.mzo-band.b4{background:#d6d4cf}
 .mzo-band+.mzo-band,.mzo-band{border-top:1px solid rgb(0 0 0 / .06)}
-.mzo-lbl{z-index:4;position:sticky;left:0;align-self:start;padding:22px 10px 16px 22px;font-weight:600;font-size:13px;letter-spacing:.12em;text-transform:uppercase;line-height:1.4;color:#5d6470;text-align:left;background:none;border:0;box-shadow:none;font-family:inherit;min-height:0}
+.mzo-lbl{z-index:5;position:sticky;left:10px;align-self:start;justify-self:start;width:max-content;max-width:170px;margin:12px 0 12px 10px;padding:6px 11px;border-radius:7px;background:rgb(255 255 255 / .88);box-shadow:0 1px 3px rgb(0 0 0 / .08);border:0;font-weight:600;font-size:12.5px;letter-spacing:.1em;text-transform:uppercase;line-height:1.4;color:#5d6470;text-align:left;font-family:inherit;min-height:0}
 button.mzo-lbl{cursor:pointer}button.mzo-lbl:hover{color:#9c3f2b}
 .mzo-lbl .n{font-weight:500;color:rgb(0 0 0 / .35);margin-left:8px;letter-spacing:.04em}
 .mzo svg{position:absolute;left:0;top:0;z-index:1;pointer-events:none;overflow:visible}
-.mzo-card{z-index:3;align-self:start;justify-self:center;width:214px;box-sizing:border-box;margin:22px 0;background:#fff;border:1px solid rgb(0 0 0 / .12);border-top:4px solid var(--mzo-c);border-radius:10px;
+.mzo-card{z-index:3;align-self:start;justify-self:center;width:196px;box-sizing:border-box;margin:44px 0 14px;background:#fff;border:1px solid rgb(0 0 0 / .12);border-top:4px solid var(--mzo-c);border-radius:10px;
   box-shadow:0 1px 2px rgb(0 0 0 / .05),0 4px 14px rgb(0 0 0 / .05);text-align:left;color:#262626;line-height:1.3;overflow:hidden;transition:box-shadow .15s}
 .mzo-card:hover{box-shadow:0 2px 4px rgb(0 0 0 / .08),0 8px 22px rgb(0 0 0 / .09)}
-.mzo-head{display:flex;gap:11px;align-items:flex-start;padding:12px 13px;width:100%;box-sizing:border-box;background:none;border:0;font:inherit;color:inherit;text-align:left;text-transform:none;letter-spacing:0;min-height:0;box-shadow:none;border-radius:0}
+.mzo-head{display:flex;gap:11px;align-items:flex-start;padding:12px 15px;width:100%;box-sizing:border-box;background:none;border:0;font:inherit;color:inherit;text-align:left;text-transform:none;letter-spacing:0;min-height:0;box-shadow:none;border-radius:0}
 button.mzo-head{cursor:pointer}
-.mzo-av{flex:none;width:38px;height:38px;border-radius:8px;background:var(--mzo-t);color:rgb(0 0 0 / .55);display:grid;place-items:center;font-size:13px;font-weight:600;letter-spacing:.03em}
 .mzo-txt{min-width:0}
 .mzo-card .t{display:block;font-weight:700;font-size:15px;line-height:1.25;color:#1f1f1f}
 .mzo-card .p{display:block;font-size:14px;color:#5f5f5f;margin-top:2px}
@@ -77,7 +76,7 @@ button.mzo-head{cursor:pointer}
     const rowStart = []; rowsIn.reduce((acc, n, i) => (rowStart[i] = acc, acc + n), 1);
 
     const grid = mk("div", "mzo");
-    grid.style.gridTemplateColumns = `190px repeat(${ncols}, 214px) 18px`; grid.style.paddingBottom = "8px";
+    grid.style.gridTemplateColumns = `190px repeat(${ncols}, 196px) 18px`; grid.style.paddingBottom = "8px";
     bands.forEach((name, i) => {
       const r = `${rowStart[i]} / span ${rowsIn[i]}`;
       const b = mk("div", "mzo-band b" + Math.min(i, 4)); b.style.gridRow = r; b.style.gridColumn = "1 / -1"; grid.append(b);
@@ -88,14 +87,11 @@ button.mzo-head{cursor:pointer}
       l.style.gridRow = `${rowStart[i]} / span ${rowsIn[i]}`; l.style.gridColumn = "1"; grid.append(l);
     });
     const cards = {};
-    const initials = t => String(t).split(/[\s\/&-]+/).filter(w => /^[A-Za-z]/.test(w) && !/^(of|the|and)$/i.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join("");
     for (const o of all) {
       if (col[o.id] == null) continue;
       const c = mk("div", "mzo-card c-" + (/^[a-z]+$/.test(o.color || "") ? o.color : "cream"));
       const seats = Math.max(1, +o.seats || 1), ppl = o.people || [], duties = (o.duties || []).filter(Boolean);
       const head = mk(opts.onClick || duties.length ? "button" : "div", "mzo-head");
-      const first = ppl.find(Boolean);
-      head.append(mk("span", "mzo-av", initials(first || o.title) || "·"));
       const txt = mk("span", "mzo-txt"); txt.append(mk("span", "t", o.title));
       for (let i = 0; i < seats; i++) txt.append(ppl[i] ? mk("span", "p", ppl[i]) : mk("span", "p open", opts.openText || "Open seat"));
       head.append(txt); c.append(head);
