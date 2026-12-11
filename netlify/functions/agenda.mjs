@@ -16,7 +16,7 @@ import {
   readUsers, changeUsers, publicTeam, checkPinFormat, setPin, pinMatches, newInvite, findByInvite,
   sessionCookie, clearCookie, readSession, readState, changeState, scriptReady, callScript, sendEmail,
   setDeployContext, PAGES, pagesOf, can, isLeader, leaderNames, firstWednesday, calToken,
-  gidOf, myGroups, groupName, migrateGroups, seedOrg, linkOrgSheet, orgSheet,
+  gidOf, myGroups, groupName, migrateGroups, seedOrg, linkOrgSheet, orgSheet, setOrgDuties,
 } from "../lib/agenda.mjs";
 
 export const config = { path: "/api/agenda" };
@@ -167,6 +167,28 @@ export default async (req, context) => {
     // Names for the org chart: the "Attendee List" column of Master Information Lists (read only)
     // The "Current Offices" and "Job Descriptions" tabs, for filling the org chart (read only; cached 5 minutes)
     if (action === "org-sheet") { if (!lead) need("org"); return reply({ ok: true, sheet: await orgSheet(!!body.refresh && lead) }); }
+    // An office's duties, saved to its column in the "Job Descriptions" tab (leaders only). The ONLY org chart
+    // write to the spreadsheet; names and terms in "Current Offices" are never written.
+    if (action === "org-duties") {
+      if (!me.admin) throw new HttpError(403, "Only the leadership team can change the org chart.");
+      const id = String(body.id || "");
+      const st = await loadState(), o = st.docs["org/" + id];
+      if (!o) throw new HttpError(404, "That office isn't on the chart anymore.");
+      let duties = (Array.isArray(body.duties) ? body.duties : []).map(d => String(d).replace(/\s+/g, " ").trim().slice(0, 300)).filter(Boolean).slice(0, 40);
+      const office = String(o.dutiesFrom || o.title || "").trim();
+      if (!office) throw new HttpError(400, "Give the office a name first.");
+      if (!o.dutiesFrom) {
+        // not linked yet: if the sheet already has a column by this name, keep what's in it
+        const sh = await orgSheet(true).catch(() => null);
+        const n = t => String(t || "").toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
+        const have = ((sh && sh.jobs) || []).filter(j => n(j.office) === n(office)).flatMap(j => j.duties);
+        duties = [...have, ...duties.filter(d => !have.some(h => n(h) === n(d)))].slice(0, 40);
+      }
+      const r = await setOrgDuties({ office, title: o.title, create: !o.dutiesFrom, duties, by: me.name });
+      if (o.dutiesFrom !== r.office || (o.duties && o.duties.length))
+        await changeState(s => { const d = s.docs["org/" + id]; if (d) { d.dutiesFrom = r.office; d.duties = []; } });
+      return reply({ ok: true, duties: r.duties, office: r.office, sheet: r.sheet });
+    }
     if (action === "people-list") { if (!lead) need("org"); return reply(await script({ kind: "people-list" })); }
     if (action === "minutes-original") { if (!pagesFor((await loadState()).docs).includes("meetings")) need("meetings"); return reply(await script({ kind: "drive-file", fileId: str(body.fileId), root: "minutes" })); }
 

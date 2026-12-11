@@ -327,6 +327,25 @@ export async function orgSheet(force) {
   return fresh;
 }
 
+// Write one office's duties to the "Job Descriptions" tab (the only org chart write to the sheet).
+// Keeps a log of what the column held before, so a mistake can be put back by hand.
+export async function setOrgDuties({ office, title, create, duties, by }) {
+  const r = await callScript({ kind: "org-duties-set", office, title, create, duties });
+  if (!r || !r.ok) throw new HttpError(502, "Couldn't save to the spreadsheet: " + ((r && (r.error || (r.skipped && "the church script isn't set up"))) || "no answer"));
+  await change("org-duties-log.json", () => ({ entries: [] }), (log) => {
+    log.entries = [{ at: Date.now(), by: by || "", heading: r.heading, before: r.before || [], after: r.duties || [] }, ...(log.entries || [])].slice(0, 300);
+  }).catch((e) => console.error("duties log:", e.message));
+  // update the cached copy so the chart shows it right away
+  const cur = (await getObj("org-sheet.json").catch(() => null))?.data;
+  if (cur && cur.jobs) {
+    const n = (t) => String(t || "").toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
+    const j = cur.jobs.find((x) => n(x.office) === n(r.office));
+    if (j) j.duties = r.duties; else cur.jobs.push({ heading: r.heading, office: r.office, holder: "", duties: r.duties });
+    await putObj("org-sheet.json", cur).catch(() => {});
+  }
+  return { office: r.office, heading: r.heading, duties: r.duties, sheet: cur || null };
+}
+
 export function migrateGroups(s, users) {
   if (s.docs["config/groups"]) return;
   const now = Date.now(), m = s.docs["config/meeting"] || {};

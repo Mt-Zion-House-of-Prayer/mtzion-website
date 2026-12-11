@@ -26,6 +26,8 @@
  * The Org chart page reads (never writes) the "Attendee List" column of the "Attendee/Member List"
  * tab, so offices can be filled with names exactly as they're written there.
  *   org-sheet: the "Current Offices" and "Job Descriptions" tabs (read only) — who holds each office and its duties.
+ *   org-duties-set: the ONE place it writes for the org chart — one office's column in "Job Descriptions"
+ *     (the duties under its "Office - Name" header). Nothing else in the sheet is touched.
  *
  * AFTER UPDATING THIS FILE: Deploy -> Manage deployments -> edit (pencil) -> Version: New version
  * -> Deploy. The web app URL stays the same. Google asks once to allow Drive and Docs access.
@@ -71,6 +73,7 @@ function doPost(e) {
     if (req.kind === 'bday-move') return out_(bdayMove_(req));
     if (req.kind === 'people-list') return out_(peopleList_());
     if (req.kind === 'org-sheet') return out_(orgSheet_());
+    if (req.kind === 'org-duties-set') return out_(orgDutiesSet_(req));
     return out_({ ok: false, error: 'unknown kind' });
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message || err) });
@@ -507,4 +510,62 @@ function orgSheet_() {
     }
   }
   return { ok: true, offices: offices, jobs: jobs };
+}
+
+// Replace the duties under one office's header in "Job Descriptions" (one "- duty" per row).
+// Only that column, below its header, is written. If the office has no column yet and req.create is
+// set, a new column is added after the last one, headed with req.title. Returns the old duties.
+function orgDutiesSet_(req) {
+  const office = String(req.office || '').trim();
+  const duties = (req.duties || []).map(function (d) { return String(d).replace(/\s+/g, ' ').trim().slice(0, 300); }).filter(String).slice(0, 40);
+  if (!office) return { ok: false, error: 'no office' };
+  const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SCHEDULE_SHEET_ID') || SHEET_ID_DEFAULT);
+  const sh = ss.getSheetByName('Job Descriptions');
+  if (!sh) return { ok: false, error: 'no "Job Descriptions" tab' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const clean = function (v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); };
+    const norm = function (v) { return clean(v).toLowerCase().replace(/[’']/g, "'"); };
+    const v = sh.getDataRange().getDisplayValues();
+    let hr = 0;
+    while (hr < v.length && !v[hr].some(function (x) { return clean(x); })) hr++;
+    if (hr >= v.length) hr = 0;
+    const head = v[hr] || [];
+    let col = -1, last = -1;
+    for (let c = 0; c < head.length; c++) {
+      const h = clean(head[c]);
+      if (!h) continue;
+      last = c;
+      if (col < 0 && norm(h.split(/\s+-\s+/)[0]) === norm(office)) col = c;
+    }
+    let heading;
+    if (col < 0) {
+      if (!req.create) return { ok: false, error: 'No "' + office + '" column in Job Descriptions.' };
+      col = last + 1;
+      // a merged header cell covers more than one column: start after the merge
+      sh.getRange(hr + 1, 1, 1, sh.getMaxColumns()).getMergedRanges().forEach(function (m) {
+        const a = m.getColumn() - 1, b = a + m.getNumColumns() - 1;
+        if (a <= last && b >= last) col = Math.max(col, b + 1);
+      });
+      if (col >= sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), 1);
+      heading = clean(req.title) || office;
+      sh.getRange(hr + 1, col + 1).setValue(heading);
+    } else heading = clean(head[col]);
+    const before = [];
+    for (let r = hr + 1; r < v.length; r++) String((v[r] || [])[col] || '').split(/\n/).forEach(function (line) {
+      const d = clean(line).replace(/^[-*•]\s*/, '').replace(/^\d+[.)]\s*/, '');
+      if (d) before.push(d);
+    });
+    const used = Math.max(0, v.length - hr - 1);
+    const rows = Math.max(used, duties.length);
+    if (rows > 0) {
+      const need = hr + 1 + rows;
+      if (sh.getMaxRows() < need) sh.insertRowsAfter(sh.getMaxRows(), need - sh.getMaxRows());
+      const vals = [];
+      for (let i = 0; i < rows; i++) vals.push([i < duties.length ? '- ' + duties[i] : '']);
+      sh.getRange(hr + 2, col + 1, rows, 1).setValues(vals);
+    }
+    return { ok: true, heading: heading, office: heading.split(/\s+-\s+/)[0], before: before, duties: duties };
+  } finally { lock.releaseLock(); }
 }

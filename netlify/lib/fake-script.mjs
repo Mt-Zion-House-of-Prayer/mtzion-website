@@ -82,6 +82,11 @@ async function fakeCal(req) {
   throw new Error("unknown kind");
 }
 
+const FAKE_JOBS = [["Lead Pastor - Brendan Miller", ["Preaching & Spiritual Guidance", "Baby Dedication"]], ["Senior Elder - Larry", ["Record Keeping - Baptism, Baby Dedication"]],
+      ["Deacon - Matt", ["Chair Finance Committee (Elders, Trustees, Mission Board)"]], ["Sunday School Superintendent - Cris Geiser", ["Implement Sunday School Vision and Curriculum"]],
+      ["Trustee - Ben Miller", ["Administer/delegate maintenance to the building"]]]
+      .map(([heading, duties]) => ({ heading, office: heading.split(" - ")[0], holder: heading.split(" - ").slice(1).join(" - "), duties }));
+
 export async function fakeScript(req) {
   const k = req.kind;
   if (k.startsWith("cal-") || k.startsWith("bday-")) return fakeCal(req);
@@ -150,6 +155,13 @@ export async function fakeScript(req) {
         url: "https://docs.google.com/document/d/fake", text: await fs.readFile(abs(rel), "utf8") };
     })) };
   }
+  if (k === "org-duties-set") {   // like the real script: only that office's column
+    const n = t => String(t || "").toLowerCase().trim();
+    let j = FAKE_JOBS.find(x => n(x.office) === n(req.office));
+    if (!j) { if (!req.create) return { ok: false, error: `No "${req.office}" column in Job Descriptions.` }; j = { heading: req.title || req.office, office: req.title || req.office, holder: "", duties: [] }; FAKE_JOBS.push(j); }
+    const before = j.duties; j.duties = (req.duties || []).map(String);
+    return { ok: true, heading: j.heading, office: j.office, before, duties: j.duties };
+  }
   if (k === "org-sheet") return { ok: true,   // the real tabs' layout, with test names
     offices: [["Lead Pastor","Brendan Miller"],["Associate Pastor","Austin Miller"],["Licensed Pastor","Brandon Yoder"],["Licensed Pastor","Cris Geiser"],
       ["Deacon/Treasurer","Matt Miller"],["Worship Leader","Jonny Yoder"],["Sunday School Superintendent","Empty till Needed"],["Elder","Larry Troyer"],["Elder","Empty till Needed"],
@@ -158,10 +170,7 @@ export async function fakeScript(req) {
       ["Social Events Committee","Logan & Aliesha Beachy"],["Social Events Committee","Matt & Londa"],["Funeral Coordinator","LaVerne Eash"],["Funeral Coordinator","Larry Troyer"],["Bulletin Editor","Rebecca Otto"],
       ["Men's Adult SS","Larry Troyer"],["Ladies Adult SS","Marlene Troyer"],["Youth (16+)",""],["Intermediate SS ages 11-15","Logan Beachy"],["Junior SS ages 7-10","Sara Eash"],["Primary SS ages 5-6","Yalonda Miller"],["Preschool SS ages 3-4","Becky Otto"]]
       .map(([office, occupant]) => ({ office, term: "", expires: { "Matt Miller": "June 2031", "Larry Troyer": "June 2027", "Collin Miller": "December 2026", "Brendan Miller": "-" }[occupant] || "", occupant })),
-    jobs: [["Lead Pastor - Brendan Miller", ["Preaching & Spiritual Guidance", "Baby Dedication"]], ["Senior Elder - Larry", ["Record Keeping - Baptism, Baby Dedication"]],
-      ["Deacon - Matt", ["Chair Finance Committee (Elders, Trustees, Mission Board)"]], ["Sunday School Superintendent - Cris Geiser", ["Implement Sunday School Vision and Curriculum"]],
-      ["Trustee - Ben Miller", ["Administer/delegate maintenance to the building"]]]
-      .map(([heading, duties]) => ({ heading, office: heading.split(" - ")[0], holder: heading.split(" - ").slice(1).join(" - "), duties })) };
+    jobs: FAKE_JOBS };
   if (k === "people-list") return { ok: true, names: ["Test Attendee One", "Test Attendee Two", "Austin Miller", "Brendan Miller", "Larry Troyer"] };
   return { ok: false, error: "unknown kind" };
 }

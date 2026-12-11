@@ -463,17 +463,28 @@ body.xwide .wrap{max-width:1240px}
     try { const r = await api("org-sheet", refresh ? { refresh: true } : {}); O.sheet = r.sheet && r.sheet.offices ? r.sheet : null; O.sheetErr = (r.sheet && r.sheet.error) || ""; }
     catch (x) { O.sheetErr = x.message; }
   }
-  const orgShown = () => MZOrg.applySheet(orgAll(), O.sheet);
-  // Duties typed right on an opened card (only for offices whose duties aren't from the spreadsheet)
-  async function orgAddDuty(id, text) {
-    const o = S.docs["org/" + id]; if (!o) return;
-    O.focusDuty = id;
-    await write(S.db.doc("org/" + id).update({ duties: [...(o.duties || []), text].slice(0, 40) }));
+  const orgShown = () => MZOrg.applySheet(orgAll(), O.sheet).map(o => O.pendingDuties && O.pendingDuties[o.id] ? { ...o, duties: O.pendingDuties[o.id], saving: true } : o);
+  const orgDutiesOf = id => (orgShown().find(o => o.id === id) || {}).duties || [];
+  // Duties are kept in the spreadsheet: every change writes that office's column in "Job Descriptions"
+  // (the server keeps an undo log). Names and terms are never written.
+  async function orgSaveDuties(id, list) {
+    (O.pendingDuties = O.pendingDuties || {})[id] = list;
+    renderOrg();
+    try {
+      const r = await api("org-duties", { id, duties: list });
+      if (r.sheet && r.sheet.offices) O.sheet = r.sheet;
+      else if (O.sheet) { const j = (O.sheet.jobs || []).find(x => MZOrg.normOffice(x.office) === MZOrg.normOffice(r.office)); if (j) j.duties = r.duties; else (O.sheet.jobs = O.sheet.jobs || []).push({ heading: r.office, office: r.office, holder: "", duties: r.duties }); }
+      delete O.pendingDuties[id];
+      await refresh();
+      renderOrg();
+      return true;
+    } catch (x) {
+      delete O.pendingDuties[id]; renderOrg();
+      toast(x.message || "Couldn't save to the spreadsheet"); return false;
+    }
   }
-  async function orgRemoveDuty(id, i) {
-    const o = S.docs["org/" + id]; if (!o) return;
-    await write(S.db.doc("org/" + id).update({ duties: (o.duties || []).filter((_, k) => k !== i) }));
-  }
+  function orgAddDuty(id, text) { O.focusDuty = id; return orgSaveDuties(id, [...orgDutiesOf(id), text].slice(0, 40)); }
+  function orgRemoveDuty(id, i) { return orgSaveDuties(id, orgDutiesOf(id).filter((_, k) => k !== i)); }
   // the spreadsheet's offices, each with its rows (seats), in sheet order
   function orgSheetOffices() {
     const m = new Map();
@@ -591,20 +602,21 @@ body.xwide .wrap{max-width:1240px}
       const linkNote = el("p", {class:"count", style:"margin:0"});
       // Duties from the spreadsheet: a "Job Descriptions" column
       const jobOffs = [...new Map(((O.sheet && O.sheet.jobs) || []).map(j => [MZOrg.normOffice(j.office), j])).values()];
-      const dutiesFrom = el("select", {id:"o-dfrom"}, el("option", {value:""}, "— Type them here instead —"),
+      const dutiesFrom = el("select", {id:"o-dfrom"}, el("option", {value:""}, "A new column named after this office"),
         jobOffs.map(j => el("option", {value:j.office, selected: !!o && MZOrg.normOffice(o.dutiesFrom) === MZOrg.normOffice(j.office)}, j.heading)),
         o && o.dutiesFrom && !jobOffs.some(j => MZOrg.normOffice(j.office) === MZOrg.normOffice(o.dutiesFrom)) ? el("option", {value:o.dutiesFrom, selected:true}, o.dutiesFrom + " (not in the spreadsheet now)") : null);
       const dutiesNote = el("p", {class:"count", style:"margin:0"});
       const drawDuties = () => {
         const from = dutiesFrom.value;
-        duties.closest("label") && (duties.closest("label").hidden = !!from);
-        const list = from ? MZOrg.applySheet([{ dutiesFrom: from }], O.sheet)[0].duties || [] : [];
-        dutiesNote.textContent = from ? (list.length ? `${list.length} from the spreadsheet: ${list.join("; ")}. Change them in the Job Descriptions tab.` : "That column has no duties listed yet.") : "One duty per line. Anyone looking at the chart, here or on the website, can open the card to read them.";
+        if (from !== dutiesShownFrom) { dutiesShownFrom = from; duties.value = (from ? MZOrg.applySheet([{ dutiesFrom: from }], O.sheet)[0].duties || [] : []).join("\n"); }
+        dutiesNote.textContent = "One duty per line. Saved to the Job Descriptions tab in the spreadsheet (only this office's column). Anyone looking at the chart, here or on the website, can open the card to read them.";
       };
       dutiesFrom.addEventListener("change", drawDuties);
       requestAnimationFrame(() => { drawLinks(); drawDuties(); });
       const duties = el("textarea", {id:"o-duties", rows:"6", maxlength:"6000", placeholder:"One per line, e.g.\nPlans the Sunday School year\nFinds substitute teachers"});
-      duties.value = (o && o.duties || []).join("\n");
+      const duties0 = o ? orgDutiesOf(o.id) : [];
+      duties.value = duties0.join("\n");
+      let dutiesShownFrom = o ? o.dutiesFrom || "" : "";
       const err = el("div", {class:"err", role:"alert"});
       const extra = [];
       if (o) {
@@ -628,18 +640,26 @@ body.xwide .wrap{max-width:1240px}
         const people = fields.map(f => f.value());
         while (people.length && !people[people.length - 1]) people.pop();
         const dl = duties.value.split("\n").map(x => x.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim()).filter(Boolean).slice(0, 40);
-        const data = { title: t, level: level.value, parent: parent.value, line: "solid", color: color.value, seats: fields.length, people, duties: dl,
-          links: links.filter(l => l.office).map(l => ({ office: l.office, seat: l.seat || 0 })), dutiesFrom: dutiesFrom.value };
+        const data = { title: t, level: level.value, parent: parent.value, line: "solid", color: color.value, seats: fields.length, people,
+          links: links.filter(l => l.office).map(l => ({ office: l.office, seat: l.seat || 0 })),
+          dutiesFrom: O.sheet ? dutiesFrom.value : (o && o.dutiesFrom) || "" };
+        // duties go to the spreadsheet only if they changed from what that column holds now
+        const colNow = data.dutiesFrom ? (MZOrg.applySheet([{ dutiesFrom: data.dutiesFrom }], O.sheet)[0].duties || (o ? orgDutiesOf(o.id) : [])) : [];
+        const dutiesChanged = dl.join("\n") !== colNow.join("\n");
         try {
+          let sid;
           if (o) {
+            sid = o.id;
             if (data.parent !== (o.parent || "")) data.order = orgKids(data.parent, all).length;
             await S.db.doc("org/" + o.id).update(data);
           } else {
             const slug = t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "office";
             let nid = slug; for (let k = 2; S.docs["org/" + nid]; k++) nid = slug + "-" + k;
+            sid = nid;
             await S.db.doc("org/" + nid).set({ ...data, order: orgKids(data.parent, all).length, createdAt: Date.now() });
           }
           close(); toast("Saved");
+          if (dutiesChanged) { if (await orgSaveDuties(sid, dl)) toast("Duties saved to the spreadsheet"); }
         } catch (x) { err.textContent = writeError(x); }
       },
         el("label", {for:"o-title"}, "Office", title),
@@ -648,7 +668,7 @@ body.xwide .wrap{max-width:1240px}
         O.sheet ? el("div", {class:"org-from"}, el("label", {for:"o-link-0"}, "Who: from the spreadsheet (Current Offices)"), linkBox, linkNote) : null,
         (manualBox.append(el("label", {for:"o-seats", style:"flex-direction:row;align-items:center;gap:10px"}, "How many people serve in it", seats), seatBox,
           ...(O.names && O.names.length ? [el("p", {class:"count", style:"margin:0"}, "Names come from the Attendee List in Master Information Lists. Pick “Someone else…” to type one.")] : [])), manualBox),
-        O.sheet ? el("label", {for:"o-dfrom"}, "Duties: from the spreadsheet (Job Descriptions)", dutiesFrom) : null,
+        O.sheet ? el("label", {for:"o-dfrom"}, "Duties column in the spreadsheet (Job Descriptions)", dutiesFrom) : null,
         el("label", {for:"o-duties"}, "Duties (job description)", duties),
         dutiesNote,
         err, btns(close, o ? "Save" : "Add"), ...extra);

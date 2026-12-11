@@ -42,7 +42,7 @@ button.mzo-head{cursor:pointer}
 .mzo-card.open .mzo-add{display:flex}
 .mzo-add input{flex:1;min-width:0;font:inherit;font-size:13px;padding:6px 8px;border:1px solid rgb(0 0 0 / .18);border-radius:6px;background:#fff;min-height:0}
 .mzo-add button{font:inherit;font-size:12px;font-weight:600;padding:6px 10px;border:1px solid rgb(0 0 0 / .18);border-radius:6px;background:#fff;cursor:pointer;min-height:0;box-shadow:none;text-transform:none;letter-spacing:0;color:#262626}
-a.mzo-sheet{font-size:12.5px;color:#9c3f2b;text-decoration:underline}
+.mzo-card.saving .mzo-duties,.mzo-card.saving .mzo-add{opacity:.55}
 .mzo-card.c-cream{--mzo-c:#d8c48c;--mzo-t:#f5eedb}.mzo-card.c-green{--mzo-c:#8db487;--mzo-t:#e4efe1}.mzo-card.c-pink{--mzo-c:#d99b9b;--mzo-t:#f7e4e4}
 .mzo-card.c-tan{--mzo-c:#b5a374;--mzo-t:#e9e1cb}.mzo-card.c-blue{--mzo-c:#8eabd4;--mzo-t:#e1e9f4}.mzo-card.c-gray{--mzo-c:#aeaba4;--mzo-t:#ecebe8}
 `;
@@ -113,7 +113,7 @@ a.mzo-sheet{font-size:12.5px;color:#9c3f2b;text-decoration:underline}
       }
       head.append(txt); c.append(head);
       const toggle = () => { c.classList.toggle("open"); lines(); };
-      const canAdd = !!opts.onAddDuty, fromSheet = !!o.dutiesFrom;
+      const canAdd = !!opts.onAddDuty;
       if (duties.length) {
         const foot = mk("button", "mzo-foot"); foot.type = "button";
         foot.setAttribute("aria-expanded", "false");
@@ -127,7 +127,7 @@ a.mzo-sheet{font-size:12.5px;color:#9c3f2b;text-decoration:underline}
         const ol = mk("ol", "mzo-duties");
         duties.forEach((d, i) => {
           const li = mk("li", null, d);
-          if (canAdd && !fromSheet) {
+          if (canAdd) {
             const x = mk("button", "mzo-x", "×"); x.type = "button"; x.title = "Remove this duty"; x.setAttribute("aria-label", "Remove " + d);
             x.addEventListener("click", () => opts.onRemoveDuty(o.id, i));
             li.append(x);
@@ -135,11 +135,7 @@ a.mzo-sheet{font-size:12.5px;color:#9c3f2b;text-decoration:underline}
           ol.append(li);
         });
         c.append(foot, ol);
-        if (canAdd && fromSheet) {
-          const a = mk("a", "mzo-add mzo-sheet", "Add or change these in the spreadsheet ↗");
-          a.href = opts.sheetUrl || "#"; a.target = "_blank"; a.rel = "noopener";
-          c.append(a);
-        } else if (canAdd) {
+        if (canAdd) {
           const f = mk("form", "mzo-add"), inp = mk("input"), go = mk("button", null, "Add");
           inp.placeholder = "Type a duty, then Enter"; inp.maxLength = 300; inp.setAttribute("aria-label", "New duty for " + o.title);
           go.type = "submit";
