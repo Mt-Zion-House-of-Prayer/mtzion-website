@@ -167,6 +167,13 @@ note. A person reviews/edits Saturday; the right side is always manual. The
 function rejects unknown labels and dollar amounts. Keep the repo copy of the
 script in sync with the one in Google.
 
+**The bulletin Doc is hand-edited by Austin and is the source of truth for its layout.**
+The script must never rebuild, restyle, or re-template it: `createBulletinTemplate` is
+locked, and the Friday fill only swaps the names after each "Label |" (and the dates)
+in place. Before any script change that depends on the Doc's wording or layout, look at
+the LIVE Doc (ask Austin to open it, or read it) rather than trusting the template code
+in this repo, which is out of date with his edits.
+
 **Add a sermon:** normally done on the Admin page. By hand: add an entry to
 `data/sermons.json` (newest-first) with `date`, `title`, `speaker`, `type`
 ("Sunday Message"), `passage` (may be ""), `length` ("00:36:23"), `audio` (direct
