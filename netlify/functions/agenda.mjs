@@ -144,7 +144,8 @@ export default async (req, context) => {
 
     if (action === "minutes-scan") {
       if (!me.admin) throw new HttpError(403, "Only team admins can import old minutes.");
-      return reply(await script({ kind: "minutes-scan" }));
+      const r = await script({ kind: "minutes-scan" });
+      return reply({ ...r, docs: (r.docs || []).filter(d => !/\btemplate\b/i.test(d.name)) });
     }
     if (action === "minutes-import") {
       if (!me.admin) throw new HttpError(403, "Only team admins can import old minutes.");
@@ -331,11 +332,15 @@ function parseOldMinutes(d, leaderList) {
   let date = "", guessed = false;
   const dm = /(\d{1,2})\s*[\/.-]\s*(\d{1,2})\s*[\/.-]\s*(\d{2,4})/.exec(field("date"));
   if (dm) { const y = dm[3].length === 2 ? 2000 + +dm[3] : +dm[3]; date = `${y}-${pad(dm[1])}-${pad(dm[2])}`; }
+  // a date written into the name ("2024-04-27 | Men's Meeting", "2025 -04-19| ...")
+  if (!date) { const im = /\b(20\d\d)\s*-\s*(\d{1,2})\s*-\s*(\d{1,2})\b/.exec(d.name || ""); if (im) date = `${im[1]}-${pad(im[2])}-${pad(im[3])}`; }
+  // or near the top of the text ("4-27-2024 7am at Church House")
+  if (!date) { const tm = /\b(\d{1,2})[\/-](\d{1,2})[\/-](20\d\d)\b/.exec(lines.slice(0, 8).join(" ")); if (tm) date = `${tm[3]}-${pad(tm[1])}-${pad(tm[2])}`; }
   if (!date) {
     const hay = `${d.name} ${(d.path || []).join(" ")}`.toLowerCase();
     const mi = MONTH_NAMES.findIndex(m => new RegExp("\\b" + m + "[a-z]*\\b").test(hay));
     const ym = /\b(20\d\d)\b/.exec(hay) || /\b(20\d\d)\b/.exec(new Date(d.modified || Date.now()).getFullYear() + "");
-    const dayM = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b/.exec(hay);
+    const dayM = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b/.exec(hay);
     if (mi >= 0 && ym) {
       if (dayM) date = `${ym[1]}-${pad(mi + 1)}-${pad(dayM[1])}`;
       else { date = firstWednesday(`${ym[1]}-${pad(mi + 1)}`); guessed = true; }
@@ -354,7 +359,7 @@ function parseOldMinutes(d, leaderList) {
   const at = new Date(date + "T12:00:00").getTime();
   return { id: "imp-" + createHash("sha256").update(String(d.id)).digest("hex").slice(0, 24), doc: {
     imported: true, sourceDocId: d.id, sourceUrl: d.url || "", sourceName: d.name, sourcePath: path,
-    type, title: folderTitle ? `${folderTitle}: ${d.name}` : d.name, date, dateGuessed: guessed,
+    type, title: folderTitle && !d.name.toLowerCase().includes(folderTitle.split(" ")[0].toLowerCase()) ? `${folderTitle}: ${d.name}` : d.name, date, dateGuessed: guessed,
     present: block("present", stops.filter(x => x !== "present")).map(full), absent: block("absent", stops.filter(x => x !== "absent")).map(full),
     location: field("location"), chairman: full(field("chairman")), minutes: full(field("minutes")),
     calledText: field("called to order"), adjournedText: field("adjourned"),

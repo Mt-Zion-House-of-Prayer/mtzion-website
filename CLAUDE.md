@@ -128,7 +128,7 @@ Test locally without R2: `AGENDA_LOCAL_DIR=/tmp/agenda ADMIN_PASSWORD=x netlify 
 - **Documents** go through the church Apps Script (`apps-script/Agenda.gs`): `drive-list`, `drive-search`, `drive-file` (Google files as PDF, 4 MB max), `drive-upload` (4 MB max, the Netlify body limit), `drive-send` (emails a file as an attachment; the address isn't stored). It can only reach inside the "Mt Zion House of Prayer" folder (DOCS_ROOT_ID).
 - **Minutes backup:** every saved or edited set of app minutes is written as a Google Doc in Meeting Minutes › Saved from the app › <year> (`backupDocId` on the past doc). **Old minutes import** (admins, Minutes tab): `minutes-scan` lists the Docs under Meeting Minutes, and `minutes-import` reads up to 4 at a time and parses the header into a past doc with `imported: true`, `body`, `sourceDocId` and "Print original".
 - **Local testing:** set `AGENDA_FAKE_DRIVE` to a folder laid out like the Drive (`<dir>/Mt Zion House of Prayer/...`, with `*.gdoc.txt` standing in for Docs). `netlify/lib/fake-script.mjs` then answers in place of the Apps Script and prints emails to the console.
-- After changing Agenda.gs: paste it into the "Mt Zion Agenda" project (mtzhop), then Deploy › Manage deployments › edit › New version. The URL stays the same.
+- After changing Agenda.gs: paste it into the "Mt Zion Agenda" project (mtzhop), then Deploy › Manage deployments › edit › New version. The URL stays the same. **The website uses the deployment listed as "Untitled"** (ID starts `AKfycbxfr8Wt`, matching `AGENDA_SCRIPT_URL`), not the one described "Admin portal…"; after making a new version, edit "Untitled" and pick that version too.
 
 ## Podcast
 
