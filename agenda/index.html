@@ -953,6 +953,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     C.bLoading = false; renderCalendar(); renderHome();
   }
   function calFixTab() {
+    if (C.tab === "phones") C.tab = "events";
     if (C.tab === "leadership") { if (S.isAdmin) return; C.tab = "events"; }
     if (C.tab !== "birthdays" && !can("calendar")) C.tab = "birthdays";
     if (C.tab === "birthdays" && !can("birthdays")) C.tab = "events";
@@ -978,23 +979,22 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     if (!S.signedIn || !canCal()) return;
     calFixTab();
     const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
-    const tabs = [can("calendar") ? ["events", "Events"] : null, S.isAdmin ? ["leadership", "Leadership"] : null, can("birthdays") ? ["birthdays", "Birthdays"] : null, can("calendar") ? ["phones", "On phones"] : null].filter(Boolean);
+    const tabs = [can("calendar") ? ["events", "Events"] : null, S.isAdmin ? ["leadership", "Leadership"] : null, can("birthdays") ? ["birthdays", "Birthdays"] : null].filter(Boolean);
     const seg = tabs.length < 2 ? el("span") : el("div", {class:"chips seg", role:"group", "aria-label":"Calendar"},
       tabs.map(([k, t]) =>
         el("button", {type:"button", class:"chip", "aria-pressed": String(C.tab === k), onclick:() => { C.tab = k; calEnsure(); renderCalendar(); }}, t)));
     wrap.append(seg);
     if (C.tab === "events") calEventsView(wrap);
     else if (C.tab === "birthdays") calBdayView(wrap);
-    else if (C.tab === "leadership") calLeadershipView(wrap);
-    else calPhonesView(wrap);
+    else calLeadershipView(wrap);
     box.append(wrap);
   }
 
   function calEventsView(wrap) {
     wrap.append(el("p", {class:"lede"}, "Mt Zion Events, the church calendar people add to their phones. What you add here shows up for them within a few hours."),
       el("button", {type:"button", class:"primary", style:"align-self:flex-start", onclick:() => openEventSheet(null)}, "+ Add an event"));
-    if (C.err) { wrap.append(el("div", {class:"notice"}, C.err, " ", el("button", {type:"button", class:"link", onclick:calLoad}, "Try again"))); return; }
-    if (!C.events) { wrap.append(el("div", {class:"empty"}, "Opening the calendar…")); return; }
+    if (C.err) { wrap.append(el("div", {class:"notice"}, C.err, " ", el("button", {type:"button", class:"link", onclick:calLoad}, "Try again"))); calPhonesView(wrap); return; }
+    if (!C.events) { wrap.append(el("div", {class:"empty"}, "Opening the calendar…")); calPhonesView(wrap); return; }
     const evs = C.events;
     if (!evs.length) wrap.append(el("div", {class:"empty"}, "Nothing on the calendar in the next few months."));
     let lastMonth = "", list = null;
@@ -1012,6 +1012,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     }
     if (C.events.length || C.to) wrap.append(el("button", {type:"button", class:"link", style:"align-self:flex-start", disabled:C.loading,
       onclick:() => { C.to = addDays(C.to, 90); calLoad(); }}, C.loading ? "Loading…" : "Show the next 3 months"));
+    calPhonesView(wrap);
   }
 
   function openEventSheet(e) {
@@ -1296,7 +1297,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       try { if (navigator.share) await navigator.share({ title: "Mt Zion church calendar", text: "Add the Mt Zion church calendar to your phone:", url: PUBLIC_CAL }); else { await navigator.clipboard.writeText(PUBLIC_CAL); toast("Link copied"); } }
       catch (x) { if (x && x.name !== "AbortError") { try { await navigator.clipboard.writeText(PUBLIC_CAL); toast("Link copied"); } catch { toast(PUBLIC_CAL); } } }
     }}, navigator.share ? "Share the link" : "Copy the link");
-    wrap.append(
+    wrap.append(el("section", {class:"card svc-card", style:"margin-top:10px"},
+      el("h2", {class:"svc-h"}, "Put it on your phone"),
       el("p", {class:"lede"}, "Anyone can add the church events calendar to their phone. It updates by itself when you add or change an event here. Birthdays are never on it."),
       el("div", {class:"notice", style:"display:flex;flex-direction:column;gap:8px"},
         el("strong", null, "Send people this page"),
@@ -1313,7 +1315,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
         el("li", null, "On the phone, tap ", el("a", {href:"https://calendar.google.com/calendar/r?cid=mtzhop@gmail.com", target:"_blank", rel:"noopener"}, "Add to Google Calendar"), ", and sign in to Google if it asks."),
         el("li", null, "Tap ", el("strong", null, "Add"), "."),
         el("li", null, "In the Google Calendar app, open the menu (☰), then Settings, then “Mt Zion Events”, and make sure ", el("strong", null, "Sync"), " is on.")),
-      el("p", {class:"count", style:"margin:0"}, "New events can take a few hours to appear on phones: Apple and Google check for changes on their own schedule."));
+      el("p", {class:"count", style:"margin:0"}, "New events can take a few hours to appear on phones: Apple and Google check for changes on their own schedule.")));
   }
 
   // ================= Agenda (running list) =================
