@@ -47,6 +47,7 @@ async function fakeCal(req) {
           const ds = d.toISOString().slice(0, 10); if (ds >= req.from) evs.push({ ...e, date: ds, endDate: ds });
         }
       } else if (e.date <= req.to && (e.endDate || e.date) >= req.from) evs.push(e);
+      for (const x of evs) x.link = x.link || "https://calendar.google.com/calendar/r?authuser=mtzhop@gmail.com";
     }
     return { ok: true, events: evs.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)) };
   }

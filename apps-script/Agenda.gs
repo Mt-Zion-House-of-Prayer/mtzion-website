@@ -347,7 +347,15 @@ function evInfo_(e) {
   const en = allDay ? e.getAllDayEndDate() : e.getEndTime();
   return { id: e.getId(), title: e.getTitle(), allDay: allDay, date: ymd_(s), time: allDay ? '' : hm_(s),
     endDate: allDay ? ymd_(new Date(en.getTime() - 12 * 3600e3)) : ymd_(en), endTime: allDay ? '' : hm_(en),
-    location: e.getLocation() || '', description: (e.getDescription() || '').slice(0, 2000), recurring: e.isRecurringEvent() };
+    location: e.getLocation() || '', description: (e.getDescription() || '').slice(0, 2000), recurring: e.isRecurringEvent(),
+    link: evLink_(e) };
+}
+// Opens the event in Google Calendar (the "eid" is base64 of "<event id> <calendar id>").
+function evLink_(e) {
+  try {
+    const eid = Utilities.base64EncodeWebSafe(String(e.getId()).replace(/@google\.com$/, '') + ' ' + e.getOriginalCalendarId()).replace(/=+$/, '');
+    return 'https://calendar.google.com/calendar/event?eid=' + eid;
+  } catch (x) { return ''; }
 }
 
 // Events between two dates (at most about 13 months).

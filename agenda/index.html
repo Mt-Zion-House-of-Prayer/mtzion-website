@@ -255,6 +255,13 @@ body.xwide .wrap{max-width:1240px}
 .org-zoom{display:flex;gap:8px;align-items:center}
 .org-zoom button{min-width:44px;font-size:18px;padding:7px 12px}
 .org-zoom .count{margin-left:4px}
+a.gcal{font-size:14px;font-weight:600;color:var(--accent)}
+details.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::after{content:"";width:9px;height:9px;border-right:2px solid var(--accent);border-bottom:2px solid var(--accent);transform:rotate(45deg) translateY(-3px);transition:transform .15s;flex:none;margin-right:6px}
+details.fold[open]>summary::after{transform:rotate(-135deg) translateY(-2px)}
+details.fold>summary .svc-h{margin:0}
+details.fold:not([open]){gap:0}
 .org-key .c-cream{background:#d8c48c}.org-key .c-green{background:#8db487}.org-key .c-pink{background:#d99b9b}.org-key .c-tan{background:#b5a374}.org-key .c-blue{background:#8eabd4}.org-key .c-gray{background:#aeaba4}
 .org-seat{display:flex;gap:8px;align-items:center}
 .org-seat select,.org-seat input{flex:1;min-width:0}
@@ -1390,9 +1397,14 @@ body.xwide .wrap{max-width:1240px}
     box.append(wrap);
   }
 
+  // Google Calendar under the church account (mtzhop), for anything the app can't change (like repeating events)
+  const GCAL = "https://calendar.google.com/calendar/r?authuser=mtzhop@gmail.com";
+  const gcalLink = (href, text) => el("a", {href: href || GCAL, target:"_blank", rel:"noopener", class:"gcal"}, text);
   function calEventsView(wrap) {
     wrap.append(el("p", {class:"lede"}, "Mt Zion Events, the church calendar people add to their phones. What you add here shows up for them within a few hours."),
-      el("button", {type:"button", class:"primary", style:"align-self:flex-start", onclick:() => openEventSheet(null)}, "+ Add an event"));
+      el("div", {style:"display:flex;gap:16px;align-items:center;flex-wrap:wrap"},
+        el("button", {type:"button", class:"primary", onclick:() => openEventSheet(null)}, "+ Add an event"),
+        gcalLink(GCAL, "Open in Google Calendar ↗")));
     if (C.err) { wrap.append(el("div", {class:"notice"}, C.err, " ", el("button", {type:"button", class:"link", onclick:calLoad}, "Try again"))); calPhonesView(wrap); return; }
     if (!C.events) { wrap.append(el("div", {class:"empty"}, "Opening the calendar…")); calPhonesView(wrap); return; }
     const evs = C.events;
@@ -1408,7 +1420,7 @@ body.xwide .wrap{max-width:1240px}
         el("span", {class:"when"}, `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()}`, el("br"), el("span", {style:"font-weight:500;color:var(--muted)"}, when)),
         el("span", {class:"ttl"}, e.title),
         el("span", {class:"sub"}, [multi ? `Through ${shortDate(e.endDate)}` : null, !e.allDay && e.endTime ? `Until ${niceTime(e.endTime)}` : null, e.location, e.recurring ? "Repeats" : null].filter(Boolean).join(" · ")),
-        el("div", {class:"actions"}, e.recurring ? el("span", {class:"sub"}, "Repeating events are changed in Google Calendar.") : el("button", {type:"button", onclick:() => openEventSheet(e)}, "Edit"))));
+        el("div", {class:"actions"}, e.recurring ? gcalLink(e.link && /^https:\/\/calendar\.google\.com\//.test(e.link) ? (e.link.includes("authuser=") ? e.link : e.link + (e.link.includes("?") ? "&" : "?") + "authuser=mtzhop@gmail.com") : GCAL, "Edit in Google Calendar ↗") : el("button", {type:"button", onclick:() => openEventSheet(e)}, "Edit"))));
     }
     if (C.events.length || C.to) wrap.append(el("button", {type:"button", class:"link", style:"align-self:flex-start", disabled:C.loading,
       onclick:() => { C.to = addDays(C.to, 90); calLoad(); }}, C.loading ? "Loading…" : "Show the next 3 months"));
@@ -1456,7 +1468,9 @@ body.xwide .wrap{max-width:1240px}
 
   function calBdayView(wrap) {
     wrap.append(el("p", {class:"lede"}, "The Mount Zion Birthdays and Anniversaries calendar. It's private: only people with the Birthdays page see it, and it's used to fill in the bulletin each week. It's never on the website or on phones."),
-      el("button", {type:"button", class:"primary", style:"align-self:flex-start", onclick:() => openBdaySheet(null)}, "+ Add a birthday or anniversary"));
+      el("div", {style:"display:flex;gap:16px;align-items:center;flex-wrap:wrap"},
+        el("button", {type:"button", class:"primary", onclick:() => openBdaySheet(null)}, "+ Add a birthday or anniversary"),
+        gcalLink(GCAL, "Open in Google Calendar ↗")));
     if (C.bErr) { wrap.append(el("div", {class:"notice"}, C.bErr, " ", el("button", {type:"button", class:"link", onclick:bdayLoad}, "Try again"))); return; }
     if (!C.bdays) { wrap.append(el("div", {class:"empty"}, "Opening the birthdays calendar…")); return; }
     if (C.misfiled.length) {
@@ -1597,7 +1611,7 @@ body.xwide .wrap{max-width:1240px}
     const feed = S.calFeed;
     if (feed) {
       const webcal = feed.replace(/^https?:/, "webcal:");
-      wrap.append(el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, "Put it on your phone"),
+      wrap.append(el("details", { class: "card svc-card fold" }, el("summary", null, el("h2", { class: "svc-h" }, "Put it on your phone")),
         el("p", { style: "margin:0" }, "This link is just for you; please don't pass it on. It stops working if you're taken off the leadership team."),
         el("div", { class: "svc-actions" },
           el("a", { href: webcal, class: "btnlink primary" }, "iPhone or Mac: Subscribe"),
@@ -1697,8 +1711,8 @@ body.xwide .wrap{max-width:1240px}
       try { if (navigator.share) await navigator.share({ title: "Mt Zion church calendar", text: "Add the Mt Zion church calendar to your phone:", url: PUBLIC_CAL }); else { await navigator.clipboard.writeText(PUBLIC_CAL); toast("Link copied"); } }
       catch (x) { if (x && x.name !== "AbortError") { try { await navigator.clipboard.writeText(PUBLIC_CAL); toast("Link copied"); } catch { toast(PUBLIC_CAL); } } }
     }}, navigator.share ? "Share the link" : "Copy the link");
-    wrap.append(el("section", {class:"card svc-card", style:"margin-top:10px"},
-      el("h2", {class:"svc-h"}, "Put it on your phone"),
+    wrap.append(el("details", {class:"card svc-card fold", style:"margin-top:10px"},
+      el("summary", null, el("h2", {class:"svc-h"}, "Put it on your phone")),
       el("p", {class:"lede"}, "Anyone can add the church events calendar to their phone. It updates by itself when you add or change an event here. Birthdays are never on it."),
       el("div", {class:"notice", style:"display:flex;flex-direction:column;gap:8px"},
         el("strong", null, "Send people this page"),
