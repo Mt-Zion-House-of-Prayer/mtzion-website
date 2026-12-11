@@ -1147,15 +1147,16 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   }
 
   // ---- Leadership calendar (leadership team only) ----
-  // Kept in config/meeting with the 1st Wednesday schedule: tuesday {on, time, title, location},
+  // Kept in config/meeting with the main meeting's schedule: tuesday {on, week, weekday, time, title, location} (the second regular meeting),
   // tueOverrides["YYYY-MM"] {date, time, skip}, levents [{id, title, date, time, endTime, location, notes}].
   // The server turns it into a private feed each leader subscribes to (netlify/lib/leadership-ics.mjs).
-  const TUE_DEFAULT = { on: true, time: "06:00", title: "Tuesday morning leadership", location: "Church" };
+  const TUE_DEFAULT = { on: true, week: 3, weekday: 2, time: "06:00", title: "Tuesday morning leadership", location: "Church" };
   const tueCfg = () => ({ ...TUE_DEFAULT, ...((S.meeting && S.meeting.tuesday) || {}) });
-  function thirdTuesday(ym) { const [y, m] = ym.split("-").map(Number); const d = new Date(y, m - 1, 1); d.setDate(1 + ((2 - d.getDay() + 7) % 7) + 14); return iso(d); }
+  const tueDate = (ym) => { const t = tueCfg(); return nthWeekday(ym, +t.week || 3, t.weekday ?? 2); };
+  const tueLabel = () => { const t = tueCfg(); return patternLabel(t.week, t.weekday); };
   function tueOcc(ym) {
     const t = tueCfg(), o = ((S.meeting && S.meeting.tueOverrides) || {})[ym] || {};
-    return { kind: "tue", key: "tue-" + ym, ym, title: t.title, date: o.date || thirdTuesday(ym), time: o.time || t.time, location: o.location || t.location, skip: !!o.skip, changed: !!(o.date || o.time || o.location) };
+    return { kind: "tue", key: "tue-" + ym, ym, title: t.title, date: o.date || tueDate(ym), time: o.time || t.time, location: o.location || t.location, skip: !!o.skip, changed: !!(o.date || o.time || o.location) };
   }
   function leadershipList(months) {
     const today = todayISO(), start = ymOf(new Date()), last = ymAdd(start, months) + "-01", out = [];
@@ -1172,7 +1173,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   const nextTuesday = () => leadershipList(3).find(o => o.kind === "tue" && !o.skip) || null;
 
   function calLeadershipView(wrap) {
-    wrap.append(el("p", { class: "lede" }, "The leadership team's own calendar: the 1st Wednesday meeting, the 3rd Tuesday morning meeting, and anything you add here. Only the leadership team sees it. Change a date here and it changes on everyone's phone."),
+    wrap.append(el("p", { class: "lede" }, `The leadership team's own calendar: the regular leadership meetings and anything you add here. Only the leadership team sees it. Change a date here and it changes on everyone's phone.`),
       el("button", { type: "button", class: "primary", style: "align-self:flex-start", onclick: () => openLeventSheet(null) }, "+ Add a leadership event"));
     if (!S.loadedOnce) { wrap.append(el("div", { class: "empty" }, "Loading…")); return; }
     let lastMonth = "", list = null;
@@ -1188,9 +1189,9 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     }
     const m = S.meeting || {}, t = tueCfg();
     wrap.append(el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, "Regular meetings"),
-      el("div", null, el("strong", null, "1st Wednesday"), ` · ${niceTime(m.regularTime || "19:00")} · ${m.location || "Church"} · agenda and minutes. `,
-        el("a", { href: "#setup" }, "Change in Meetings › Setup")),
-      el("div", null, el("strong", null, "3rd Tuesday"), t.on === false ? " · turned off. " : ` · ${niceTime(t.time)} · ${t.location} · “${t.title}”, no agenda. `,
+      el("div", null, el("strong", null, `${patternLabel(mainPattern().week, mainPattern().weekday)}`), ` · ${niceTime(m.regularTime || "19:00")} · ${m.location || "Church"} · Leadership meeting, with agenda and minutes. `,
+        el("button", { type: "button", class: "link", onclick: openMeetingSheet }, "Change")),
+      el("div", null, el("strong", null, tueLabel()), t.on === false ? " · turned off. " : ` · ${niceTime(t.time)} · ${t.location} · “${t.title}”, no agenda. `,
         el("button", { type: "button", class: "link", onclick: openTueRegularSheet }, "Change"))));
     const feed = S.calFeed;
     if (feed) {
@@ -1210,8 +1211,9 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 
   async function saveTue(patch) { await saveMeetingConfig({ tuesday: { ...tueCfg(), ...patch } }); }
   function openTueRegularSheet() {
-    openSheet("3rd Tuesday meeting", (close) => {
+    openSheet("Second regular meeting", (close) => {
       const t = tueCfg();
+      const pat = patternField("t-pat", t.week, t.weekday);
       const on = el("input", { id: "t-on", type: "checkbox", checked: t.on !== false, style: "width:22px;height:22px;accent-color:var(--accent)" });
       const title = el("input", { id: "t-title", value: t.title, maxlength: "80" });
       const time = el("input", { id: "t-time", type: "time", value: t.time });
@@ -1219,9 +1221,11 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       const err = el("div", { class: "err", role: "alert" });
       return form(async () => {
         if (!time.value) { err.textContent = "Pick a time."; return; }
-        try { await saveTue({ on: on.checked, title: title.value.trim() || TUE_DEFAULT.title, time: time.value, location: loc.value() }); close(); toast("Saved"); } catch (x) { err.textContent = writeError(x); }
+        try { await saveTue({ on: on.checked, week: pat.week(), weekday: pat.weekday(), title: title.value.trim() || TUE_DEFAULT.title, time: time.value, location: loc.value() }); close(); toast("Saved"); } catch (x) { err.textContent = writeError(x); }
       },
-        el("label", { for: "t-on", style: "flex-direction:row;align-items:center;gap:10px" }, on, "Meet on the 3rd Tuesday of every month"),
+        el("p", { class: "lede" }, "A second regular meeting without an agenda. Change the day here to change every month from now on."),
+        el("label", { for: "t-on", style: "flex-direction:row;align-items:center;gap:10px" }, on, "We have this meeting every month"),
+        el("label", { for: "t-pat-week" }, "Meets on the", pat.node, el("span", { class: "count" }, "of every month")),
         el("label", { for: "t-title" }, "Name on the calendar", title),
         el("div", { class: "row2" }, el("label", { for: "t-time" }, "Time", time), el("label", { for: "t-loc" }, "Usually at", loc.node)),
         err, btns(close, "Save"));
@@ -1229,7 +1233,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   }
   function openTueSheet(o) {
     const d = parseISO(o.date);
-    openSheet(`${MONTHS[d.getMonth()]} Tuesday meeting`, (close) => {
+    openSheet(`${MONTHS[d.getMonth()]}: ${o.title}`, (close) => {
       const t = tueCfg();
       const date = el("input", { id: "to-date", type: "date", value: o.date }), time = el("input", { id: "to-time", type: "time", value: o.time });
       const place = placeField("to-loc", o.location);
@@ -1238,7 +1242,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       const put = async (ov) => { const all = { ...((S.meeting && S.meeting.tueOverrides) || {}) }; if (ov) all[o.ym] = ov; else delete all[o.ym]; await saveMeetingConfig({ tueOverrides: all }); };
       return form(async () => {
         const ov = {};
-        if (date.value && date.value !== thirdTuesday(o.ym)) ov.date = date.value;
+        if (date.value && date.value !== tueDate(o.ym)) ov.date = date.value;
         if (time.value && time.value !== t.time) ov.time = time.value;
         if (place.value() !== t.location) ov.location = place.value();
         if (skip.checked) ov.skip = true;
@@ -1442,18 +1446,31 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     return { node: el("div", {style:"display:flex;flex-direction:column;gap:6px"}, sel, other), value: () => (sel.value === "__other" ? other.value.trim() : sel.value) || "Church" };
   }
 
-  // ----- recurring leadership meetings: first Wednesday of every month -----
+  // ----- regular meetings: the Nth weekday of every month (settings, so they can change later) -----
+  // week 1-4, or 5 = the last one in the month; weekday 0 = Sunday … 6 = Saturday.
+  function nthWeekday(ym, week, weekday) {
+    const [y, m] = ym.split("-").map(Number);
+    if (week >= 5) { const d = new Date(y, m, 0); d.setDate(d.getDate() - ((d.getDay() - weekday + 7) % 7)); return iso(d); }
+    const d = new Date(y, m - 1, 1); d.setDate(1 + ((weekday - d.getDay() + 7) % 7) + 7 * (week - 1)); return iso(d);
+  }
+  const WEEKS = ["1st", "2nd", "3rd", "4th", "Last"];
+  const patternLabel = (week, weekday) => `${WEEKS[(+week || 1) - 1]} ${WEEKDAYS[weekday]}`;
+  const mainPattern = () => { const m = S.meeting || {}; return { week: +m.week || 1, weekday: m.weekday ?? 3 }; };
+  const mainDate = (ym) => { const p = mainPattern(); return nthWeekday(ym, p.week, p.weekday); };
+  // Two dropdowns: which week, which day. Returns {node, week(), weekday()}.
+  function patternField(id, week, weekday) {
+    const w = el("select", {id: id + "-week", "aria-label":"Which week"}, WEEKS.map((t, i) => el("option", {value:String(i + 1), selected: i + 1 === (+week || 1)}, t)));
+    const d = el("select", {id: id + "-day", "aria-label":"Which day"}, WEEKDAYS.map((t, i) => el("option", {value:String(i), selected: i === +weekday}, t)));
+    return { node: el("div", {class:"row2"}, w, d), week: () => +w.value, weekday: () => +d.value };
+  }
+
+  // ----- the main leadership meeting (agenda + minutes) -----
   // config/meeting: regularTime, location, chairman, minutes, leaders,
   //   overrides["YYYY-MM"] = one month's changes (date/time/roles/skip),
   //   extras = one-off meetings [{id, type, date, time, location, title}].
-  function firstWednesday(ym) {
-    const [y, m] = ym.split("-").map(Number);
-    const d = new Date(y, m-1, 1); d.setDate(1 + ((3 - d.getDay() + 7) % 7));
-    return iso(d);
-  }
   function occurrence(ym) {
     const m = S.meeting || {}, o = (m.overrides && m.overrides[ym]) || {};
-    return { key:"reg-" + ym, ym, type:"leadership", date: o.date || firstWednesday(ym), time: o.time || m.regularTime || "19:00", location: o.location || m.location || "Church",
+    return { key:"reg-" + ym, ym, type:"leadership", date: o.date || mainDate(ym), time: o.time || m.regularTime || "19:00", location: o.location || m.location || "Church",
       chairman: o.chairman || m.chairman || "", minutes: o.minutes || m.minutes || "", skip: !!o.skip, changed: !!(o.date || o.time || o.location || o.chairman || o.minutes) };
   }
   function upcoming(n) {
@@ -1508,7 +1525,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const regular = el("section", {class:"card", style:"border-top-width:1px"},
       el("h3", {style:"font-size:18px;margin-bottom:10px"}, "Leadership meeting"),
       el("dl", {class:"facts", style:"margin:0;padding:0;border:0"},
-        el("div", null, el("dt", null, "Meets"), el("dd", null, `1st Wednesday · ${niceTime(m.regularTime || "19:00")}`)),
+        el("div", null, el("dt", null, "Meets"), el("dd", null, `${patternLabel(mainPattern().week, mainPattern().weekday)} of the month · ${niceTime(m.regularTime || "19:00")}`)),
         el("div", null, el("dt", null, "Location"), el("dd", null, m.location || "Church")),
         el("div", null, el("dt", null, "Chairman"), el("dd", null, m.chairman || "—")),
         el("div", null, el("dt", null, "Minutes"), el("dd", null, m.minutes || "—"))));
@@ -1535,7 +1552,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       };
       return form(async () => {
         const m = S.meeting || {}, ov = {};
-        if (f.date.value && f.date.value !== firstWednesday(o.ym)) ov.date = f.date.value;
+        if (f.date.value && f.date.value !== mainDate(o.ym)) ov.date = f.date.value;
         if (f.time.value && f.time.value !== (m.regularTime || "19:00")) ov.time = f.time.value;
         if (f.place.value() !== (m.location || "Church")) ov.location = f.place.value();
         if (f.chairman.value && f.chairman.value !== m.chairman) ov.chairman = f.chairman.value;
@@ -2088,15 +2105,17 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   function openMeetingSheet() {
     const m = S.meeting || {};
     openSheet("Leadership meeting schedule", (close) => {
+      const pat = patternField("m-pat", mainPattern().week, mainPattern().weekday);
       const f = { time: el("input", {id:"m-time", type:"time", value:m.regularTime || "19:00"}),
         location: placeField("m-loc", m.location),
         chairman: nameField("m-chair", m.chairman, "Choose"), minutes: nameField("m-min", m.minutes, "Choose") };
       const err = el("div", {class:"err", role:"alert"});
       return form(async () => {
-        try { await saveMeetingConfig({ regularTime:f.time.value || "19:00", location:f.location.value(), chairman:f.chairman.value, minutes:f.minutes.value }); close(); toast("Regular schedule saved"); }
+        try { await saveMeetingConfig({ week: pat.week(), weekday: pat.weekday(), regularTime:f.time.value || "19:00", location:f.location.value(), chairman:f.chairman.value, minutes:f.minutes.value }); close(); toast("Regular schedule saved"); }
         catch (x) { err.textContent = writeError(x); }
       },
-        el("p", {class:"lede"}, "The leadership meeting is on the first Wednesday of every month. To move or skip one month, use the ••• button beside it."),
+        el("p", {class:"lede"}, "The regular leadership meeting (with the agenda and minutes). Change the day here to change every month from now on. To move or skip just one month, use the ••• button beside it instead."),
+        el("label", {for:"m-pat-week"}, "Meets on the", pat.node, el("span", {class:"count"}, "of every month")),
         el("div", {class:"row2"}, el("label", {for:"m-time"}, "Time", f.time), el("label", {for:"m-loc"}, "Usually at", f.location.node)),
         el("div", {class:"row2"}, el("label", {for:"m-chair"}, "Chairman", f.chairman), el("label", {for:"m-min"}, "Minutes", f.minutes)),
         err, btns(close, "Save"));

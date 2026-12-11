@@ -30,7 +30,7 @@ export default async (req, context) => {
   for (const u of users) {
     const mine = todos.filter(t => t.owner === u.name);
     if (!mine.length || !u.email) continue;
-    const r = await sendEmail(u.email, `Reminder: your to-dos before Wednesday's meeting`,
+    const r = await sendEmail(u.email, `Reminder: your to-dos before ${new Date(next.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}'s meeting`,
       `Hi ${u.name.split(" ")[0]},\n\nThe leadership meeting is ${when}. Here's what you're following up on:\n\n${mine.map(t => `  - ${t.text}${t.due ? ` (due ${t.due})` : ""}`).join("\n")}\n\nCheck them off here when they're done: ${SITE}/agenda/#todos\n\nMt. Zion House of Prayer`);
     if (r.ok) sent++;
   }

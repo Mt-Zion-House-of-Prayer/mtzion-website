@@ -211,18 +211,22 @@ export function leadershipMeetings(meeting, fromIso, months = 3) {
     const d = new Date(Date.UTC(y, m - 1 + i, 1));
     const ym = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
     const o = (meeting.overrides || {})[ym] || {};
-    const date = o.date || firstWednesday(ym);
+    const date = o.date || mainDate(meeting, ym);
     if (!o.skip && date >= fromIso) out.push({ ym, date, time: o.time || meeting.regularTime || "19:00", location: o.location || meeting.location || "Church" });
   }
   return out;
 }
-// 3rd Tuesday of the month (the early-morning leadership meeting; no agenda).
-export function thirdTuesday(ym) {
+// The `week`-th `weekday` of a month (week 1-4, or 5 = the last one; weekday 0 = Sunday).
+// The regular meetings' days are settings: config/meeting.week/.weekday (default 1st Wednesday)
+// and config/meeting.tuesday.week/.weekday (default 3rd Tuesday).
+export function nthWeekday(ym, week, weekday) {
   const [y, m] = ym.split("-").map(Number);
+  if (week >= 5) { const d = new Date(Date.UTC(y, m, 0)); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() - weekday + 7) % 7)); return iso(d); }
   const d = new Date(Date.UTC(y, m - 1, 1));
-  d.setUTCDate(1 + ((2 - d.getUTCDay() + 7) % 7) + 14);
+  d.setUTCDate(1 + ((weekday - d.getUTCDay() + 7) % 7) + 7 * (week - 1));
   return iso(d);
 }
+export const mainDate = (meeting, ym) => nthWeekday(ym, +meeting.week || 1, meeting.weekday ?? 3);
 export const todayET = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date()); // yyyy-mm-dd
 
 // ---------- the church Google Apps Script: email + schedule sheet ----------
