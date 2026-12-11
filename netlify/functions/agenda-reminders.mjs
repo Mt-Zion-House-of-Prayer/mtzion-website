@@ -25,12 +25,12 @@ export default async (req, context) => {
     .filter(([p, t]) => p.startsWith("todos/") && !t.done && !t.archived && t.owner).map(([, t]) => t);
   const users = (await readUsers()).users;
   const [h, mi] = (next.time || "19:00").split(":").map(Number);
-  const when = `${new Date(next.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" })} at ${(h % 12) || 12}:${String(mi).padStart(2, "0")} ${h >= 12 ? "pm" : "am"}`;
+  const when = `${new Date(next.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" })} at ${(h % 12) || 12}:${String(mi).padStart(2, "0")} ${h >= 12 ? "pm" : "am"}${next.location && next.location !== "Church" ? `, at ${next.location}` : ""}`;
   let sent = 0;
   for (const u of users) {
     const mine = todos.filter(t => t.owner === u.name);
     if (!mine.length || !u.email) continue;
-    const r = await sendEmail(u.email, `Reminder: your to-dos before Wednesday's meeting`,
+    const r = await sendEmail(u.email, `Reminder: your to-dos before ${new Date(next.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}'s meeting`,
       `Hi ${u.name.split(" ")[0]},\n\nThe leadership meeting is ${when}. Here's what you're following up on:\n\n${mine.map(t => `  - ${t.text}${t.due ? ` (due ${t.due})` : ""}`).join("\n")}\n\nCheck them off here when they're done: ${SITE}/agenda/#todos\n\nMt. Zion House of Prayer`);
     if (r.ok) sent++;
   }

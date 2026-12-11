@@ -105,7 +105,7 @@ export const changeUsers = fn => change("users.json", initUsers, async d => { wi
 
 // Pages a person can open. Admins get every page; others get the ones ticked on the Team tab.
 // People added before pages existed were all leadership-team members, so they keep Meetings.
-export const PAGES = ["meetings", "docs", "calendar", "birthdays"];
+export const PAGES = ["meetings", "docs", "calendar", "birthdays", "services"];
 export const pagesOf = u => u.admin ? PAGES.slice() : (Array.isArray(u.pages) ? u.pages.filter(p => PAGES.includes(p)) : ["meetings"]);
 export const can = (u, page) => pagesOf(u).includes(page);
 // On the leadership team (shows in attendance, roles and name dropdowns). Default yes for older entries.
@@ -178,6 +178,14 @@ export function readSession(req, users) {
   return { user, renew: s.exp - Date.now() < (SESSION_DAYS - 1) * 86400000 };
 }
 
+// Private leadership-calendar link: one per person, signed, and dead once they're removed,
+// taken off the leadership team, or their sign-ins are reset (ver bumped).
+export const calToken = u => sign(`lcal|${u.id}|${u.ver || 1}`).slice(0, 32);
+export function calTokenOk(u, k) {
+  const good = Buffer.from(calToken(u)), given = Buffer.from(String(k || ""));
+  return good.length === given.length && timingSafeEqual(good, given);
+}
+
 // ---------- shared app data (state.json) ----------
 
 const initState = () => ({ rev: 0, docs: {
@@ -203,11 +211,22 @@ export function leadershipMeetings(meeting, fromIso, months = 3) {
     const d = new Date(Date.UTC(y, m - 1 + i, 1));
     const ym = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
     const o = (meeting.overrides || {})[ym] || {};
-    const date = o.date || firstWednesday(ym);
-    if (!o.skip && date >= fromIso) out.push({ ym, date, time: o.time || meeting.regularTime || "19:00" });
+    const date = o.date || mainDate(meeting, ym);
+    if (!o.skip && date >= fromIso) out.push({ ym, date, time: o.time || meeting.regularTime || "19:00", location: o.location || meeting.location || "Church" });
   }
   return out;
 }
+// The `week`-th `weekday` of a month (week 1-4, or 5 = the last one; weekday 0 = Sunday).
+// The regular meetings' days are settings: config/meeting.week/.weekday (default 1st Wednesday)
+// and config/meeting.tuesday.week/.weekday (default 3rd Tuesday).
+export function nthWeekday(ym, week, weekday) {
+  const [y, m] = ym.split("-").map(Number);
+  if (week >= 5) { const d = new Date(Date.UTC(y, m, 0)); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() - weekday + 7) % 7)); return iso(d); }
+  const d = new Date(Date.UTC(y, m - 1, 1));
+  d.setUTCDate(1 + ((weekday - d.getUTCDay() + 7) % 7) + 7 * (week - 1));
+  return iso(d);
+}
+export const mainDate = (meeting, ym) => nthWeekday(ym, +meeting.week || 1, meeting.weekday ?? 3);
 export const todayET = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date()); // yyyy-mm-dd
 
 // ---------- the church Google Apps Script: email + schedule sheet ----------

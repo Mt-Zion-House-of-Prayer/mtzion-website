@@ -239,11 +239,25 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .row3{display:grid;grid-template-columns:1.4fr .8fr 1fr;gap:10px}
 .minutes .v{color:var(--ink);font-weight:600}
-.pages{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -2px 16px;padding:2px}
+.pages{display:flex;flex-wrap:wrap;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -2px 16px;padding:2px}
 .pages::-webkit-scrollbar{display:none}
 .pages a{flex:none;font:700 14px/1 var(--body);padding:10px 13px;border-radius:999px;text-decoration:none;color:var(--text);background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--line)}
 .pages a[aria-current="page"]{background:var(--accent);color:var(--accent-ink);box-shadow:none}
 .pages .sm{display:none}
+.svc-card{display:flex;flex-direction:column;gap:12px;border-top-width:1px}
+.svc-h{font:400 20px/1.2 var(--display);color:var(--ink);margin:0}
+.svc-field{display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
+.svc-row{display:flex;gap:12px;flex-wrap:wrap}.svc-row>*{flex:1 1 180px}
+.svc-choice{display:flex;flex-direction:column;gap:6px}
+.svc-parts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.svc-part{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:start;border:1px solid var(--line);border-radius:12px;padding:10px}
+.svc-num{font:700 15px/38px var(--body);color:var(--accent);min-width:18px;text-align:right}
+.svc-pf{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.svc-move{display:flex;flex-direction:column;gap:4px}.svc-move button{min-width:38px;padding:6px 8px}
+.svc-mini{grid-column:2;display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:10px 12px;background:var(--bg)}
+.svc-mini-h{font-weight:700;color:var(--ink);display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline}
+.svc-mini ol{margin:4px 0 0;padding-left:20px;font-size:14px}
+.svc-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 @media (max-width:430px){.pages{gap:4px}.pages a{font-size:13.5px;padding:9px 10px}.pages .lg{display:none}.pages .sm{display:inline}}
 .board{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .bcard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
@@ -278,6 +292,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     <a href="#agenda" id="pg-meetings">Meetings</a>
     <a href="#docs" id="pg-docs"><span class="lg">Documents</span><span class="sm">Docs</span></a>
     <a href="#calendar" id="pg-calendar">Calendar</a>
+    <a href="#services" id="pg-services"><span class="lg">Special services</span><span class="sm">Services</span></a>
     <a href="#team" id="pg-team">People</a>
   </nav>
   <header>
@@ -294,6 +309,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   <main id="view-home" hidden></main>
   <main id="view-docs" hidden></main>
   <main id="view-calendar" hidden></main>
+  <main id="view-services" hidden></main>
   <main id="view-agenda"></main>
   <main id="view-todos" hidden></main>
   <main id="view-meeting" hidden></main>
@@ -354,16 +370,16 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 
   // Pages a person can open (admins: all). The Team tab lives with Meetings.
   const can = (p) => S.isAdmin || S.pages.includes(p);
-  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents", calendar: "Calendar events", birthdays: "Birthdays & anniversaries" };
+  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents", calendar: "Calendar events", birthdays: "Birthdays & anniversaries", services: "Special services" };
   const canCal = () => can("calendar") || can("birthdays");   // both live on the Calendar screen
 
   // ================= routing =================
-  const VIEWS = ["home","docs","calendar","team","agenda","todos","meeting","minutes","setup"];
+  const VIEWS = ["home","docs","calendar","services","team","agenda","todos","meeting","minutes","setup"];
   const MEET = ["agenda","todos","meeting","minutes","setup"];
-  const TITLES = { home: "Home", docs: "Documents", calendar: "Calendar", team: "People & access" };
+  const TITLES = { home: "Home", docs: "Documents", calendar: "Calendar", services: "Special services", team: "People & access" };
   let view = "agenda";
-  const manyPages = () => S.isAdmin || ["meetings", "docs", "cal"].filter(p => p === "cal" ? canCal() : can(p)).length > 1;
-  function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("meetings") ? "agenda" : can("docs") ? "docs" : canCal() ? "calendar" : "agenda"; }
+  const manyPages = () => S.isAdmin || ["meetings", "docs", "cal", "services"].filter(p => p === "cal" ? canCal() : can(p)).length > 1;
+  function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("meetings") ? "agenda" : can("docs") ? "docs" : canCal() ? "calendar" : can("services") ? "services" : "agenda"; }
   function allowed(v) {
     if (!S.signedIn || v === "home") return true;
     if (MEET.includes(v)) return can("meetings");
@@ -374,7 +390,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   function renderPageNav() {
     const nav = $("page-nav");
     nav.hidden = !S.signedIn || !manyPages();
-    const show = { home: true, meetings: can("meetings"), docs: can("docs"), calendar: canCal(), team: S.isAdmin };
+    const show = { home: true, meetings: can("meetings"), docs: can("docs"), calendar: canCal(), services: can("services"), team: S.isAdmin };
     const cur = MEET.includes(view) ? "meetings" : view;
     for (const k of Object.keys(show)) {
       const a = $("pg-" + k); a.hidden = !show[k];
@@ -406,7 +422,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const a = document.activeElement;
     const keep = a && a.id && (a.tagName === "TEXTAREA" || a.tagName === "INPUT") && !a.closest("#sheet-root")
       ? { id:a.id, s:a.selectionStart, e:a.selectionEnd } : null;
-    renderStatus(); renderCounts(); renderHome(); renderDocs(); renderCalendar(); renderMeLine(); renderPageNav(); renderSetup(); renderAgenda(); renderTodos(); renderMeeting(); renderMinutes(); renderTeam(); renderFab();
+    renderStatus(); renderCounts(); renderHome(); renderDocs(); renderCalendar(); renderServices(); renderMeLine(); renderPageNav(); renderSetup(); renderAgenda(); renderTodos(); renderMeeting(); renderMinutes(); renderTeam(); renderFab();
     if (keep) { const n = $(keep.id); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch {} } }
   }
   function renderStatus() {
@@ -478,6 +494,214 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   }
 
   // ================= Admin home =================
+  // ================= Special services =================
+  // services/template is the one editable template every new service starts from.
+  // services/<id>: name, date, time, location, moderator, food, foodNote, parts [{part, who, note}], notes,
+  // calEventId (the server keeps the service on the church calendar), agendaItemId.
+  const SV = { open: null, showPast: false, other: {} };
+  const FOOD = ["Fellowship meal", "Catered", "Food committee", "None"];
+  const PARTS = ["Welcome", "Opening prayer", "Prayer & Praise", "Congregational singing", "Special music", "Scripture reading",
+    "Testimonies", "Children's story", "Message", "Communion", "Feet washing", "Baptism", "Offering", "Closing prayer", "Benediction", "Fellowship meal"];
+  const PLACES = ["Church", "Fellowship hall", "Gym"];
+  const SVC_NAMES = ["Easter Sunday", "Christmas program", "Thanksgiving service", "Communion service", "Baptism service", "Revival meetings", "Missions Sunday", "Homecoming"];
+  const BASE_TEMPLATE = { time: "10:00", location: "Church", moderator: "", food: "Fellowship meal", foodNote: "", notes: "",
+    parts: ["Welcome", "Opening prayer", "Prayer & Praise", "Scripture reading", "Special music", "Message", "Offering", "Closing prayer", "Fellowship meal"].map(part => ({ part, who: "", note: "" })) };
+  const svcTemplate = () => ({ ...BASE_TEMPLATE, ...(S.docs["services/template"] || {}) });
+  const svcList = () => Object.entries(S.docs).filter(([k]) => k.startsWith("services/") && k !== "services/template")
+    .map(([k, d]) => ({ id: k.slice(9), ...d })).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  const svcGet = id => id === "template" ? svcTemplate() : S.docs["services/" + id];
+  function svcSave(id, data) {
+    const r = S.db.doc("services/" + id);
+    if (id === "template" && !S.docs["services/template"]) return write(r.set({ ...svcTemplate(), ...data }));
+    return write(r.update(data));
+  }
+  const svcPeople = () => [...new Set([...leaders(), ...(S.teamList || []).map(m => m.name)])];
+  function svcWhen(s) { const d = parseISO(s.date); return d ? `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}` : "No date yet"; }
+
+  // A text box that keeps what's being typed across live refreshes and saves when you leave it.
+  function svcText(id, value, onSave, attrs = {}) {
+    const tag = attrs.rows ? "textarea" : "input";
+    const n = el(tag, { id, autocomplete: "off", ...attrs });
+    n.value = drafts[id] ?? (value || "");
+    n.addEventListener("input", () => { drafts[id] = n.value; });
+    n.addEventListener("change", () => { delete drafts[id]; const v = n.value.trim(); if (v !== (value || "")) onSave(v); });
+    return n;
+  }
+  // A dropdown of the usual answers, plus "Other…" for anything else.
+  function svcChoice(id, options, value, onPick, placeholder) {
+    const opts = value && !options.includes(value) ? [...options, value] : options;
+    const sel = el("select", { id, "aria-label": placeholder },
+      el("option", { value: "" }, placeholder), opts.map(o => el("option", { value: o, selected: o === value }, o)), el("option", { value: "__other" }, "Other…"));
+    const other = svcText(id + "-other", "", (v) => { if (v) { delete SV.other[id]; onPick(v); } }, { placeholder: "Type it in", hidden: !SV.other[id] });
+    sel.addEventListener("change", () => {
+      if (sel.value === "__other") { SV.other[id] = true; other.hidden = false; sel.value = value || ""; other.focus(); return; }
+      delete SV.other[id]; other.hidden = true; onPick(sel.value);
+    });
+    return el("div", { class: "svc-choice" }, sel, other);
+  }
+
+  function renderServices() {
+    const box = $("view-services"); box.replaceChildren();
+    if (!S.signedIn || !can("services")) return;
+    if (SV.open && !svcGet(SV.open)) SV.open = null;
+    if (SV.open) return svcDetail(box, SV.open);
+    const today = todayISO(), all = svcList();
+    const up = all.filter(s => (s.date || "9") >= today), past = all.filter(s => s.date && s.date < today).reverse();
+    const wrap = el("div", { style: "display:flex;flex-direction:column;gap:14px" },
+      el("p", { class: "lede" }, "Plan Easter, Christmas, communion and other special services. Each one starts from the template. Once a service has a name and a date, it goes on the church calendar by itself, and the bulletin lists it under Dates to Remember in the weeks before."),
+      el("div", { style: "display:flex;gap:10px;flex-wrap:wrap;align-items:center" },
+        el("button", { type: "button", class: "primary", onclick: () => openNewService() }, "+ Plan a special service"),
+        el("button", { type: "button", class: "link", onclick: () => { SV.open = "template"; renderServices(); scrollTo(0, 0); } }, "Change the template")));
+    const row = s => el("li", { class: "evt", style: "cursor:pointer", onclick: () => { SV.open = s.id; renderServices(); scrollTo(0, 0); } },
+      el("span", { class: "when" }, s.date ? shortDate(s.date) : "—", el("br"), el("span", { style: "font-weight:500;color:var(--muted)" }, s.time ? niceTime(s.time) : "")),
+      el("span", { class: "ttl" }, s.name || "Untitled service"),
+      el("span", { class: "sub" }, [s.date ? DAYS[parseISO(s.date).getDay()] : null, s.location, s.moderator ? `Moderator: ${s.moderator}` : null, s.food && s.food !== "None" ? s.food + (s.foodContact ? ` (${s.foodContact.split(" ")[0]} lets them know)` : "") : null].filter(Boolean).join(" · ")),
+      el("span", { class: "sub" }, `${(s.parts || []).filter(p => p.part).length} parts in the order of service${s.calEventId ? " · On the calendar" : ""}`));
+    wrap.append(el("div", { class: "cal-month" }, "Coming up"),
+      up.length ? el("ul", { class: "evts" }, up.map(row)) : el("div", { class: "empty" }, "Nothing planned yet."));
+    if (past.length) {
+      wrap.append(el("button", { type: "button", class: "link", style: "align-self:flex-start", onclick: () => { SV.showPast = !SV.showPast; renderServices(); } },
+        SV.showPast ? "Hide past services" : `Show past services (${past.length})`));
+      if (SV.showPast) wrap.append(el("ul", { class: "evts" }, past.map(row)));
+    }
+    box.append(wrap);
+  }
+
+  function openNewService(copyOf) {
+    openSheet(copyOf ? "Copy this service" : "Plan a special service", (close) => {
+      const nm = el("input", { id: "sv-name", list: "sv-names", maxlength: "120", placeholder: "e.g. Easter Sunday", autocomplete: "off", value: copyOf ? copyOf.name : "" });
+      const dt = el("input", { id: "sv-date", type: "date" });
+      const err = el("div", { class: "err", role: "alert" });
+      return form(async () => {
+        if (!nm.value.trim()) { err.textContent = "Give the service a name."; return; }
+        if (!dt.value) { err.textContent = "Pick the date."; return; }
+        const base = copyOf ? { ...copyOf } : svcTemplate();
+        delete base.id; delete base.calEventId; delete base.agendaItemId;
+        const id = newDocId();
+        try { await S.db.doc("services/" + id).set({ ...base, parts: (base.parts || []).map(p => ({ ...p })), name: nm.value.trim(), date: dt.value, createdAt: Date.now(), by: S.myName || "" }); }
+        catch (x) { err.textContent = writeError(x); return; }
+        close(); SV.open = id; renderServices(); scrollTo(0, 0);
+      },
+        el("label", { for: "sv-name" }, "Name of the service", nm, el("datalist", { id: "sv-names" }, SVC_NAMES.map(n => el("option", { value: n })))),
+        el("label", { for: "sv-date" }, "Date", dt),
+        el("p", { class: "count", style: "margin:0" }, copyOf ? "Everything else is copied from this service." : "The time, place, food and order of service start from the template. You can change them next."),
+        err, btns(close, copyOf ? "Make the copy" : "Start planning"));
+    });
+  }
+
+  function svcDetail(box, id) {
+    const tpl = id === "template", s = svcGet(id), save = data => svcSave(id, data);
+    const parts = (s.parts || []).map(p => ({ ...p }));
+    const saveParts = () => save({ parts });
+    const field = (label, forId, input) => el("label", { for: forId, class: "svc-field" }, label, input);
+    const wrap = el("div", { style: "display:flex;flex-direction:column;gap:16px" },
+      el("button", { type: "button", class: "link", style: "align-self:flex-start", onclick: () => { SV.open = null; renderServices(); } }, "← All special services"));
+
+    if (tpl) wrap.append(el("div", { class: "notice" }, "This is the template. Changes here are used by services you plan from now on; ones already planned keep what they have."));
+    const head = el("section", { class: "card svc-card" });
+    if (!tpl) head.append(
+      field("Name", "svc-name", svcText("svc-name", s.name, v => v && save({ name: v }), { maxlength: "120" })),
+      el("div", { class: "svc-row" },
+        field("Date", "svc-date", (() => { const d = el("input", { id: "svc-date", type: "date", value: s.date || "" }); d.addEventListener("change", () => d.value && save({ date: d.value })); return d; })()),
+        field("Starts", "svc-time", (() => { const t = el("input", { id: "svc-time", type: "time", value: s.time || "" }); t.addEventListener("change", () => save({ time: t.value })); return t; })())));
+    else head.append(field("Starts", "svc-time", (() => { const t = el("input", { id: "svc-time", type: "time", value: s.time || "" }); t.addEventListener("change", () => save({ time: t.value })); return t; })()));
+    head.append(el("div", { class: "svc-row" },
+      field("Where", "svc-loc", svcChoice("svc-loc", PLACES, s.location, v => save({ location: v }), "Choose a place")),
+      field("Moderator", "svc-mod", svcChoice("svc-mod", svcPeople(), s.moderator, v => save({ moderator: v }), "Choose who"))));
+    if (!tpl) head.append(el("div", { class: "count" }, svcWhen(s), s.calEventId ? " · On the church calendar" : s.name && s.date ? " · Going on the church calendar…" : ""));
+    wrap.append(head);
+
+    const food = el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, "Food"),
+      el("div", { class: "chips", role: "group", "aria-label": "Food" },
+        [...FOOD, ...(s.food && !FOOD.includes(s.food) ? [s.food] : [])].map(f => el("button", { type: "button", class: "chip", "aria-pressed": String(s.food === f), onclick: () => save({ food: f }) }, f)),
+        el("button", { type: "button", class: "chip", onclick: () => { SV.other["svc-food"] = true; renderServices(); setTimeout(() => $("svc-food-other")?.focus(), 30); } }, "Other…")),
+      SV.other["svc-food"] ? svcText("svc-food-other", "", v => { delete SV.other["svc-food"]; if (v) save({ food: v }); else renderServices(); }, { placeholder: "e.g. Potluck" }) : null,
+      s.food !== "None" ? field("Who lets the food people know", "svc-food-who", svcChoice("svc-food-who", leaders(), s.foodContact, v => save({ foodContact: v }), "Choose someone on leadership")) : null,
+      s.food !== "None" ? field("Details", "svc-food-note", svcText("svc-food-note", s.foodNote, v => save({ foodNote: v }), { placeholder: "Who's bringing what, headcount, setup…", maxlength: "500" })) : null);
+    wrap.append(food);
+
+    const ol = el("ol", { class: "svc-parts" });
+    parts.forEach((p, i) => {
+      const move = (d) => { const j = i + d; if (j < 0 || j >= parts.length) return; [parts[i], parts[j]] = [parts[j], parts[i]]; saveParts(); };
+      ol.append(el("li", { class: "svc-part" },
+        el("span", { class: "svc-num" }, String(i + 1)),
+        el("div", { class: "svc-pf" },
+          svcChoice(`svc-p${i}`, PARTS, p.part, v => { parts[i].part = v; saveParts(); }, "Choose a part"),
+          svcChoice(`svc-w${i}`, svcPeople(), p.who, v => { parts[i].who = v; saveParts(); }, "Who"),
+          svcText(`svc-n${i}`, p.note, v => { parts[i].note = v; saveParts(); }, { placeholder: "Note (song, passage, minutes…)", maxlength: "300" })),
+        el("div", { class: "svc-move" },
+          el("button", { type: "button", "aria-label": `Move part ${i + 1} up`, disabled: i === 0, onclick: () => move(-1) }, "↑"),
+          el("button", { type: "button", "aria-label": `Move part ${i + 1} down`, disabled: i === parts.length - 1, onclick: () => move(1) }, "↓"),
+          el("button", { type: "button", class: "danger", "aria-label": `Remove part ${i + 1}`, onclick: () => { parts.splice(i, 1); saveParts(); } }, "✕"))));
+    });
+    wrap.append(el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, "Order of service"),
+      parts.length ? ol : el("div", { class: "empty" }, "No parts yet."),
+      el("button", { type: "button", style: "align-self:flex-start", onclick: () => { parts.push({ part: "", who: "", note: "" }); saveParts(); } }, "+ Add a part")));
+
+    wrap.append(el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, "Notes"),
+      svcText("svc-notes", s.notes, v => save({ notes: v }), { rows: "4", maxlength: "3000", placeholder: tpl ? "Notes every service starts with" : "Anything else to remember" })));
+
+    if (tpl) {
+      wrap.append(el("button", { type: "button", class: "link", style: "align-self:flex-start",
+        onclick: () => confirmSheet("Reset the template?", "The template goes back to the standard order of service. Services already planned aren't changed.", "Reset",
+          () => write(S.db.doc("services/template").set({ ...BASE_TEMPLATE, parts: BASE_TEMPLATE.parts.map(p => ({ ...p })) }))) }, "Reset to the standard template"));
+    } else {
+      const item = s.agendaItemId && S.items.find(i => i.id === s.agendaItemId && (i.status || "open") === "open");
+      wrap.append(el("div", { class: "svc-actions" },
+        el("button", { type: "button", class: "primary", onclick: () => printService(s) }, "Print"),
+        can("meetings") ? (item ? el("span", { class: "count" }, "On the meeting agenda") : el("button", { type: "button", onclick: async () => {
+          const max = S.items.reduce((m, i) => Math.max(m, i.order || 0), 0);
+          try {
+            const r = await S.db.collection("items").add({ text: `${s.name} (${shortDate(s.date)})`, note: "", serviceId: id, who: S.myName || "", meeting: "leadership", by: S.myId || null, createdAt: Date.now(), order: max + 1, status: "open" });
+            await save({ agendaItemId: r.id }); toast("Added to the meeting agenda.");
+          } catch (x) { toast(writeError(x)); }
+        } }, "Add to meeting agenda")) : null,
+        el("button", { type: "button", onclick: () => openNewService(s) }, "Make a copy"),
+        el("button", { type: "button", class: "danger", onclick: () => confirmSheet("Delete this service?",
+          `“${s.name}” and its order of service will be deleted${s.calEventId ? ", and it comes off the church calendar" : ""}.`, "Delete",
+          async () => { await write(S.db.doc("services/" + id).delete()); SV.open = null; renderServices(); }) }, "Delete")));
+    }
+    box.append(wrap);
+  }
+
+  // One line each: when/where, moderator, food, then the order of service (for the agenda PDF and the item card).
+  function svcSummary(s) {
+    const parts = (s.parts || []).filter(p => p.part);
+    return [
+      [s.date ? svcWhen(s) : null, s.time ? niceTime(s.time) : null, s.location].filter(Boolean).join(" · "),
+      s.moderator ? `Moderator: ${s.moderator}` : "Moderator: not chosen yet",
+      s.food && s.food !== "None" ? `Food: ${s.food}${s.foodNote ? ` (${s.foodNote})` : ""} · ${s.foodContact ? `${s.foodContact} lets the food people know` : "No one chosen to let the food people know"}` : "Food: none",
+      parts.length ? "Order of service: " + parts.map((p, i) => `${i + 1}. ${p.part}${p.who ? ` (${p.who})` : ""}`).join("  ") : "No order of service yet",
+    ];
+  }
+  function svcAgendaCard(it) {
+    if (!it.serviceId) return null;
+    const s = S.docs["services/" + it.serviceId];
+    if (!s) return el("span", {class:"note"}, "This special service was deleted.");
+    const [when, mod, food] = svcSummary(s), parts = (s.parts || []).filter(p => p.part);
+    return el("div", {class:"svc-mini"},
+      el("div", {class:"svc-mini-h"}, s.name, el("span", {class:"count"}, when)),
+      el("div", {class:"count"}, mod), el("div", {class:"count"}, food),
+      parts.length ? el("ol", null, parts.map(p => el("li", null, p.part, p.who ? el("span", {class:"count"}, ` · ${p.who}`) : null))) : el("div", {class:"count"}, "No order of service yet."),
+      can("services") ? el("button", {type:"button", class:"link", style:"align-self:flex-start", onclick:() => { SV.open = it.serviceId; location.hash = "#services"; scrollTo(0, 0); }}, "Open the plan →") : null);
+  }
+
+  function printService(s) {
+    const esc = t => String(t || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    const parts = (s.parts || []).filter(p => p.part);
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(s.name)}</title><style>
+      body{font:12pt/1.45 Georgia,serif;color:#000;margin:.7in}h1{font-size:22pt;margin:0 0 4pt}.m{color:#444;margin:0 0 18pt}
+      ol{padding-left:20pt}li{margin:0 0 8pt}.w{font-style:italic}.n{color:#444;font-size:10.5pt}h2{font-size:13pt;margin:18pt 0 6pt}</style></head><body>
+      <h1>${esc(s.name)}</h1><p class="m">${esc(svcWhen(s))}${s.time ? " · " + esc(niceTime(s.time)) : ""}${s.location ? " · " + esc(s.location) : ""}${s.moderator ? "<br>Moderator: " + esc(s.moderator) : ""}</p>
+      <h2>Order of service</h2><ol>${parts.map(p => `<li>${esc(p.part)}${p.who ? ` — <span class="w">${esc(p.who)}</span>` : ""}${p.note ? `<br><span class="n">${esc(p.note)}</span>` : ""}</li>`).join("")}</ol>
+      ${s.food && s.food !== "None" ? `<h2>Food</h2><p>${esc(s.food)}${s.foodNote ? " — " + esc(s.foodNote) : ""}${s.foodContact ? "<br>Letting the food people know: " + esc(s.foodContact) : ""}</p>` : ""}
+      ${s.notes ? `<h2>Notes</h2><p>${esc(s.notes).replace(/\n/g, "<br>")}</p>` : ""}</body></html>`;
+    const f = el("iframe", { style: "position:fixed;width:0;height:0;border:0", "aria-hidden": "true" });
+    document.body.append(f);
+    f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
+    setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); }, 250);
+  }
+
   // ---- Home: a wall board of what needs attention, built from what each person can open ----
   function homeEnsure() {
     if (can("calendar") && !C.events && !C.loading && !C.err) calLoad();
@@ -511,6 +735,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
           el("div", {class:"k"}, [niceTime(nx.time), nx.location, dd === 0 ? "today" : dd === 1 ? "tomorrow" : `in ${dd} days`].filter(Boolean).join(" · ")),
           el("div", {class:"k"}, [occTitle(nx), nx.type === "leadership" && nx.chairman ? `Chairman: ${nx.chairman}` : null, nx.type === "leadership" && nx.minutes ? `Minutes: ${nx.minutes}` : null].filter(Boolean).join(" · ")));
       } else kids.push(el("div", {class:"k"}, "No meeting scheduled."));
+      const tu = S.isAdmin && S.loadedOnce ? nextTuesday() : null;
+      if (tu) kids.push(el("div", {class:"k"}, `${tu.title}: ${DAYS[parseISO(tu.date).getDay()].slice(0, 3)} ${shortDate(tu.date)}, ${niceTime(tu.time)}`));
       if (S.loadedOnce) kids.push(el("div", null, el("a", {href:"#agenda", style:"font-weight:600"}, n ? `${plural(n, "item")} on the agenda` : "The agenda is empty. Add an item")));
       cards.push(card("Next meeting", "#agenda", "Agenda", kids));
 
@@ -534,6 +760,17 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
           el("span", {class:"r"}, `${DAYS[d.getDay()].slice(0, 3)} ${shortDate(e.date)}`),
           el("span", {class:"s"}, [e.allDay ? "All day" : niceTime(e.time), e.location].filter(Boolean).join(" · "))); })) : null,
         el("div", null, el("button", {type:"button", class:"link", onclick:() => openEventSheet(null)}, "+ Add an event"))));
+    }
+
+    if (can("services")) {
+      const soon = svcList().filter(x => x.date && x.date >= today && x.date <= addDays(today, 60)).slice(0, 4);
+      cards.push(card("Special services", "#services", "All",
+        el("div", {class:"k"}, soon.length ? "Planned in the next two months." : "Nothing planned in the next two months."),
+        soon.length ? el("ul", {class:"blist"}, soon.map(x => el("li", null,
+          el("a", {href:"#services", style:"color:var(--ink);overflow-wrap:anywhere", onclick:() => { SV.open = x.id; }}, x.name),
+          el("span", {class:"r"}, `${DAYS[parseISO(x.date).getDay()].slice(0, 3)} ${shortDate(x.date)}`),
+          el("span", {class:"s"}, [x.time ? niceTime(x.time) : null, x.moderator ? `Moderator: ${x.moderator}` : null, x.food && x.food !== "None" ? x.food : null].filter(Boolean).join(" · ") || "Still being planned")))) : null,
+        el("div", null, el("button", {type:"button", class:"link", onclick:() => { location.hash = "#services"; openNewService(); }}, "+ Plan a special service"))));
     }
 
     if (can("birthdays")) {
@@ -716,6 +953,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     C.bLoading = false; renderCalendar(); renderHome();
   }
   function calFixTab() {
+    if (C.tab === "phones") C.tab = "events";
+    if (C.tab === "leadership") { if (S.isAdmin) return; C.tab = "events"; }
     if (C.tab !== "birthdays" && !can("calendar")) C.tab = "birthdays";
     if (C.tab === "birthdays" && !can("birthdays")) C.tab = "events";
   }
@@ -740,22 +979,22 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     if (!S.signedIn || !canCal()) return;
     calFixTab();
     const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
-    const tabs = [can("calendar") ? ["events", "Events"] : null, can("birthdays") ? ["birthdays", "Birthdays"] : null, can("calendar") ? ["phones", "On phones"] : null].filter(Boolean);
+    const tabs = [can("calendar") ? ["events", "Events"] : null, S.isAdmin ? ["leadership", "Leadership"] : null, can("birthdays") ? ["birthdays", "Birthdays"] : null].filter(Boolean);
     const seg = tabs.length < 2 ? el("span") : el("div", {class:"chips seg", role:"group", "aria-label":"Calendar"},
       tabs.map(([k, t]) =>
         el("button", {type:"button", class:"chip", "aria-pressed": String(C.tab === k), onclick:() => { C.tab = k; calEnsure(); renderCalendar(); }}, t)));
     wrap.append(seg);
     if (C.tab === "events") calEventsView(wrap);
     else if (C.tab === "birthdays") calBdayView(wrap);
-    else calPhonesView(wrap);
+    else calLeadershipView(wrap);
     box.append(wrap);
   }
 
   function calEventsView(wrap) {
     wrap.append(el("p", {class:"lede"}, "Mt Zion Events, the church calendar people add to their phones. What you add here shows up for them within a few hours."),
       el("button", {type:"button", class:"primary", style:"align-self:flex-start", onclick:() => openEventSheet(null)}, "+ Add an event"));
-    if (C.err) { wrap.append(el("div", {class:"notice"}, C.err, " ", el("button", {type:"button", class:"link", onclick:calLoad}, "Try again"))); return; }
-    if (!C.events) { wrap.append(el("div", {class:"empty"}, "Opening the calendar…")); return; }
+    if (C.err) { wrap.append(el("div", {class:"notice"}, C.err, " ", el("button", {type:"button", class:"link", onclick:calLoad}, "Try again"))); calPhonesView(wrap); return; }
+    if (!C.events) { wrap.append(el("div", {class:"empty"}, "Opening the calendar…")); calPhonesView(wrap); return; }
     const evs = C.events;
     if (!evs.length) wrap.append(el("div", {class:"empty"}, "Nothing on the calendar in the next few months."));
     let lastMonth = "", list = null;
@@ -773,6 +1012,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     }
     if (C.events.length || C.to) wrap.append(el("button", {type:"button", class:"link", style:"align-self:flex-start", disabled:C.loading,
       onclick:() => { C.to = addDays(C.to, 90); calLoad(); }}, C.loading ? "Loading…" : "Show the next 3 months"));
+    calPhonesView(wrap);
   }
 
   function openEventSheet(e) {
@@ -907,12 +1147,158 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     });
   }
 
+  // ---- Leadership calendar (leadership team only) ----
+  // Kept in config/meeting with the main meeting's schedule: tuesday {on, week, weekday, time, title, location} (the second regular meeting),
+  // tueOverrides["YYYY-MM"] {date, time, skip}, levents [{id, title, date, time, endTime, location, notes}].
+  // The server turns it into a private feed each leader subscribes to (netlify/lib/leadership-ics.mjs).
+  const TUE_DEFAULT = { on: true, week: 3, weekday: 2, time: "06:00", title: "Tuesday morning leadership", location: "Church" };
+  const tueCfg = () => ({ ...TUE_DEFAULT, ...((S.meeting && S.meeting.tuesday) || {}) });
+  const tueDate = (ym) => { const t = tueCfg(); return nthWeekday(ym, +t.week || 3, t.weekday ?? 2); };
+  const tueLabel = () => { const t = tueCfg(); return patternLabel(t.week, t.weekday); };
+  function tueOcc(ym) {
+    const t = tueCfg(), o = ((S.meeting && S.meeting.tueOverrides) || {})[ym] || {};
+    return { kind: "tue", key: "tue-" + ym, ym, title: t.title, date: o.date || tueDate(ym), time: o.time || t.time, location: o.location || t.location, skip: !!o.skip, changed: !!(o.date || o.time || o.location) };
+  }
+  function leadershipList(months) {
+    const today = todayISO(), start = ymOf(new Date()), last = ymAdd(start, months) + "-01", out = [];
+    for (let i = 0, ym = start; i < months; i++, ym = ymAdd(ym, 1)) {
+      const w = occurrence(ym); if (w.date >= today) out.push({ ...w, kind: "wed", title: "Leadership meeting" });
+      if (tueCfg().on !== false) { const t = tueOcc(ym); if (t.date >= today) out.push(t); }
+    }
+    for (const x of (S.meeting && S.meeting.extras) || []) if (x.date >= today && x.date < last)
+      out.push({ kind: "extra", key: "x-" + x.id, extraId: x.id, title: x.title || TYPES[typeOf(x.type)].label, date: x.date, time: x.time || "19:00", location: x.location || "Church" });
+    for (const e of (S.meeting && S.meeting.levents) || []) if (e.date >= today && e.date < last)
+      out.push({ kind: "event", key: "le-" + e.id, ev: e, title: e.title, date: e.date, time: e.time || "", location: e.location || "" });
+    return out.sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
+  }
+  const nextTuesday = () => leadershipList(3).find(o => o.kind === "tue" && !o.skip) || null;
+
+  function calLeadershipView(wrap) {
+    wrap.append(el("p", { class: "lede" }, `The leadership team's own calendar: the regular leadership meetings and anything you add here. Only the leadership team sees it. Change a date here and it changes on everyone's phone.`),
+      el("button", { type: "button", class: "primary", style: "align-self:flex-start", onclick: () => openLeventSheet(null) }, "+ Add a leadership event"));
+    if (!S.loadedOnce) { wrap.append(el("div", { class: "empty" }, "Loading…")); return; }
+    let lastMonth = "", list = null;
+    for (const o of leadershipList(4)) {
+      const mk = o.date.slice(0, 7), d = parseISO(o.date);
+      if (mk !== lastMonth) { lastMonth = mk; wrap.append(el("div", { class: "cal-month" }, `${MONTHS[d.getMonth()]} ${d.getFullYear()}`)); list = el("ul", { class: "evts" }); wrap.append(list); }
+      const change = o.kind === "wed" ? () => openOccurrenceSheet(o) : o.kind === "tue" ? () => openTueSheet(o) : o.kind === "extra" ? () => openScheduleMeetingSheet(o) : () => openLeventSheet(o.ev);
+      list.append(el("li", { class: "evt" + (o.skip ? " skipped" : "") },
+        el("span", { class: "when" }, `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()}`, el("br"), el("span", { style: "font-weight:500;color:var(--muted)" }, o.time ? niceTime(o.time) : "All day")),
+        el("span", { class: "ttl", style: o.skip ? "text-decoration:line-through;color:var(--muted)" : null }, o.title),
+        el("span", { class: "sub" }, [o.location, o.skip ? "Skipped this month" : null, o.changed ? "Changed this month" : null, o.kind === "extra" ? "Meeting with an agenda" : null].filter(Boolean).join(" · ")),
+        el("div", { class: "actions" }, el("button", { type: "button", onclick: change }, o.kind === "event" ? "Edit" : "Change"))));
+    }
+    const m = S.meeting || {}, t = tueCfg();
+    wrap.append(el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, "Regular meetings"),
+      el("div", null, el("strong", null, `${patternLabel(mainPattern().week, mainPattern().weekday)}`), ` · ${niceTime(m.regularTime || "19:00")} · ${m.location || "Church"} · Leadership meeting, with agenda and minutes. `,
+        el("button", { type: "button", class: "link", onclick: openMeetingSheet }, "Change")),
+      el("div", null, el("strong", null, tueLabel()), t.on === false ? " · turned off. " : ` · ${niceTime(t.time)} · ${t.location} · “${t.title}”, no agenda. `,
+        el("button", { type: "button", class: "link", onclick: openTueRegularSheet }, "Change"))));
+    const feed = S.calFeed;
+    if (feed) {
+      const webcal = feed.replace(/^https?:/, "webcal:");
+      wrap.append(el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, "Put it on your phone"),
+        el("p", { style: "margin:0" }, "This link is just for you; please don't pass it on. It stops working if you're taken off the leadership team."),
+        el("div", { class: "svc-actions" },
+          el("a", { href: webcal, class: "btnlink primary" }, "iPhone or Mac: Subscribe"),
+          el("button", { type: "button", onclick: async () => { try { await navigator.clipboard.writeText(feed); toast("Link copied"); } catch { prompt("Copy this link:", feed); } } }, "Copy the link")),
+        el("ol", { style: "margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px" },
+          el("li", null, el("strong", null, "iPhone: "), "tap Subscribe, then Subscribe again in the box that opens."),
+          el("li", null, el("strong", null, "Android (Google Calendar): "), "on a computer, open calendar.google.com, click + next to “Other calendars”, choose “From URL”, paste the link, and Add. It shows up on your phone a few minutes later."),
+          el("li", null, el("strong", null, "Outlook: "), "Add calendar › Subscribe from web, and paste the link.")),
+        el("p", { class: "count", style: "margin:0" }, "Phones check for changes every few hours, so a change made here can take a little while to show up.")));
+    }
+  }
+
+  async function saveTue(patch) { await saveMeetingConfig({ tuesday: { ...tueCfg(), ...patch } }); }
+  function openTueRegularSheet() {
+    openSheet("Second regular meeting", (close) => {
+      const t = tueCfg();
+      const pat = patternField("t-pat", t.week, t.weekday);
+      const on = el("input", { id: "t-on", type: "checkbox", checked: t.on !== false, style: "width:22px;height:22px;accent-color:var(--accent)" });
+      const title = el("input", { id: "t-title", value: t.title, maxlength: "80" });
+      const time = el("input", { id: "t-time", type: "time", value: t.time });
+      const loc = placeField("t-loc", t.location);
+      const err = el("div", { class: "err", role: "alert" });
+      return form(async () => {
+        if (!time.value) { err.textContent = "Pick a time."; return; }
+        try { await saveTue({ on: on.checked, week: pat.week(), weekday: pat.weekday(), title: title.value.trim() || TUE_DEFAULT.title, time: time.value, location: loc.value() }); close(); toast("Saved"); } catch (x) { err.textContent = writeError(x); }
+      },
+        el("p", { class: "lede" }, "A second regular meeting without an agenda. Change the day here to change every month from now on."),
+        el("label", { for: "t-on", style: "flex-direction:row;align-items:center;gap:10px" }, on, "We have this meeting every month"),
+        el("label", { for: "t-pat-week" }, "Meets on the", pat.node, el("span", { class: "count" }, "of every month")),
+        el("label", { for: "t-title" }, "Name on the calendar", title),
+        el("div", { class: "row2" }, el("label", { for: "t-time" }, "Time", time), el("label", { for: "t-loc" }, "Usually at", loc.node)),
+        err, btns(close, "Save"));
+    });
+  }
+  function openTueSheet(o) {
+    const d = parseISO(o.date);
+    openSheet(`${MONTHS[d.getMonth()]}: ${o.title}`, (close) => {
+      const t = tueCfg();
+      const date = el("input", { id: "to-date", type: "date", value: o.date }), time = el("input", { id: "to-time", type: "time", value: o.time });
+      const place = placeField("to-loc", o.location);
+      const skip = el("input", { id: "to-skip", type: "checkbox", checked: o.skip, style: "width:22px;height:22px;accent-color:var(--accent)" });
+      const err = el("div", { class: "err", role: "alert" });
+      const put = async (ov) => { const all = { ...((S.meeting && S.meeting.tueOverrides) || {}) }; if (ov) all[o.ym] = ov; else delete all[o.ym]; await saveMeetingConfig({ tueOverrides: all }); };
+      return form(async () => {
+        const ov = {};
+        if (date.value && date.value !== tueDate(o.ym)) ov.date = date.value;
+        if (time.value && time.value !== t.time) ov.time = time.value;
+        if (place.value() !== t.location) ov.location = place.value();
+        if (skip.checked) ov.skip = true;
+        try { await put(Object.keys(ov).length ? ov : null); close(); toast("Saved"); } catch (x) { err.textContent = writeError(x); }
+      },
+        el("p", { class: "lede" }, "Change just this month. Every other month stays on the regular schedule."),
+        el("div", { class: "row2" }, el("label", { for: "to-date" }, "Date", date), el("label", { for: "to-time" }, "Time", time)),
+        el("label", { for: "to-loc" }, "Where", place.node),
+        el("label", { for: "to-skip", style: "flex-direction:row;align-items:center;gap:10px" }, skip, "Skip this month"),
+        err,
+        el("div", { class: "btns", style: "justify-content:space-between" },
+          o.changed || o.skip ? el("button", { type: "button", class: "link", onclick: async () => { try { await put(null); close(); toast("Back to the regular schedule"); } catch (x) { err.textContent = writeError(x); } } }, "Reset to regular") : el("span"),
+          el("span", { style: "display:flex;gap:10px" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, "Save"))));
+    });
+  }
+  function openLeventSheet(e) {
+    openSheet(e ? "Edit leadership event" : "Add a leadership event", (close) => {
+      const title = el("input", { id: "le-title", value: e ? e.title : "", maxlength: "120", placeholder: "e.g. Leadership retreat", autocomplete: "off" });
+      const date = el("input", { id: "le-date", type: "date", value: e ? e.date : "" });
+      const allDay = el("input", { id: "le-allday", type: "checkbox", checked: !!(e && !e.time), style: "width:22px;height:22px;accent-color:var(--accent)" });
+      const time = el("input", { id: "le-time", type: "time", value: e && e.time ? e.time : "19:00" });
+      const end = el("input", { id: "le-end", type: "time", value: e && e.endTime ? e.endTime : "" });
+      const loc = el("input", { id: "le-loc", value: e ? e.location || "" : "Church", maxlength: "200" });
+      const notes = el("textarea", { id: "le-notes", rows: "3", maxlength: "1000" }); notes.value = e ? e.notes || "" : "";
+      const times = el("div", { class: "row2", hidden: allDay.checked }, el("label", { for: "le-time" }, "Starts", time), el("label", { for: "le-end" }, "Ends (optional)", end));
+      allDay.addEventListener("change", () => { times.hidden = allDay.checked; });
+      const err = el("div", { class: "err", role: "alert" });
+      const list = () => ((S.meeting && S.meeting.levents) || []).slice();
+      return form(async () => {
+        if (!title.value.trim()) { err.textContent = "Give it a name."; return; }
+        if (!date.value) { err.textContent = "Pick the date."; return; }
+        const x = { id: e ? e.id : newDocId(), title: title.value.trim(), date: date.value, time: allDay.checked ? "" : time.value, endTime: allDay.checked ? "" : end.value, location: loc.value.trim(), notes: notes.value.trim() };
+        const all = list().filter(y => y.id !== x.id); all.push(x);
+        try { await saveMeetingConfig({ levents: all }); close(); toast("Saved. It's on the leadership calendar."); } catch (x2) { err.textContent = writeError(x2); }
+      },
+        el("label", { for: "le-title" }, "What", title),
+        el("label", { for: "le-date" }, "Date", date),
+        el("label", { for: "le-allday", style: "flex-direction:row;align-items:center;gap:10px" }, allDay, "All day"),
+        times,
+        el("label", { for: "le-loc" }, "Where", loc),
+        el("label", { for: "le-notes" }, "Notes", notes),
+        err,
+        el("div", { class: "btns", style: "justify-content:space-between" },
+          e ? el("button", { type: "button", class: "danger", onclick: async () => { try { await saveMeetingConfig({ levents: list().filter(y => y.id !== e.id) }); close(); toast("Removed from the leadership calendar"); } catch (x) { err.textContent = writeError(x); } } }, "Delete") : el("span"),
+          el("span", { style: "display:flex;gap:10px" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, "Save"))));
+    });
+  }
+
   function calPhonesView(wrap) {
     const copy = el("button", {type:"button", onclick: async () => {
       try { if (navigator.share) await navigator.share({ title: "Mt Zion church calendar", text: "Add the Mt Zion church calendar to your phone:", url: PUBLIC_CAL }); else { await navigator.clipboard.writeText(PUBLIC_CAL); toast("Link copied"); } }
       catch (x) { if (x && x.name !== "AbortError") { try { await navigator.clipboard.writeText(PUBLIC_CAL); toast("Link copied"); } catch { toast(PUBLIC_CAL); } } }
     }}, navigator.share ? "Share the link" : "Copy the link");
-    wrap.append(
+    wrap.append(el("section", {class:"card svc-card", style:"margin-top:10px"},
+      el("h2", {class:"svc-h"}, "Put it on your phone"),
       el("p", {class:"lede"}, "Anyone can add the church events calendar to their phone. It updates by itself when you add or change an event here. Birthdays are never on it."),
       el("div", {class:"notice", style:"display:flex;flex-direction:column;gap:8px"},
         el("strong", null, "Send people this page"),
@@ -929,7 +1315,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
         el("li", null, "On the phone, tap ", el("a", {href:"https://calendar.google.com/calendar/r?cid=mtzhop@gmail.com", target:"_blank", rel:"noopener"}, "Add to Google Calendar"), ", and sign in to Google if it asks."),
         el("li", null, "Tap ", el("strong", null, "Add"), "."),
         el("li", null, "In the Google Calendar app, open the menu (☰), then Settings, then “Mt Zion Events”, and make sure ", el("strong", null, "Sync"), " is on.")),
-      el("p", {class:"count", style:"margin:0"}, "New events can take a few hours to appear on phones: Apple and Google check for changes on their own schedule."));
+      el("p", {class:"count", style:"margin:0"}, "New events can take a few hours to appear on phones: Apple and Google check for changes on their own schedule.")));
   }
 
   // ================= Agenda (running list) =================
@@ -971,6 +1357,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
           el("span", {class:"num"}, String(i+1)),
           el("span", {class:"text"}, it.text),
           it.note ? el("span", {class:"note"}, it.note) : null,
+          svcAgendaCard(it),
           historyBlock(it),
           el("span", {class:"meta"}, itemMeta(it), waitingTag(it)));
         const acts = [];
@@ -1050,19 +1437,43 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   const typeOf = (x) => TYPES[x] ? x : "leadership";
   const openFor = (t) => open().filter(i => typeOf(i.meeting) === t);
 
-  // ----- recurring leadership meetings: first Wednesday of every month -----
+  // Where a meeting is: Church, a leader's house, or anything typed in. Used in the meeting sheets.
+  // Returns the <select> (plus an "Other" box) and a value() to read on save.
+  function placeField(id, current) {
+    const opts = ["Church", ...leaders().map(n => `${n}'s house`)];
+    const cur = current || "Church", custom = !opts.includes(cur);
+    const sel = el("select", {id}, opts.map(o => el("option", {value:o, selected: o === cur}, o)), el("option", {value:"__other", selected: custom}, "Other…"));
+    const other = el("input", {id: id + "-other", value: custom ? cur : "", placeholder: "e.g. the Troyers' house, or an address", maxlength:"200", hidden: !custom, "aria-label":"Where"});
+    sel.addEventListener("change", () => { other.hidden = sel.value !== "__other"; if (!other.hidden) other.focus(); });
+    return { node: el("div", {style:"display:flex;flex-direction:column;gap:6px"}, sel, other), value: () => (sel.value === "__other" ? other.value.trim() : sel.value) || "Church" };
+  }
+
+  // ----- regular meetings: the Nth weekday of every month (settings, so they can change later) -----
+  // week 1-4, or 5 = the last one in the month; weekday 0 = Sunday … 6 = Saturday.
+  function nthWeekday(ym, week, weekday) {
+    const [y, m] = ym.split("-").map(Number);
+    if (week >= 5) { const d = new Date(y, m, 0); d.setDate(d.getDate() - ((d.getDay() - weekday + 7) % 7)); return iso(d); }
+    const d = new Date(y, m - 1, 1); d.setDate(1 + ((weekday - d.getDay() + 7) % 7) + 7 * (week - 1)); return iso(d);
+  }
+  const WEEKS = ["1st", "2nd", "3rd", "4th", "Last"];
+  const patternLabel = (week, weekday) => `${WEEKS[(+week || 1) - 1]} ${WEEKDAYS[weekday]}`;
+  const mainPattern = () => { const m = S.meeting || {}; return { week: +m.week || 1, weekday: m.weekday ?? 3 }; };
+  const mainDate = (ym) => { const p = mainPattern(); return nthWeekday(ym, p.week, p.weekday); };
+  // Two dropdowns: which week, which day. Returns {node, week(), weekday()}.
+  function patternField(id, week, weekday) {
+    const w = el("select", {id: id + "-week", "aria-label":"Which week"}, WEEKS.map((t, i) => el("option", {value:String(i + 1), selected: i + 1 === (+week || 1)}, t)));
+    const d = el("select", {id: id + "-day", "aria-label":"Which day"}, WEEKDAYS.map((t, i) => el("option", {value:String(i), selected: i === +weekday}, t)));
+    return { node: el("div", {class:"row2"}, w, d), week: () => +w.value, weekday: () => +d.value };
+  }
+
+  // ----- the main leadership meeting (agenda + minutes) -----
   // config/meeting: regularTime, location, chairman, minutes, leaders,
   //   overrides["YYYY-MM"] = one month's changes (date/time/roles/skip),
   //   extras = one-off meetings [{id, type, date, time, location, title}].
-  function firstWednesday(ym) {
-    const [y, m] = ym.split("-").map(Number);
-    const d = new Date(y, m-1, 1); d.setDate(1 + ((3 - d.getDay() + 7) % 7));
-    return iso(d);
-  }
   function occurrence(ym) {
     const m = S.meeting || {}, o = (m.overrides && m.overrides[ym]) || {};
-    return { key:"reg-" + ym, ym, type:"leadership", date: o.date || firstWednesday(ym), time: o.time || m.regularTime || "19:00", location: m.location || "Church",
-      chairman: o.chairman || m.chairman || "", minutes: o.minutes || m.minutes || "", skip: !!o.skip, changed: !!(o.date || o.time || o.chairman || o.minutes) };
+    return { key:"reg-" + ym, ym, type:"leadership", date: o.date || mainDate(ym), time: o.time || m.regularTime || "19:00", location: o.location || m.location || "Church",
+      chairman: o.chairman || m.chairman || "", minutes: o.minutes || m.minutes || "", skip: !!o.skip, changed: !!(o.date || o.time || o.location || o.chairman || o.minutes) };
   }
   function upcoming(n) {
     const today = todayISO(), out = [];
@@ -1116,7 +1527,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const regular = el("section", {class:"card", style:"border-top-width:1px"},
       el("h3", {style:"font-size:18px;margin-bottom:10px"}, "Leadership meeting"),
       el("dl", {class:"facts", style:"margin:0;padding:0;border:0"},
-        el("div", null, el("dt", null, "Meets"), el("dd", null, `1st Wednesday · ${niceTime(m.regularTime || "19:00")}`)),
+        el("div", null, el("dt", null, "Meets"), el("dd", null, `${patternLabel(mainPattern().week, mainPattern().weekday)} of the month · ${niceTime(m.regularTime || "19:00")}`)),
         el("div", null, el("dt", null, "Location"), el("dd", null, m.location || "Church")),
         el("div", null, el("dt", null, "Chairman"), el("dd", null, m.chairman || "—")),
         el("div", null, el("dt", null, "Minutes"), el("dd", null, m.minutes || "—"))));
@@ -1133,7 +1544,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const d = parseISO(o.date);
     openSheet(`${MONTHS[d.getMonth()]} leadership meeting`, (close) => {
       const f = { date: el("input", {id:"o-date", type:"date", value:o.date}), time: el("input", {id:"o-time", type:"time", value:o.time}),
-        chairman: nameField("o-chair", o.chairman, "Choose"), minutes: nameField("o-min", o.minutes, "Choose") };
+        chairman: nameField("o-chair", o.chairman, "Choose"), minutes: nameField("o-min", o.minutes, "Choose"), place: placeField("o-loc", o.location) };
       const skip = el("input", {id:"o-skip", type:"checkbox", checked: o.skip, style:"width:22px;height:22px;accent-color:var(--accent)"});
       const err = el("div", {class:"err", role:"alert"});
       const saveOverride = async (ov) => {
@@ -1143,8 +1554,9 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       };
       return form(async () => {
         const m = S.meeting || {}, ov = {};
-        if (f.date.value && f.date.value !== firstWednesday(o.ym)) ov.date = f.date.value;
+        if (f.date.value && f.date.value !== mainDate(o.ym)) ov.date = f.date.value;
         if (f.time.value && f.time.value !== (m.regularTime || "19:00")) ov.time = f.time.value;
+        if (f.place.value() !== (m.location || "Church")) ov.location = f.place.value();
         if (f.chairman.value && f.chairman.value !== m.chairman) ov.chairman = f.chairman.value;
         if (f.minutes.value && f.minutes.value !== m.minutes) ov.minutes = f.minutes.value;
         if (skip.checked) ov.skip = true;
@@ -1152,6 +1564,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       },
         el("p", {class:"lede"}, "Change just this month. Every other month stays on the regular schedule."),
         el("div", {class:"row2"}, el("label", {for:"o-date"}, "Date", f.date), el("label", {for:"o-time"}, "Time", f.time)),
+        el("label", {for:"o-loc"}, "Where", f.place.node),
         el("div", {class:"row2"}, el("label", {for:"o-chair"}, "Chairman", f.chairman), el("label", {for:"o-min"}, "Minutes", f.minutes)),
         el("label", {for:"o-skip", style:"flex-direction:row;align-items:center;gap:10px"}, skip, "Skip this month (no meeting)"),
         err,
@@ -1169,19 +1582,19 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       const title = el("input", {id:"x-title", value:x.title || "", placeholder:"Optional, e.g. Annual members meeting"});
       const date = el("input", {id:"x-date", type:"date", value:x.date || ""});
       const time = el("input", {id:"x-time", type:"time", value:x.time || "19:00"});
-      const loc = el("input", {id:"x-loc", value:x.location || "Church"});
+      const loc = placeField("x-loc", x.location);
       const err = el("div", {class:"err", role:"alert"});
       const extras = () => ((S.meeting && S.meeting.extras) || []).slice();
       return form(async () => {
         if (!date.value) { err.textContent = "Pick a date."; return; }
-        const rec = { id: x.id || Date.now().toString(36), type:type.value, title:title.value.trim(), date:date.value, time:time.value, location:loc.value.trim() };
+        const rec = { id: x.id || Date.now().toString(36), type:type.value, title:title.value.trim(), date:date.value, time:time.value, location:loc.value() };
         try { await saveMeetingConfig({ extras: [...extras().filter(e => e.id !== rec.id), rec] }); close(); toast(x.id ? "Saved" : `${TYPES[rec.type].label} scheduled`); }
         catch (e) { err.textContent = writeError(e); }
       },
         el("label", {for:"x-type"}, "Kind of meeting", type),
         el("label", {for:"x-title"}, el("span", null, "Name ", el("small", null, "(optional)")), title),
         el("div", {class:"row2"}, el("label", {for:"x-date"}, "Date", date), el("label", {for:"x-time"}, "Time", time)),
-        el("label", {for:"x-loc"}, "Location", loc),
+        el("label", {for:"x-loc"}, "Where", loc.node),
         err,
         el("div", {class:"btns", style:"justify-content:space-between"},
           x.id ? el("button", {type:"button", class:"link", style:"color:var(--danger)", onclick: async () => { try { await saveMeetingConfig({ extras: extras().filter(e => e.id !== x.id) }); close(); toast("Meeting removed"); } catch (e) { err.textContent = writeError(e); } }}, "Remove meeting") : el("span"),
@@ -1347,6 +1760,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
         el("span", {class:"num"}, String(i+1)),
         el("span", {class:"text"}, it.text),
         it.note ? el("span", {class:"note"}, it.note) : null,
+        svcAgendaCard(it),
         historyBlock(it),
         el("span", {class:"meta"}, itemMeta(it)),
         el("label", {class:"notes-field", for:nid}, el("span", null, "Minutes ", saved), ta),
@@ -1693,16 +2107,18 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   function openMeetingSheet() {
     const m = S.meeting || {};
     openSheet("Leadership meeting schedule", (close) => {
+      const pat = patternField("m-pat", mainPattern().week, mainPattern().weekday);
       const f = { time: el("input", {id:"m-time", type:"time", value:m.regularTime || "19:00"}),
-        location: el("input", {id:"m-loc", value:m.location || "Church"}),
+        location: placeField("m-loc", m.location),
         chairman: nameField("m-chair", m.chairman, "Choose"), minutes: nameField("m-min", m.minutes, "Choose") };
       const err = el("div", {class:"err", role:"alert"});
       return form(async () => {
-        try { await saveMeetingConfig({ regularTime:f.time.value || "19:00", location:f.location.value.trim(), chairman:f.chairman.value, minutes:f.minutes.value }); close(); toast("Regular schedule saved"); }
+        try { await saveMeetingConfig({ week: pat.week(), weekday: pat.weekday(), regularTime:f.time.value || "19:00", location:f.location.value(), chairman:f.chairman.value, minutes:f.minutes.value }); close(); toast("Regular schedule saved"); }
         catch (x) { err.textContent = writeError(x); }
       },
-        el("p", {class:"lede"}, "The leadership meeting is on the first Wednesday of every month. To move or skip one month, use the ••• button beside it."),
-        el("div", {class:"row2"}, el("label", {for:"m-time"}, "Time", f.time), el("label", {for:"m-loc"}, "Location", f.location)),
+        el("p", {class:"lede"}, "The regular leadership meeting (with the agenda and minutes). Change the day here to change every month from now on. To move or skip just one month, use the ••• button beside it instead."),
+        el("label", {for:"m-pat-week"}, "Meets on the", pat.node, el("span", {class:"count"}, "of every month")),
+        el("div", {class:"row2"}, el("label", {for:"m-time"}, "Time", f.time), el("label", {for:"m-loc"}, "Usually at", f.location.node)),
         el("div", {class:"row2"}, el("label", {for:"m-chair"}, "Chairman", f.chairman), el("label", {for:"m-min"}, "Minutes", f.minutes)),
         err, btns(close, "Save"));
     });
@@ -1958,7 +2374,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     if (!agenda.length) { doc.setFont("helvetica", "italic"); mute(); doc.text("No agenda items.", M + 14, y); y += 20; }
     agenda.forEach((it, i) => {
       const txt = doc.splitTextToSize(it.text, R - M - 26);
-      const note = it.note ? doc.splitTextToSize(it.note, R - M - 26) : [];
+      const svc = it.serviceId && S.docs["services/" + it.serviceId];
+      const note = doc.splitTextToSize([it.note, ...(svc ? svcSummary(svc) : [])].filter(Boolean).join("\n"), R - M - 26);
       ensure(txt.length * 14 + note.length * 13 + 64);
       doc.setFont("helvetica", "bold"); red(); doc.text(`${i + 1}.`, M + 2, y);
       ink(); doc.text(txt, M + 22, y); y += txt.length * 14;
@@ -2118,7 +2535,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     S.rev = r.rev; S.teamList = r.team || []; S.emailReady = !!r.emailReady;
     if (r.me) {
       const before = `${S.isAdmin}|${S.pages.join()}`;
-      S.myId = r.me.id; S.myName = r.me.name; S.isAdmin = !!r.me.admin; S.pages = r.me.pages || [];
+      S.myId = r.me.id; S.myName = r.me.name; S.isAdmin = !!r.me.admin; S.pages = r.me.pages || []; S.calFeed = r.me.calFeed || null;
       if (before !== `${S.isAdmin}|${S.pages.join()}`) route(); // access changed: show the right pages
     }
     if (inFlight === 0) S.docs = r.docs; // don't overwrite changes that are still on their way

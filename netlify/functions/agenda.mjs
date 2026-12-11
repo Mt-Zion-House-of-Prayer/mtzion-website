@@ -2,7 +2,7 @@
 //
 // Signed out:  me · login {name, pin} · invite-info {token} · set-pin {token, pin}
 //              admin-setup {password, name, pin}  (first sign-in, using the site's Admin password)
-// Signed in:   state · write {ops} · logout                                    (Meetings page)
+// Signed in:   state · write {ops} · logout                                    (Meetings page; services/* docs: Special services page)
 //              docs-list · docs-search · docs-open · docs-upload · docs-send    (Documents page)
 //              minutes-original {fileId}                                         (Meetings page)
 // Admins:      team-add · team-update · team-remove · team-invite · minutes-scan · minutes-import
@@ -15,7 +15,7 @@ import { json, HttpError, text } from "../lib/shared.mjs";
 import {
   readUsers, changeUsers, publicTeam, checkPinFormat, setPin, pinMatches, newInvite, findByInvite,
   sessionCookie, clearCookie, readSession, readState, changeState, scriptReady, callScript, sendEmail,
-  setDeployContext, PAGES, pagesOf, can, isLeader, leaderNames, firstWednesday,
+  setDeployContext, PAGES, pagesOf, can, isLeader, leaderNames, firstWednesday, calToken,
 } from "../lib/agenda.mjs";
 
 export const config = { path: "/api/agenda" };
@@ -109,8 +109,12 @@ export default async (req, context) => {
     if (session.renew) cookies.push(sessionCookie(me, secure));
     const meetings = can(me, "meetings");
     // People without the Meetings page still get a small view (who they are), but no meeting data.
-    const view = (state, list = users) => ({ rev: meetings ? state.rev : 0, docs: meetings ? state.docs : {}, team: meetings || me.admin ? publicTeam(list, !!me.admin) : [],
-      me: { id: me.id, name: me.name, admin: !!me.admin, pages: pagesOf(me) }, emailReady: scriptReady() });
+    const services = can(me, "services");
+    // Meetings people see everything; Special-services-only people see just the services/ documents.
+    const docsFor = d => meetings ? d : services ? Object.fromEntries(Object.entries(d).filter(([k]) => k.startsWith("services/"))) : {};
+    const view = (state, list = users) => ({ rev: meetings || services ? state.rev : 0, docs: docsFor(state.docs), team: meetings || me.admin ? publicTeam(list, !!me.admin) : [],
+      me: { id: me.id, name: me.name, admin: !!me.admin, pages: pagesOf(me),
+        calFeed: isLeader(me) ? `${origin(req)}/api/leadership-calendar?u=${me.id}&k=${calToken(me)}` : null }, emailReady: scriptReady() });
     const need = page => { if (!can(me, page)) throw new HttpError(403, "You don't have access to that page. Ask an admin to turn it on for you."); };
     const script = async (payload) => {
       if (!scriptReady()) throw new HttpError(503, "The church Google connection isn't set up yet.");
@@ -169,7 +173,10 @@ export default async (req, context) => {
       throw new HttpError(400, "Unknown action.");
     }
 
-    if (action === "write" || action === "minutes-scan" || action === "minutes-import") need("meetings");
+    if (action === "minutes-scan" || action === "minutes-import") need("meetings");
+    if (action === "write") { // each change needs the page it belongs to
+      for (const op of Array.isArray(body.ops) ? body.ops.slice(0, 40) : []) need(String(op?.path || "").startsWith("services/") ? "services" : "meetings");
+    }
 
     if (action === "minutes-scan") {
       if (!me.admin) throw new HttpError(403, "Only team admins can import old minutes.");
@@ -257,7 +264,7 @@ function email(v) {
 }
 
 // ---------- document writes ----------
-const PATH = /^(items|todos|past|live|config)\/[A-Za-z0-9_.-]{1,80}$/;
+const PATH = /^(items|todos|past|live|config|services)\/[A-Za-z0-9_.-]{1,80}$/;
 function applyOp(s, op, me, users, effects) {
   const p = String(op?.path || "");
   if (!PATH.test(p)) throw new HttpError(400, "That change couldn't be saved (bad path).");
@@ -276,7 +283,11 @@ function applyOp(s, op, me, users, effects) {
     if (!me.admin && !runners.includes(me.name)) throw new HttpError(403, "Only the chairman or the minutes taker can change the meeting.");
   }
   const before = s.docs[p];
-  if (op.op === "delete") { delete s.docs[p]; return; }
+  if (op.op === "delete") {
+    delete s.docs[p];
+    if (coll === "services" && before?.calEventId) effects.push({ kind: "svc-cal-delete", eventId: before.calEventId });
+    return;
+  }
   if (!op.data || typeof op.data !== "object" || Array.isArray(op.data)) throw new HttpError(400, "That change couldn't be saved.");
   let next;
   if (op.op === "set") next = { ...op.data };
@@ -289,7 +300,23 @@ function applyOp(s, op, me, users, effects) {
   if (coll === "todos" && next.owner && !next.done && (!before || before.owner !== next.owner)) effects.push({ kind: "todo-assigned", todo: next, by: me.name });
   if (coll === "past" && !before) effects.push({ kind: "minutes", past: next, meeting: s.docs["config/meeting"] || {} });
   if (coll === "past" && !next.imported) effects.push({ kind: "backup", path: p, past: next }); // a Google Doc copy, new or edited
+  // a planned special service keeps its own event on the church calendar (the bulletin reads it from there)
+  if (coll === "services" && id !== "template" && next.name && /^\d{4}-\d{2}-\d{2}$/.test(next.date || "")
+      && (!next.calEventId || svcCalKey(next) !== svcCalKey(before || {}))) effects.push({ kind: "svc-cal", path: p });
 }
+
+// What the calendar event shows; when this changes, the event is updated.
+const svcCalKey = d => JSON.stringify([d.name, d.date, d.time, d.location, d.moderator, d.food, d.foodNote, d.foodContact, d.parts]);
+const SVC_MARK = "Special service"; // first line of the event's description; Bulletin.gs looks for it
+function svcCalText(d) {
+  const lines = [SVC_MARK];
+  if (d.moderator) lines.push(`Moderator: ${d.moderator}`);
+  const parts = (d.parts || []).filter(x => x.part);
+  if (parts.length) lines.push("", "Order of service:", ...parts.map((x, i) => `${i + 1}. ${x.part}${x.who ? ` - ${x.who}` : ""}`));
+  if (d.food && d.food !== "None") lines.push("", `Food: ${d.food}${d.foodNote ? ` (${d.foodNote})` : ""}`, ...(d.foodContact ? [`Letting the food people know: ${d.foodContact}`] : []));
+  return lines.join("\n").slice(0, 2000);
+}
+const addHour = (t, h) => { const m = /^(\d{2}):(\d{2})$/.exec(t || ""); if (!m) return ""; const x = Math.min(23 * 60 + 59, +m[1] * 60 + +m[2] + h * 60); return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`; };
 
 async function runEffects(effects, users) {
   const byName = n => users.find(u => u.name === n);
@@ -301,6 +328,17 @@ async function runEffects(effects, users) {
         const title = `${p.title || ({ leadership: "Leadership Meeting", members: "Members Meeting", mens: "Men's Meeting" })[p.type] || "Meeting"} ${p.date || ""}`.trim();
         const r = await callScript({ kind: "minutes-doc", docId: p.backupDocId || "", year, title, text: minutesText(p, false) });
         if (r?.ok && r.docId && r.docId !== p.backupDocId) await changeState(s => { if (s.docs[e.path]) s.docs[e.path].backupDocId = r.docId; });
+      }
+      if (e.kind === "svc-cal-delete") await callScript({ kind: "cal-delete", id: e.eventId });
+      if (e.kind === "svc-cal") {
+        const d = (await readState()).docs[e.path]; // the latest version, in case of quick edits
+        if (!d || !d.name || !d.date) continue;
+        const ev = { kind: "cal-save", title: d.name.slice(0, 200), date: d.date, endDate: d.date, allDay: !d.time, time: d.time || "",
+          endTime: d.time ? addHour(d.time, 2) : "", location: (d.location || "").slice(0, 300), description: svcCalText(d) };
+        let r = await callScript({ ...ev, id: d.calEventId || "" });
+        if (!r?.ok && d.calEventId) r = await callScript({ ...ev, id: "" }); // removed in Google Calendar: make a new one
+        const id = r?.event?.id;
+        if (r?.ok && id && id !== d.calEventId) await changeState(s => { if (s.docs[e.path]) s.docs[e.path].calEventId = id; });
       }
       if (e.kind === "todo-assigned") {
         const u = byName(e.todo.owner);
