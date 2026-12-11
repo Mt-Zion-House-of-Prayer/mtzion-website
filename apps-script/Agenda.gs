@@ -80,6 +80,7 @@ function doPost(e) {
     if (req.kind === 'dir-read') return out_(dirRead_());
     if (req.kind === 'dir-save') return out_(dirSave_(req));
     if (req.kind === 'reorg-form') return out_(reorgForm_(req));
+    if (req.kind === 'offices-set') return out_(officesSet_(req));
     return out_({ ok: false, error: 'unknown kind' });
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message || err) });
@@ -860,4 +861,39 @@ function reorgForm_(req) {
   f.addTextItem().setTitle('Please enter a unique phone number to help eliminate duplicate submissions.').setRequired(true);
   f.addSectionHeaderItem().setTitle('After you click submit and get the confirmation, please close the tab completely to avoid duplicate submissions.');
   return { ok: true, url: f.getEditUrl(), id: f.getId() };
+}
+
+// ---------- Current Offices: write one office's occupant / term end, after the organizer confirms ----------
+// req: {office, occupant:{from,to}, expires:{from,to}}. The row is found by office + current occupant;
+// if either doesn't match (someone changed the sheet), nothing is written and {conflict:true} comes back.
+function officesSet_(req) {
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SCHEDULE_SHEET_ID') || SHEET_ID_DEFAULT);
+    const sh = ss.getSheetByName('Current Offices');
+    if (!sh) return { ok: false, error: 'no "Current Offices" tab' };
+    const clean = function (v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); };
+    const v = sh.getDataRange().getDisplayValues();
+    let hr = -1, oc = -1, ec = -1, nc = -1;
+    for (let r = 0; r < Math.min(10, v.length) && hr < 0; r++) {
+      for (let c = 0; c < v[r].length; c++) {
+        const t = clean(v[r][c]).toLowerCase();
+        if (/offices$/.test(t) && oc < 0) oc = c;
+        if (t === 'term expires') ec = c;
+        if (t === 'current occupant') nc = c;
+      }
+      if (oc >= 0 && nc >= 0) hr = r; else { oc = ec = nc = -1; }
+    }
+    if (hr < 0) return { ok: false, error: 'no "Current Occupant" header in Current Offices' };
+    const occFrom = clean(req.occupant && req.occupant.from);
+    for (let r = hr + 1; r < v.length; r++) {
+      if (clean(v[r][oc]) !== clean(req.office) || clean(v[r][nc]) !== occFrom) continue;
+      if (req.expires && ec >= 0 && clean(v[r][ec]) !== clean(req.expires.from)) return { ok: false, conflict: true };
+      const txt = function (s) { s = clean(s); return /^[=+\-@]/.test(s) || /\d/.test(s) ? "'" + s : s; };   // keep "June 2029" as text, not a date
+      if (req.occupant) sh.getRange(r + 1, nc + 1).setValue(txt(req.occupant.to));
+      if (req.expires && ec >= 0) sh.getRange(r + 1, ec + 1).setValue(txt(req.expires.to));
+      return { ok: true, row: r + 1 };
+    }
+    return { ok: false, conflict: true };
+  } finally { lock.releaseLock(); }
 }

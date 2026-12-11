@@ -88,6 +88,7 @@ const FAKE_JOBS = [["Lead Pastor - Brendan Miller", ["Preaching & Spiritual Guid
       ["Trustee - Ben Miller", ["Administer/delegate maintenance to the building"]]]
       .map(([heading, duties]) => ({ heading, office: heading.split(" - ")[0], holder: heading.split(" - ").slice(1).join(" - "), duties }));
 
+let FAKE_OFFICES = null;
 export async function fakeScript(req) {
   const k = req.kind;
   if (k.startsWith("cal-") || k.startsWith("bday-")) return fakeCal(req);
@@ -163,8 +164,10 @@ export async function fakeScript(req) {
     const before = j.duties; j.duties = (req.duties || []).map(String);
     return { ok: true, heading: j.heading, office: j.office, before, duties: j.duties };
   }
-  if (k === "org-sheet") return { ok: true,   // the real tabs' layout, with test names
-    offices: [["Lead Pastor","Brendan Miller"],["Associate Pastor","Austin Miller"],["Licensed Pastor","Brandon Yoder"],["Licensed Pastor","Cris Geiser"],
+  if (k === "org-sheet" || k === "offices-set") {
+    // Current Offices, kept in memory so writes can be tried (term lengths are guesses for testing)
+    const offFile = path.join(base(), "offices.json");
+    FAKE_OFFICES = await fs.readFile(offFile, "utf8").then(JSON.parse).catch(() => null) || [["Lead Pastor","Brendan Miller"],["Associate Pastor","Austin Miller"],["Licensed Pastor","Brandon Yoder"],["Licensed Pastor","Cris Geiser"],
       ["Deacon/Treasurer","Matt Miller"],["Worship Leader","Jonny Yoder"],["Sunday School Superintendent","Empty till Needed"],["Elder","Larry Troyer"],["Elder","Empty till Needed"],
       ["Mission Board","Emtpy till Needed"],["Mission Board","Kenlyn Miller"],["Trustee","Derek Schrock"],["Trustee","Ben Miller"],["Head Usher","Jensen Troyer"],["Sound Tech","Kenlyn Miller"],
       ["Youth Sponsor","Empty till Needed"],["Youth Sponsor",""],["Greeter","Joe & Elsie Miller"],["Song Leader","Collin Miller"],["Food Committee","Kenlyn & Marysue"],["Food Committee","LaVerne & Sara Eash"],
@@ -172,8 +175,17 @@ export async function fakeScript(req) {
       ["Men's Adult SS","Larry Troyer"],["Ladies Adult SS","Marlene Troyer"],["Youth (16+)",""],["Intermediate SS ages 11-15","Logan Beachy"],["Junior SS ages 7-10","Sara Eash"],["Primary SS ages 5-6","Yalonda Miller"],["Preschool SS ages 3-4","Becky Otto"]]
       .map(([office, occupant]) => ({ office, term: "", expires: { "Matt Miller": "June 2031", "Larry Troyer": "June 2027", "Collin Miller": "December 2026", "Brendan Miller": "-", "Brandon Yoder": "Oct 2027", "Cris Geiser": "Oct 2027",
         "Logan Beachy": "December 2026", "Sara Eash": "December 2026", "Yalonda Miller": "December 2026", "Becky Otto": "December 2026", "Jensen Troyer": "June 2027", "Joe & Elsie Miller": "June 2027",
-        "Derek Schrock": "June 2027", "Jonny Yoder": "June 2028", "Logan & Aliesha Beachy": "December 2026", "Kenlyn & Marysue": "December 2027" }[occupant] || "", occupant })),
-    jobs: FAKE_JOBS };
+        "Derek Schrock": "June 2027", "Jonny Yoder": "June 2028", "Logan & Aliesha Beachy": "December 2026", "Kenlyn & Marysue": "December 2027" }[occupant] || "", occupant })).map(o => ({ ...o, term: /SS/.test(o.office) ? "6 Month" : { Elder: "4 Year", Trustee: "4 Year", Greeter: "1 Year", "Song Leader": "1 Year", "Head Usher": "2 Year", "Food Committee": "2 Year", "Social Events Committee": "1 Year" }[o.office] || "" }));
+    if (k === "org-sheet") return { ok: true, offices: FAKE_OFFICES.map(o => ({ ...o })), jobs: FAKE_JOBS };
+    const n = t => String(t || "").replace(/\s+/g, " ").trim();
+    const row = FAKE_OFFICES.find(o => n(o.office) === n(req.office) && n(o.occupant) === n(req.occupant && req.occupant.from));
+    if (!row) return { ok: false, conflict: true };
+    if (req.expires && n(row.expires) !== n(req.expires.from)) return { ok: false, conflict: true };
+    if (req.occupant) row.occupant = n(req.occupant.to);
+    if (req.expires) row.expires = n(req.expires.to);
+    await fs.writeFile(offFile, JSON.stringify(FAKE_OFFICES, null, 1));
+    return { ok: true };
+  }
   if (k.startsWith("sched-")) return fakeSched(req);
   if (k.startsWith("dir-")) return fakeDir(req);
   if (k === "reorg-form") {   // keep what would have gone into the form, for checking

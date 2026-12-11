@@ -211,9 +211,46 @@ export default async (req, context) => {
             const k = t(body.seat.key, 240); if (!k) return;
             const cur = R0.seats[k] || {};
             R0.seats[k] = { ...cur, ...(body.seat.status != null ? { status: ["open", "stay", "skip", ""].includes(body.seat.status) ? body.seat.status : "" } : {}),
-              ...(body.seat.note != null ? { note: t(body.seat.note, 300) } : {}), ...(body.seat.include != null ? { include: !!body.seat.include } : {}) };
+              ...(body.seat.note != null ? { note: t(body.seat.note, 300) } : {}), ...(body.seat.include != null ? { include: !!body.seat.include } : {}),
+              // what the seat looked like on Current Offices when it was marked (so results still show after the sheet changes)
+              ...(body.seat.snap ? { snap: { office: t(body.seat.snap.office, 120), occupant: t(body.seat.snap.occupant, 200), expires: t(body.seat.snap.expires, 60), term: t(body.seat.snap.term, 60) } } : {}),
+              // after the vote: who was picked, their new term end, and the answer; "no" moves the name to tried[]
+              ...(body.seat.result ? { result: {
+                name: t(body.seat.result.name, 200), expires: t(body.seat.result.expires, 60),
+                answer: ["", "asked", "yes", "no"].includes(body.seat.result.answer) ? body.seat.result.answer : "",
+                tried: (Array.isArray(body.seat.result.tried) ? body.seat.result.tried : []).slice(0, 20).map(x => t(x, 200)).filter(Boolean),
+                written: cur.result && cur.result.written || null } } : {}) };
           }
         });
+        return reply({ ok: true, data });
+      }
+      // write the confirmed person + new term end into Current Offices (and undo it)
+      if (action === "reorg-write" || action === "reorg-undo") {
+        if (!round) throw new HttpError(400, "Pick the round.");
+        const key = String(body.key || "").slice(0, 240);
+        const d0 = await reorgData(), seat = ((d0.rounds || {})[round] || { seats: {} }).seats[key];
+        if (!seat || !seat.snap) throw new HttpError(400, "That position isn't marked for this round.");
+        const res = seat.result || {}, w = res.written;
+        let req;
+        if (action === "reorg-write") {
+          if (res.answer !== "yes" || !res.name || !res.expires) throw new HttpError(400, "Enter who said yes and their new term end first.");
+          if (w) throw new HttpError(400, "That one is already written to Current Offices.");
+          req = { kind: "offices-set", office: seat.snap.office, occupant: { from: seat.snap.occupant, to: res.name }, expires: { from: seat.snap.expires, to: res.expires } };
+        } else {
+          if (!w) throw new HttpError(400, "Nothing to undo.");
+          req = { kind: "offices-set", office: seat.snap.office, occupant: { from: w.name, to: seat.snap.occupant }, expires: { from: w.expires, to: seat.snap.expires } };
+        }
+        if (!scriptReady()) throw new HttpError(503, "The church Google connection isn't set up yet.");
+        const r = await callScript(req);
+        if (r && r.conflict) return reply({ ok: false, conflict: true });
+        if (!r || !r.ok) throw new HttpError(r?.error ? 400 : 502, r?.error || "Google didn't answer. Try again.");
+        const { data } = await changeReorg(d => {
+          const s2 = d.rounds[round].seats[key]; s2.result = s2.result || {};
+          s2.result.written = action === "reorg-write" ? { name: res.name, expires: res.expires, at: Date.now(), by: me.name } : null;
+        });
+        await orgSheet(true).catch(() => {});
+        await logSchedule(me.name, "Current Offices", [{ dir: true, date: "", col: seat.snap.office,
+          before: "", after: action === "reorg-write" ? `${seat.snap.occupant || "(empty)"} (ends ${seat.snap.expires || "-"}) → ${res.name} (ends ${res.expires})` : `put back to ${seat.snap.occupant || "(empty)"} (ends ${seat.snap.expires || "-"})` }]);
         return reply({ ok: true, data });
       }
       if (action === "reorg-form") {

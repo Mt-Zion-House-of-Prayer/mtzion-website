@@ -247,6 +247,13 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .rg-seat.rg-stay{border-left-color:#4a6fa5}
 .rg-seat.rg-skip{opacity:.65}
 .rg-seat .chips .chip{font-size:12px}
+.rg-res{display:flex;flex-direction:column;gap:8px;padding:12px 0 4px;border-top:1px solid var(--line)}
+.rg-res h3{margin:0;font:400 18px/1.2 var(--display)}
+.rg-res.rg-yes h3::after{content:" · said yes";font:600 12px var(--body);color:#4a8a5a}
+.rg-res.rg-done h3::after{content:" · done";font:600 12px var(--body);color:#4a6fa5}
+.rg-line{display:flex;gap:8px;flex-wrap:wrap}
+.rg-line input{flex:2;min-width:180px}
+.rg-line select{flex:1;min-width:150px}
 label.rg-star{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:8px;font-weight:400;font-size:13px;color:var(--muted);cursor:pointer;width:auto;align-self:flex-start}
 label.rg-star input{width:18px;height:18px;min-height:0;margin:0;padding:0;flex:none;accent-color:var(--accent)}
 .dir-stats{display:flex;gap:10px;flex-wrap:wrap}
@@ -1041,7 +1048,7 @@ details.fold:not([open]){gap:0}
     const card = (s) => {
       const m = rgSeatMark(s.key), st = status(s);
       const duties = rgDuties(s.office);
-      const pick = (v, t) => el("button", { type: "button", class: "chip", "aria-pressed": String(st === v), onclick: () => rgSave({ seat: { key: s.key, status: st === v ? "" : v } }) }, t);
+      const pick = (v, t) => el("button", { type: "button", class: "chip", "aria-pressed": String(st === v), onclick: () => rgSave({ seat: { key: s.key, status: st === v ? "" : v, snap: { office: s.office, occupant: s.occupant, expires: s.expires, term: s.term } } }) }, t);
       const note = el("input", { value: m.note || "", placeholder: s.vacant ? "Note for the form (optional)" : st === "stay" ? `Note for the form (instead of "${s.occupant} ${/&| and /.test(s.occupant) ? "are" : "is"} willing to remain")` : `Note for the form (instead of "Replacing ${s.occupant}")`, maxlength: "300", "aria-label": "Note for the form",
         onchange: (e) => rgSave({ seat: { key: s.key, note: e.target.value } }) });
       return el("section", { class: "card rg-seat" + (st ? " rg-" + st : "") },
@@ -1064,6 +1071,89 @@ details.fold:not([open]){gap:0}
       wrap.append(f);
     }
     rgFormPart(wrap, due.concat(empty));
+    rgResults(wrap);
+  }
+  // ---- after the vote: who was picked, did they say yes, new term end; then write to Current Offices ----
+  const RG_MN = ["June", "December"];
+  function rgTermEnd(term, round) {   // "4 Year" from December 2026 -> "December 2030"
+    const t = String(term || "").toLowerCase(), y = +round.slice(0, 4), m = +round.slice(5);
+    const ny = t.match(/(\d+)\s*y/), nm = t.match(/(\d+)\s*m/);
+    const add = ny ? +ny[1] * 12 : nm ? +nm[1] : 0; if (!add) return "";
+    const total = y * 12 + (m - 1) + add, ey = Math.floor(total / 12), em = total % 12 + 1;
+    return `${em <= 6 ? "June" : "December"} ${ey}`;
+  }
+  function rgEndChoices(round) {
+    const out = []; let y = +round.slice(0, 4), m = +round.slice(5);
+    for (let i = 0; i < 20; i++) { if (m === 6) m = 12; else { m = 6; y++; } out.push(`${m === 6 ? "June" : "December"} ${y}`); }
+    return out;
+  }
+  function rgResults(wrap) {
+    const R0 = (RG.data.rounds || {})[RG.round] || { seats: {} };
+    const keys = Object.keys(R0.seats).filter(k => ["open", "stay"].includes(R0.seats[k].status) && R0.seats[k].snap);
+    const box = el("section", { class: "card", style: "display:flex;flex-direction:column;gap:12px;padding:16px" },
+      el("h2", { class: "rg-h", style: "margin:0" }, "After the vote"),
+      el("p", { class: "sub", style: "margin:0" }, "Type who was picked for each position and ask them. If they can't do it, mark it and type the next person. When someone says yes, write it to Current Offices; the org chart and next round's list follow from there."));
+    wrap.append(box);
+    if (!keys.length) { box.append(el("p", { class: "sub", style: "margin:0" }, "Positions marked Open or Staying show up here.")); return; }
+    if (!PD.people && !PD.loading) dirLoad();
+    const names = [...new Set((PD.people || []).map(p => p.name).filter(Boolean))];
+    box.append(el("datalist", { id: "rg-names" }, names.map(n => el("option", { value: n }))));
+    const ready = [];
+    for (const k of keys) {
+      const seat = R0.seats[k], sn = seat.snap, res = seat.result || {};
+      const name = res.name != null ? res.name : seat.status === "stay" ? sn.occupant : "";
+      const end = res.expires || rgTermEnd(sn.term, RG.round);
+      const save = (patch) => rgSave({ seat: { key: k, result: { name, expires: end, answer: res.answer || "", tried: res.tried || [], ...patch } } });
+      const row = el("div", { class: "rg-res" + (res.written ? " rg-done" : res.answer === "yes" ? " rg-yes" : "") },
+        el("div", { class: "dir-fh" }, el("h3", null, sn.office), el("span", { class: "sub" }, `${res.written ? "Was" : "Now"}: ${sn.occupant || "empty"}${sn.expires ? " · term ends " + sn.expires : ""}`)));
+      if (res.written) {
+        row.append(el("div", { class: "sub", style: "color:var(--ink)" }, `✓ On Current Offices: ${res.written.name}, term ends ${res.written.expires}`),
+          el("button", { type: "button", class: "link", style: "align-self:flex-start", onclick: () => rgUndo(k, sn) }, "Undo (put back the old name and date)"));
+        box.append(row); continue;
+      }
+      const nameIn = el("input", { value: name, list: "rg-names", placeholder: "Who was picked", "aria-label": `Who was picked for ${sn.office}`, maxlength: "200",
+        onchange: (e) => save({ name: e.target.value.trim(), answer: e.target.value.trim() === name ? res.answer : "" }) });
+      const endSel = el("select", { "aria-label": "New term ends", onchange: (e) => save({ expires: e.target.value }) },
+        el("option", { value: "" }, "Term ends…"), rgEndChoices(RG.round).map(o => el("option", { value: o, selected: o === end ? true : null }, o)),
+        el("option", { value: "-", selected: end === "-" ? true : null }, "No end date (-)"));
+      const ans = (v, t) => el("button", { type: "button", class: "chip", "aria-pressed": String(res.answer === v), onclick: () => {
+        const who = nameIn.value.trim(); if (!who) { toast("Type who was picked first."); nameIn.focus(); return; }
+        if (v === "no") save({ answer: "", name: "", tried: [...(res.tried || []), who] }); else save({ name: who, answer: res.answer === v ? "" : v });
+      } }, t);
+      row.append(el("div", { class: "rg-line" }, nameIn, endSel),
+        el("div", { class: "chips" }, ans("asked", "Asked"), ans("yes", "Said yes"), ans("no", "Can't do it")),
+        res.tried && res.tried.length ? el("div", { class: "sub" }, `Couldn't do it: ${res.tried.join(", ")}`) : null);
+      if (res.answer === "yes" && name && end) { ready.push({ k, sn, name, end }); row.append(el("button", { type: "button", class: "primary", style: "align-self:flex-start", onclick: () => rgConfirmWrite([{ k, sn, name, end }]) }, "Write to Current Offices")); }
+      box.append(row);
+    }
+    if (ready.length > 1) box.append(el("button", { type: "button", class: "primary", style: "align-self:flex-start", onclick: () => rgConfirmWrite(ready) }, `Write all ${ready.length} to Current Offices`));
+  }
+  function rgConfirmWrite(list) {
+    openSheet(list.length > 1 ? `Write ${list.length} to Current Offices?` : "Write to Current Offices?", (close) => {
+      const err = el("div", { class: "err", role: "alert" });
+      return el("div", { style: "display:flex;flex-direction:column;gap:12px" },
+        el("p", { style: "margin:0" }, "These changes go into the Current Offices tab of the spreadsheet:"),
+        el("ul", { style: "margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px" }, list.map(x => el("li", null, el("b", null, x.sn.office), `: ${x.sn.occupant || "(empty)"}, ends ${x.sn.expires || "-"} → `, el("b", null, x.name), `, ends ${x.end}`))),
+        el("p", { class: "sub", style: "margin:0" }, "Each one can be undone here afterward."),
+        err,
+        el("div", { class: "btns" }, el("button", { type: "button", onclick: close }, "Go back"),
+          el("button", { type: "button", class: "primary", onclick: async (e) => {
+            e.target.disabled = true; const failed = [];
+            for (const x of list) {
+              try { const r = await api("reorg-write", { round: RG.round, key: x.k }); if (r.conflict) failed.push(`${x.sn.office}: Current Offices doesn't show ${x.sn.occupant || "(empty)"} / ${x.sn.expires || "-"} there anymore, so it was left alone. Fix it in the spreadsheet.`); else RG.data = r.data; }
+              catch (y) { failed.push(`${x.sn.office}: ${y.message}`); }
+            }
+            if (failed.length) { err.textContent = failed.join(" "); e.target.disabled = false; renderRecords(); return; }
+            close(); toast("Written to Current Offices"); rgLoad(true);
+          } }, "Write it")));
+    });
+  }
+  async function rgUndo(k, sn) {
+    try {
+      const r = await api("reorg-undo", { round: RG.round, key: k });
+      if (r.conflict) { toast(`Current Offices was changed since, so ${sn.office} was left alone.`); return; }
+      toast(`${sn.office} put back`); rgLoad(true);
+    } catch (x) { toast(x.message); }
   }
   // the people lists for the form, by family: "Austin & Cherie Miller"
   function rgPeopleLists() {
