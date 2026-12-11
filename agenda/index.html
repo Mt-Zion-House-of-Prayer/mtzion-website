@@ -1624,7 +1624,8 @@ details.fold:not([open]){gap:0}
     for (const x of (S.meeting && S.meeting.extras) || []) if (x.date >= today && x.date < last)
       out.push({ kind: "extra", key: "x-" + x.id, extraId: x.id, title: x.title || gLabel(typeOf(x.type)), date: x.date, time: x.time || "19:00", location: x.location || "Church" });
     for (const e of (S.meeting && S.meeting.levents) || []) for (const date of leventDates(e, today, last))
-      out.push({ kind: "event", key: "le-" + e.id + "-" + date, ev: e, title: e.title, date, time: e.time || "", location: e.location || "", repeats: repeatLabel(e) });
+      out.push({ kind: "event", key: "le-" + e.id + "-" + date, ev: e, title: e.title, date, time: e.time || "", location: e.location || "", repeats: repeatLabel(e),
+        skip: !!(e.repeat && (e.skips || []).includes(date)) });
     return out.sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
   }
   const nextTuesday = () => leadershipList(3).find(o => o.kind === "tue" && !o.skip) || null;
@@ -1637,11 +1638,11 @@ details.fold:not([open]){gap:0}
     for (const o of leadershipList(4)) {
       const mk = o.date.slice(0, 7), d = parseISO(o.date);
       if (mk !== lastMonth) { lastMonth = mk; wrap.append(el("div", { class: "cal-month" }, `${MONTHS[d.getMonth()]} ${d.getFullYear()}`)); list = el("ul", { class: "evts" }); wrap.append(list); }
-      const change = o.kind === "wed" ? () => openOccurrenceSheet(o) : o.kind === "tue" ? () => openTueSheet(o) : o.kind === "extra" ? () => openScheduleMeetingSheet(o) : () => openLeventSheet(o.ev);
+      const change = o.kind === "wed" ? () => openOccurrenceSheet(o) : o.kind === "tue" ? () => openTueSheet(o) : o.kind === "extra" ? () => openScheduleMeetingSheet(o) : () => openLeventSheet(o.ev, o.date);
       list.append(el("li", { class: "evt" + (o.skip ? " skipped" : "") },
         el("span", { class: "when" }, `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()}`, el("br"), el("span", { style: "font-weight:500;color:var(--muted)" }, o.time ? niceTime(o.time) : "All day")),
         el("span", { class: "ttl", style: o.skip ? "text-decoration:line-through;color:var(--muted)" : null }, o.title),
-        el("span", { class: "sub" }, [o.location, o.skip ? "Skipped this month" : null, o.changed ? "Changed this month" : null, o.kind === "extra" ? "Meeting with an agenda" : null, o.repeats || null].filter(Boolean).join(" · ")),
+        el("span", { class: "sub" }, [o.location, o.skip ? (o.kind === "event" ? "Skipped this time" : "Skipped this month") : null, o.changed ? "Changed this month" : null, o.kind === "extra" ? "Meeting with an agenda" : null, o.repeats || null].filter(Boolean).join(" · ")),
         el("div", { class: "actions" }, el("button", { type: "button", onclick: change }, o.kind === "event" ? "Edit" : "Change"))));
     }
     const m = S.meeting || {}, t = tueCfg();
@@ -1715,7 +1716,7 @@ details.fold:not([open]){gap:0}
           el("span", { style: "display:flex;gap:10px" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, "Save"))));
     });
   }
-  function openLeventSheet(e) {
+  function openLeventSheet(e, when) {
     openSheet(e ? "Edit leadership event" : "Add a leadership event", (close) => {
       const title = el("input", { id: "le-title", value: e ? e.title : "", maxlength: "120", placeholder: "e.g. Leadership retreat", autocomplete: "off" });
       const date = el("input", { id: "le-date", type: "date", value: e ? e.date : "" });
@@ -1744,7 +1745,7 @@ details.fold:not([open]){gap:0}
         if (!date.value) { err.textContent = "Pick the date."; return; }
         if (repeat.value && until.value && until.value < date.value) { err.textContent = "The Until date is before the first date."; return; }
         const x = { id: e ? e.id : newDocId(), title: title.value.trim(), date: date.value, time: allDay.checked ? "" : time.value, endTime: allDay.checked ? "" : end.value, location: loc.value.trim(), notes: notes.value.trim(),
-          repeat: repeat.value, until: repeat.value ? until.value : "" };
+          repeat: repeat.value, until: repeat.value ? until.value : "", skips: repeat.value && e && e.repeat === repeat.value && e.date === date.value ? (e.skips || []) : [] };
         const all = list().filter(y => y.id !== x.id); all.push(x);
         try { await saveMeetingConfig({ levents: all }); close(); toast("Saved. It's on the leadership calendar."); } catch (x2) { err.textContent = writeError(x2); }
       },
@@ -1753,6 +1754,16 @@ details.fold:not([open]){gap:0}
         el("label", { for: "le-repeat" }, "Repeats", repeat),
         untilBox,
         e && e.repeat ? el("p", { class: "count", style: "margin:0" }, "Changes here apply to every date it repeats. Deleting removes them all.") : null,
+        e && e.repeat && when ? (() => {
+          const skipped = (e.skips || []).includes(when);
+          return el("div", { class: "notice", style: "display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap" },
+            el("span", null, skipped ? `${longDate(when)} is skipped.` : `Just ${longDate(when)}:`),
+            el("button", { type: "button", onclick: async () => {
+              const skips = skipped ? (e.skips || []).filter(d => d !== when) : [...new Set([...(e.skips || []), when])].sort();
+              const all = list().map(y => y.id === e.id ? { ...y, skips } : y);
+              try { await saveMeetingConfig({ levents: all }); close(); toast(skipped ? "Back on the calendar" : "Skipped. It's off everyone's phone for that date."); } catch (x) { err.textContent = writeError(x); }
+            } }, skipped ? "Bring this date back" : "Skip this date"));
+        })() : null,
         el("label", { for: "le-allday", style: "flex-direction:row;align-items:center;gap:10px" }, allDay, "All day"),
         times,
         el("label", { for: "le-loc" }, "Where", loc),
