@@ -25,6 +25,7 @@
  *
  * The Org chart page reads (never writes) the "Attendee List" column of the "Attendee/Member List"
  * tab, so offices can be filled with names exactly as they're written there.
+ *   org-sheet: the "Current Offices" and "Job Descriptions" tabs (read only) — who holds each office and its duties.
  *
  * AFTER UPDATING THIS FILE: Deploy -> Manage deployments -> edit (pencil) -> Version: New version
  * -> Deploy. The web app URL stays the same. Google asks once to allow Drive and Docs access.
@@ -69,6 +70,7 @@ function doPost(e) {
     if (req.kind === 'bday-delete') return out_(bdayDelete_(req));
     if (req.kind === 'bday-move') return out_(bdayMove_(req));
     if (req.kind === 'people-list') return out_(peopleList_());
+    if (req.kind === 'org-sheet') return out_(orgSheet_());
     return out_({ ok: false, error: 'unknown kind' });
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message || err) });
@@ -458,4 +460,51 @@ function peopleList_() {
     if (n && n.length < 80 && !seen[n.toLowerCase()]) { seen[n.toLowerCase()] = 1; names.push(n); }
   }
   return { ok: true, names: names };
+}
+
+// ---------- Org chart: who holds each office and their duties (read only) ----------
+// "Current Offices": a header row with "... Offices" and "Current Occupant", then one row per seat.
+// "Job Descriptions": row 1 holds "Office - Name" headers; each column below lists that office's duties.
+function orgSheet_() {
+  const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SCHEDULE_SHEET_ID') || SHEET_ID_DEFAULT);
+  const clean = function (v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); };
+  const offices = [], jobs = [];
+  const sh = ss.getSheetByName('Current Offices');
+  if (!sh) return { ok: false, error: 'no "Current Offices" tab' };
+  const v = sh.getDataRange().getDisplayValues();
+  let hr = -1, oc = -1, tc = -1, ec = -1, nc = -1;
+  for (let r = 0; r < Math.min(10, v.length) && hr < 0; r++) {
+    for (let c = 0; c < v[r].length; c++) {
+      const t = clean(v[r][c]).toLowerCase();
+      if (/offices$/.test(t) && oc < 0) oc = c;
+      if (t === 'term length') tc = c;
+      if (t === 'term expires') ec = c;
+      if (t === 'current occupant') nc = c;
+    }
+    if (oc >= 0 && nc >= 0) hr = r; else { oc = tc = ec = nc = -1; }
+  }
+  if (hr < 0) return { ok: false, error: 'no "Current Occupant" header in Current Offices' };
+  for (let r = hr + 1; r < v.length; r++) {
+    const office = clean(v[r][oc]);
+    if (!office || /^printed\b/i.test(office)) continue;
+    offices.push({ office: office, term: tc >= 0 ? clean(v[r][tc]) : '', expires: ec >= 0 ? clean(v[r][ec]) : '', occupant: clean(v[r][nc]) });
+  }
+  const jd = ss.getSheetByName('Job Descriptions');
+  if (jd) {
+    const w = jd.getDataRange().getDisplayValues();
+    let hr2 = 0;
+    while (hr2 < w.length && !w[hr2].some(function (x) { return clean(x); })) hr2++;
+    if (hr2 < w.length) for (let c = 0; c < w[hr2].length; c++) {
+      const head = clean(w[hr2][c]);
+      if (!head) continue;
+      const m = head.split(/\s+-\s+/);
+      const duties = [];
+      for (let r = hr2 + 1; r < w.length; r++) String(w[r][c] || '').split(/\n/).forEach(function (line) {
+        const d = clean(line).replace(/^[-*•]\s*/, '').replace(/^\d+[.)]\s*/, '');
+        if (d) duties.push(d);
+      });
+      jobs.push({ heading: head, office: m[0], holder: m.slice(1).join(' - '), duties: duties });
+    }
+  }
+  return { ok: true, offices: offices, jobs: jobs };
 }

@@ -249,6 +249,84 @@ export function seedOrg(s) {
   s.docs["config/org"] = { levels: ORG_LEVELS, seededAt: now };
 }
 
+// Which spreadsheet rows fill each starting office. links: rows of the "Current Offices" tab
+// ([office, seat], seat 1-based, 0 = every row with that office); duties: a "Job Descriptions" column.
+const ORG_SHEET_SEED = {
+  "lead-pastor": [[["Lead Pastor", 0]], "Lead Pastor"],
+  "assoc-austin": [[["Associate Pastor", 0]], "Associate Pastor"],
+  "assoc-brandon": [[["Licensed Pastor", 1]], ""],
+  "assoc-cris": [[["Licensed Pastor", 2]], ""],
+  "elder": [[["Elder", 0]], "Senior Elder"],
+  "deacon": [[["Deacon/Treasurer", 0]], "Deacon"],
+  "treasurer": [[], "Treasure/Secretary"],
+  "worship": [[["Worship Leader", 0]], "Worship Leader"],
+  "ss-super": [[["Sunday School Superintendent", 0]], "Sunday School Superintendent"],
+  "ss-teachers": [[["Men's Adult SS", 0], ["Ladies Adult SS", 0], ["Youth (16+)", 0], ["Intermediate SS ages 11-15", 0], ["Junior SS ages 7-10", 0], ["Primary SS ages 5-6", 0], ["Preschool SS ages 3-4", 0]], ""],
+  "youth": [[["Youth Sponsor", 0]], "Youth Sponsor"],
+  "mission": [[["Mission Board", 0]], "Mission Board"],
+  "trustees": [[["Trustee", 0]], "Trustee"],
+  "usher": [[["Head Usher", 0]], "Head Usher"],
+  "greeter": [[["Greeter", 0]], "Greeter"],
+  "song": [[["Song Leader", 0]], ""],
+  "food": [[["Food Committee", 0]], "Food Committee"],
+  "social": [[["Social Events Committee", 0]], "Social Events Committee"],
+  "funeral": [[["Funeral Coordinator", 0]], "Funeral Coordinators"],
+  "sound": [[["Sound Tech", 0]], ""],
+  "bulletin": [[["Bulletin Editor", 0]], ""],
+};
+// Once: point the starting offices at their spreadsheet rows (only offices not linked yet).
+export function linkOrgSheet(s) {
+  const c = s.docs["config/org"];
+  if (!c || c.sheetLinked) return false;
+  for (const [id, [links, duties]] of Object.entries(ORG_SHEET_SEED)) {
+    const o = s.docs["org/" + id];
+    if (!o || o.links || o.dutiesFrom) continue;
+    o.links = links.map(([office, seat]) => ({ office, seat }));
+    o.dutiesFrom = duties;
+  }
+  c.sheetLinked = Date.now();
+  return true;
+}
+
+// ---------- org chart: names and duties from the spreadsheet (read only) ----------
+// The same rules are in js/orgchart.js (MZOrg.applySheet) for the admin page; keep them alike.
+const normOffice = (t) => String(t || "").toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
+const vacant = (n) => !String(n || "").trim() || /\b(emp?ty|emtpy|vacant)\b|till needed/i.test(n);
+const termOf = (r) => { const e = String(r.expires || "").trim(); return e && !/^[-–—]+$/.test(e) ? "Term ends " + e : ""; };
+export function applyOrgSheet(offices, sheet) {
+  if (!sheet || !sheet.offices) return offices;
+  return offices.map((o) => {
+    const out = { ...o };
+    const links = Array.isArray(o.links) ? o.links.filter((l) => l && l.office) : [];
+    if (links.length) {
+      const people = [], labels = [], terms = [];
+      for (const l of links) {
+        let rows = sheet.offices.filter((r) => normOffice(r.office) === normOffice(l.office));
+        if (+l.seat > 0) rows = rows.slice(+l.seat - 1, +l.seat);
+        for (const r of rows) { const open = vacant(r.occupant); people.push(open ? "" : r.occupant); labels.push(links.length > 1 ? r.office : ""); terms.push(open ? "" : termOf(r)); }
+      }
+      out.people = people; out.seats = Math.max(1, people.length); out.labels = labels.some(Boolean) ? labels : undefined; out.terms = terms.some(Boolean) ? terms : undefined; out.fromSheet = true;
+    }
+    if (o.dutiesFrom) {
+      out.duties = (sheet.jobs || []).filter((j) => normOffice(j.office) === normOffice(o.dutiesFrom)).flatMap((j) => j.duties);
+      out.dutiesFromSheet = true;
+    }
+    return out;
+  });
+}
+// The two tabs, read through the church script and kept for 5 minutes so the website stays quick.
+export async function orgSheet(force) {
+  const cached = await getObj("org-sheet.json").catch(() => null);
+  const c = cached?.data;
+  if (c && !force && Date.now() - c.at < 5 * 60e3) return c;
+  if (!scriptReady()) return c || null;
+  const r = await callScript({ kind: "org-sheet" }).catch((e) => ({ ok: false, error: e.message }));
+  if (!r || !r.ok) return c ? { ...c, stale: true, error: r?.error } : { error: r?.error || "Couldn't read the spreadsheet." };
+  const fresh = { at: Date.now(), offices: r.offices || [], jobs: r.jobs || [] };
+  await putObj("org-sheet.json", fresh).catch(() => {});
+  return fresh;
+}
+
 export function migrateGroups(s, users) {
   if (s.docs["config/groups"]) return;
   const now = Date.now(), m = s.docs["config/meeting"] || {};

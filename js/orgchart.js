@@ -25,6 +25,8 @@ button.mzo-head{cursor:pointer}
 .mzo-card .t{display:block;font-weight:700;font-size:15px;line-height:1.25;color:#1f1f1f}
 .mzo-card .p{display:block;font-size:14px;color:#5f5f5f;margin-top:2px}
 .mzo-card .p.open{font-style:italic;color:rgb(0 0 0 / .38)}
+.mzo-card .p .l{display:block;font-style:normal;font-size:11.5px;color:rgb(0 0 0 / .42);margin-top:4px}
+.mzo-card .p .tm{display:block;font-style:normal;font-size:12px;color:rgb(0 0 0 / .45);margin-top:1px}
 .mzo-foot{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;padding:8px 13px;border:0;border-top:1px solid rgb(0 0 0 / .07);background:#fafaf8;font:inherit;font-size:13px;color:#6b6b6b;cursor:pointer;text-transform:none;letter-spacing:0;min-height:0;box-shadow:none;border-radius:0;text-align:left}
 .mzo-foot:hover{color:#9c3f2b}
 .mzo-foot .chev{margin-left:auto;transition:transform .15s}
@@ -93,7 +95,13 @@ button.mzo-head{cursor:pointer}
       const seats = Math.max(1, +o.seats || 1), ppl = o.people || [], duties = (o.duties || []).filter(Boolean);
       const head = mk(opts.onClick || duties.length ? "button" : "div", "mzo-head");
       const txt = mk("span", "mzo-txt"); txt.append(mk("span", "t", o.title));
-      for (let i = 0; i < seats; i++) txt.append(ppl[i] ? mk("span", "p", ppl[i]) : mk("span", "p open", opts.openText || "Open seat"));
+      const lab = o.labels || [];
+      for (let i = 0; i < seats; i++) {
+        const line = ppl[i] ? mk("span", "p", ppl[i]) : mk("span", "p open", opts.openText || "Open seat");
+        if (lab[i]) line.prepend(mk("span", "l", lab[i]));
+        if (o.terms && o.terms[i]) line.append(mk("span", "tm", o.terms[i]));
+        txt.append(line);
+      }
       head.append(txt); c.append(head);
       const toggle = () => { c.classList.toggle("open"); lines(); };
       if (duties.length) {
@@ -180,5 +188,31 @@ button.mzo-head{cursor:pointer}
     };
   }
 
-  window.MZOrg = { draw, zoomer };
+  // Names and duties of linked offices from the church spreadsheet. Same rules as applyOrgSheet in netlify/lib/agenda.mjs.
+  const normOffice = (t) => String(t || "").toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
+  const vacant = (n) => !String(n || "").trim() || /\b(emp?ty|emtpy|vacant)\b|till needed/i.test(n);
+  const termOf = (r) => { const e = String(r.expires || "").trim(); return e && !/^[-–—]+$/.test(e) ? "Term ends " + e : ""; };
+  function applySheet(offices, sheet) {
+    if (!sheet || !sheet.offices) return offices;
+    return offices.map((o) => {
+      const out = { ...o };
+      const links = Array.isArray(o.links) ? o.links.filter((l) => l && l.office) : [];
+      if (links.length) {
+        const people = [], labels = [], terms = [];
+        for (const l of links) {
+          let rows = sheet.offices.filter((r) => normOffice(r.office) === normOffice(l.office));
+          if (+l.seat > 0) rows = rows.slice(+l.seat - 1, +l.seat);
+          for (const r of rows) { const open = vacant(r.occupant); people.push(open ? "" : r.occupant); labels.push(links.length > 1 ? r.office : ""); terms.push(open ? "" : termOf(r)); }
+        }
+        out.people = people; out.seats = Math.max(1, people.length); out.labels = labels.some(Boolean) ? labels : undefined; out.terms = terms.some(Boolean) ? terms : undefined; out.fromSheet = true;
+      }
+      if (o.dutiesFrom) {
+        out.duties = (sheet.jobs || []).filter((j) => normOffice(j.office) === normOffice(o.dutiesFrom)).flatMap((j) => j.duties);
+        out.dutiesFromSheet = true;
+      }
+      return out;
+    });
+  }
+
+  window.MZOrg = { draw, zoomer, applySheet, normOffice, vacant };
 })();

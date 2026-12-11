@@ -455,7 +455,20 @@ body.xwide .wrap{max-width:1240px}
     O.loading = true;
     try { const r = await api("people-list"); O.names = r.names || []; O.err = ""; }
     catch (x) { O.names = []; O.err = x.message; }
+    await orgLoadSheet(false);
     O.loading = false; renderOrg();
+  }
+  // "Current Offices" and "Job Descriptions" from Master Information Lists (read only; the server keeps it 5 minutes)
+  async function orgLoadSheet(refresh) {
+    try { const r = await api("org-sheet", refresh ? { refresh: true } : {}); O.sheet = r.sheet && r.sheet.offices ? r.sheet : null; O.sheetErr = (r.sheet && r.sheet.error) || ""; }
+    catch (x) { O.sheetErr = x.message; }
+  }
+  const orgShown = () => MZOrg.applySheet(orgAll(), O.sheet);
+  // the spreadsheet's offices, each with its rows (seats), in sheet order
+  function orgSheetOffices() {
+    const m = new Map();
+    for (const r of (O.sheet && O.sheet.offices) || []) { const k = MZOrg.normOffice(r.office); if (!m.has(k)) m.set(k, { office: r.office, rows: [] }); m.get(k).rows.push(r); }
+    return [...m.values()];
   }
   const orgPeople = () => [...new Set([...(O.names || []), ...leaders(), ...(S.teamList || []).map(m => m.name)])];
   let orgWide = matchMedia("(min-width: 900px)");
@@ -471,7 +484,9 @@ body.xwide .wrap{max-width:1240px}
     if (S.isAdmin && S.canWrite) wrap.append(el("div", {class:"org-tools", style:"display:flex;gap:10px;flex-wrap:wrap"},
       el("button", {type:"button", class:"primary", onclick:() => openOrgSheet(null)}, "+ Add an office"),
       el("button", {type:"button", class:"ghost", onclick: openOrgLevelsSheet}, "Levels"),
-      el("button", {type:"button", class:"ghost", onclick:() => window.print()}, "Print")));
+      el("button", {type:"button", class:"ghost", onclick:() => window.print()}, "Print"),
+      el("button", {type:"button", class:"ghost", onclick: async (e) => { e.target.disabled = true; await orgLoadSheet(true); renderOrg(); toast(O.sheet ? "Updated from the spreadsheet" : "Couldn't read the spreadsheet"); }}, "Update from spreadsheet")));
+    if (S.isAdmin && O.sheetErr) wrap.append(el("p", {class:"err"}, "Couldn't read Current Offices from the spreadsheet: " + O.sheetErr + (O.sheet ? " Showing what was read last." : "")));
     if (!S.loadedOnce) wrap.append(el("p", {class:"empty"}, "Loading…"));
     else if (!all.length) wrap.append(el("p", {class:"empty"}, "No offices yet." + (S.isAdmin ? " Tap Add an office to start." : "")));
     else {
@@ -483,7 +498,7 @@ body.xwide .wrap{max-width:1240px}
         orgWide.matches ? null : el("span", {class:"count"}, "· drag to move, pinch to zoom")), scroller);
       box.append(wrap);
       const edit = S.isAdmin && S.canWrite;
-      const chart = MZOrg.draw(holder, { levels: orgLevels(), offices: all }, { openIds: O.openIds || (O.openIds = new Set()), onClick: edit ? (id) => openOrgSheet(id) : null, onLevelClick: edit ? (id) => openOrgLevelSheet(id) : null });
+      const chart = MZOrg.draw(holder, { levels: orgLevels(), offices: orgShown() }, { openIds: O.openIds || (O.openIds = new Set()), onClick: edit ? (id) => openOrgSheet(id) : null, onLevelClick: edit ? (id) => openOrgLevelSheet(id) : null });
       var z = MZOrg.zoomer(scroller, chart, label, O);
     }
     if (S.isAdmin && O.err) wrap.append(el("p", {class:"count"}, "Couldn't read the Attendee List for names (" + O.err + "). You can still type names."));
@@ -523,6 +538,58 @@ body.xwide .wrap{max-width:1240px}
         seatBox.replaceChildren(...fields.map((f, i) => el("div", {class:"org-seat"}, el("span", {class:"count", style:"width:54px;flex:none"}, n > 1 ? `Seat ${i + 1}` : "Who"), f.node)));
       };
       seats.addEventListener("change", drawSeats); drawSeats();
+      // Names from the spreadsheet: one or more "Current Offices" rows
+      const sheetOffs = orgSheetOffices();
+      let links = (o && Array.isArray(o.links) ? o.links : []).map(l => ({ office: l.office, seat: +l.seat || 0 }));
+      const linkBox = el("div", {style:"display:flex;flex-direction:column;gap:8px"});
+      const manualBox = el("div", {style:"display:flex;flex-direction:column;gap:12px"});
+      const linkVal = l => l.office + "|" + (l.seat || 0);
+      const linkSelect = (l, i) => {
+        const opts = [el("option", {value:""}, "— Not from the spreadsheet —")];
+        let found = false;
+        for (const so of sheetOffs) {
+          const n = so.rows.length, who = so.rows.map(r => MZOrg.vacant(r.occupant) ? "open" : r.occupant).join(", ");
+          const v0 = so.office + "|0"; found = found || linkVal(l) === v0;
+          opts.push(el("option", {value:v0, selected: MZOrg.normOffice(l.office) === MZOrg.normOffice(so.office) && !l.seat}, `${so.office} (${who})`));
+          if (n > 1) so.rows.forEach((r, k) => {
+            const v = so.office + "|" + (k + 1);
+            opts.push(el("option", {value:v, selected: MZOrg.normOffice(l.office) === MZOrg.normOffice(so.office) && l.seat === k + 1}, `   ${so.office}, seat ${k + 1} only (${MZOrg.vacant(r.occupant) ? "open" : r.occupant})`));
+          });
+        }
+        if (l.office && !sheetOffs.some(so => MZOrg.normOffice(so.office) === MZOrg.normOffice(l.office)))
+          opts.push(el("option", {value:linkVal(l), selected:true}, `${l.office} (not in the spreadsheet now)`));
+        const sel = el("select", {id:"o-link-" + i, "aria-label":"Spreadsheet office"}, opts);
+        sel.addEventListener("change", () => {
+          if (!sel.value) links.splice(i, 1); else { const [office, seat] = sel.value.split("|"); links[i] = { office, seat: +seat || 0 }; }
+          drawLinks();
+        });
+        return sel;
+      };
+      const drawLinks = () => {
+        const rows = links.length ? links : [{ office: "", seat: 0 }];
+        linkBox.replaceChildren(...rows.map((l, i) => linkSelect(l, i)),
+          links.length ? el("button", {type:"button", class:"ghost", style:"align-self:flex-start", onclick:() => { links.push({ office: "", seat: 0 }); drawLinks(); }}, "+ Another spreadsheet office") : null);
+        const shown = MZOrg.applySheet([{ links: links.filter(l => l.office) }], O.sheet)[0];
+        manualBox.hidden = links.some(l => l.office);
+        linkNote.textContent = links.some(l => l.office)
+          ? "From the spreadsheet: " + (shown.people || []).map((p, k) => (p || "open seat") + (shown.labels && shown.labels[k] ? ` (${shown.labels[k]})` : "") + (shown.terms && shown.terms[k] ? `, ${shown.terms[k].replace(/^Term/, "term")}` : "")).join("; ") + ". Change names in the Current Offices tab."
+          : "Pick the office as it's written in the Current Offices tab, and the names fill in from there.";
+      };
+      const linkNote = el("p", {class:"count", style:"margin:0"});
+      // Duties from the spreadsheet: a "Job Descriptions" column
+      const jobOffs = [...new Map(((O.sheet && O.sheet.jobs) || []).map(j => [MZOrg.normOffice(j.office), j])).values()];
+      const dutiesFrom = el("select", {id:"o-dfrom"}, el("option", {value:""}, "— Type them here instead —"),
+        jobOffs.map(j => el("option", {value:j.office, selected: !!o && MZOrg.normOffice(o.dutiesFrom) === MZOrg.normOffice(j.office)}, j.heading)),
+        o && o.dutiesFrom && !jobOffs.some(j => MZOrg.normOffice(j.office) === MZOrg.normOffice(o.dutiesFrom)) ? el("option", {value:o.dutiesFrom, selected:true}, o.dutiesFrom + " (not in the spreadsheet now)") : null);
+      const dutiesNote = el("p", {class:"count", style:"margin:0"});
+      const drawDuties = () => {
+        const from = dutiesFrom.value;
+        duties.closest("label") && (duties.closest("label").hidden = !!from);
+        const list = from ? MZOrg.applySheet([{ dutiesFrom: from }], O.sheet)[0].duties || [] : [];
+        dutiesNote.textContent = from ? (list.length ? `${list.length} from the spreadsheet: ${list.join("; ")}. Change them in the Job Descriptions tab.` : "That column has no duties listed yet.") : "One duty per line. Anyone looking at the chart, here or on the website, can open the card to read them.";
+      };
+      dutiesFrom.addEventListener("change", drawDuties);
+      requestAnimationFrame(() => { drawLinks(); drawDuties(); });
       const duties = el("textarea", {id:"o-duties", rows:"6", maxlength:"6000", placeholder:"One per line, e.g.\nPlans the Sunday School year\nFinds substitute teachers"});
       duties.value = (o && o.duties || []).join("\n");
       const err = el("div", {class:"err", role:"alert"});
@@ -548,7 +615,8 @@ body.xwide .wrap{max-width:1240px}
         const people = fields.map(f => f.value());
         while (people.length && !people[people.length - 1]) people.pop();
         const dl = duties.value.split("\n").map(x => x.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim()).filter(Boolean).slice(0, 40);
-        const data = { title: t, level: level.value, parent: parent.value, line: "solid", color: color.value, seats: fields.length, people, duties: dl };
+        const data = { title: t, level: level.value, parent: parent.value, line: "solid", color: color.value, seats: fields.length, people, duties: dl,
+          links: links.filter(l => l.office).map(l => ({ office: l.office, seat: l.seat || 0 })), dutiesFrom: dutiesFrom.value };
         try {
           if (o) {
             if (data.parent !== (o.parent || "")) data.order = orgKids(data.parent, all).length;
@@ -564,11 +632,12 @@ body.xwide .wrap{max-width:1240px}
         el("label", {for:"o-title"}, "Office", title),
         el("div", {class:"row2"}, el("label", {for:"o-level"}, "Level", level), el("label", {for:"o-color"}, "Color", color)),
         el("label", {for:"o-parent"}, "Falls under", parent),
-        el("label", {for:"o-seats", style:"flex-direction:row;align-items:center;gap:10px"}, "How many people serve in it", seats),
-        seatBox,
-        O.names && O.names.length ? el("p", {class:"count", style:"margin:0"}, "Names come from the Attendee List in Master Information Lists. Pick “Someone else…” to type one.") : null,
+        O.sheet ? el("div", {class:"org-from"}, el("label", {for:"o-link-0"}, "Who: from the spreadsheet (Current Offices)"), linkBox, linkNote) : null,
+        (manualBox.append(el("label", {for:"o-seats", style:"flex-direction:row;align-items:center;gap:10px"}, "How many people serve in it", seats), seatBox,
+          ...(O.names && O.names.length ? [el("p", {class:"count", style:"margin:0"}, "Names come from the Attendee List in Master Information Lists. Pick “Someone else…” to type one.")] : [])), manualBox),
+        O.sheet ? el("label", {for:"o-dfrom"}, "Duties: from the spreadsheet (Job Descriptions)", dutiesFrom) : null,
         el("label", {for:"o-duties"}, "Duties (job description)", duties),
-        el("p", {class:"count", style:"margin:-6px 0 0"}, "One duty per line. Anyone looking at the chart, here or on the website, can open the card to read them."),
+        dutiesNote,
         err, btns(close, o ? "Save" : "Add"), ...extra);
     });
   }

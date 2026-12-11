@@ -150,6 +150,18 @@ export async function fakeScript(req) {
         url: "https://docs.google.com/document/d/fake", text: await fs.readFile(abs(rel), "utf8") };
     })) };
   }
+  if (k === "org-sheet") return { ok: true,   // the real tabs' layout, with test names
+    offices: [["Lead Pastor","Brendan Miller"],["Associate Pastor","Austin Miller"],["Licensed Pastor","Brandon Yoder"],["Licensed Pastor","Cris Geiser"],
+      ["Deacon/Treasurer","Matt Miller"],["Worship Leader","Jonny Yoder"],["Sunday School Superintendent","Empty till Needed"],["Elder","Larry Troyer"],["Elder","Empty till Needed"],
+      ["Mission Board","Emtpy till Needed"],["Mission Board","Kenlyn Miller"],["Trustee","Derek Schrock"],["Trustee","Ben Miller"],["Head Usher","Jensen Troyer"],["Sound Tech","Kenlyn Miller"],
+      ["Youth Sponsor","Empty till Needed"],["Youth Sponsor",""],["Greeter","Joe & Elsie Miller"],["Song Leader","Collin Miller"],["Food Committee","Kenlyn & Marysue"],["Food Committee","LaVerne & Sara Eash"],
+      ["Social Events Committee","Logan & Aliesha Beachy"],["Social Events Committee","Matt & Londa"],["Funeral Coordinator","LaVerne Eash"],["Funeral Coordinator","Larry Troyer"],["Bulletin Editor","Rebecca Otto"],
+      ["Men's Adult SS","Larry Troyer"],["Ladies Adult SS","Marlene Troyer"],["Youth (16+)",""],["Intermediate SS ages 11-15","Logan Beachy"],["Junior SS ages 7-10","Sara Eash"],["Primary SS ages 5-6","Yalonda Miller"],["Preschool SS ages 3-4","Becky Otto"]]
+      .map(([office, occupant]) => ({ office, term: "", expires: { "Matt Miller": "June 2031", "Larry Troyer": "June 2027", "Collin Miller": "December 2026", "Brendan Miller": "-" }[occupant] || "", occupant })),
+    jobs: [["Lead Pastor - Brendan Miller", ["Preaching & Spiritual Guidance", "Baby Dedication"]], ["Senior Elder - Larry", ["Record Keeping - Baptism, Baby Dedication"]],
+      ["Deacon - Matt", ["Chair Finance Committee (Elders, Trustees, Mission Board)"]], ["Sunday School Superintendent - Cris Geiser", ["Implement Sunday School Vision and Curriculum"]],
+      ["Trustee - Ben Miller", ["Administer/delegate maintenance to the building"]]]
+      .map(([heading, duties]) => ({ heading, office: heading.split(" - ")[0], holder: heading.split(" - ").slice(1).join(" - "), duties })) };
   if (k === "people-list") return { ok: true, names: ["Test Attendee One", "Test Attendee Two", "Austin Miller", "Brendan Miller", "Larry Troyer"] };
   return { ok: false, error: "unknown kind" };
 }

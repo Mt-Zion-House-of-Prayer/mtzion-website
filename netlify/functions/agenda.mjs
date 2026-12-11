@@ -16,7 +16,7 @@ import {
   readUsers, changeUsers, publicTeam, checkPinFormat, setPin, pinMatches, newInvite, findByInvite,
   sessionCookie, clearCookie, readSession, readState, changeState, scriptReady, callScript, sendEmail,
   setDeployContext, PAGES, pagesOf, can, isLeader, leaderNames, firstWednesday, calToken,
-  gidOf, myGroups, groupName, migrateGroups, seedOrg,
+  gidOf, myGroups, groupName, migrateGroups, seedOrg, linkOrgSheet, orgSheet,
 } from "../lib/agenda.mjs";
 
 export const config = { path: "/api/agenda" };
@@ -136,7 +136,7 @@ export default async (req, context) => {
           calFeed: lead ? `${origin(req)}/api/leadership-calendar?u=${me.id}&k=${calToken(me)}` : null }, emailReady: scriptReady() };
     };
     // the shared data, with the one-time move to meeting groups done first
-    const loadState = async () => { const st = await readState(); return st.docs["config/groups"] && st.docs["config/org"] ? st : (await changeState(s => { migrateGroups(s, users); seedOrg(s); })).data; };
+    const loadState = async () => { const st = await readState(); return st.docs["config/groups"] && st.docs["config/org"]?.sheetLinked ? st : (await changeState(s => { migrateGroups(s, users); seedOrg(s); linkOrgSheet(s); })).data; };
     const need = page => { if (!can(me, page)) throw new HttpError(403, "You don't have access to that page. Ask an admin to turn it on for you."); };
     const script = async (payload) => {
       if (!scriptReady()) throw new HttpError(503, "The church Google connection isn't set up yet.");
@@ -165,6 +165,8 @@ export default async (req, context) => {
       return reply(await script({ kind: "drive-send", fileId: str(body.fileId), to, note: String(body.note || "").slice(0, 2000), subject: String(body.subject || "").slice(0, 200), by: me.name }));
     }
     // Names for the org chart: the "Attendee List" column of Master Information Lists (read only)
+    // The "Current Offices" and "Job Descriptions" tabs, for filling the org chart (read only; cached 5 minutes)
+    if (action === "org-sheet") { if (!lead) need("org"); return reply({ ok: true, sheet: await orgSheet(!!body.refresh && lead) }); }
     if (action === "people-list") { if (!lead) need("org"); return reply(await script({ kind: "people-list" })); }
     if (action === "minutes-original") { if (!pagesFor((await loadState()).docs).includes("meetings")) need("meetings"); return reply(await script({ kind: "drive-file", fileId: str(body.fileId), root: "minutes" })); }
 
