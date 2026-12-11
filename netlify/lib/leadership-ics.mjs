@@ -3,11 +3,46 @@
 //   main leadership meeting (week/weekday, default 1st Wednesday): regularTime, location, overrides["YYYY-MM"] {date, time, location, skip}
 //   extras: one-off meetings [{id, type, date, time, location, title}]
 //   tuesday: {on, week, weekday, time, title, location} (the second regular meeting, default 3rd Tuesday); tueOverrides["YYYY-MM"] {date, time, location, skip}   (3rd Tuesday, no agenda)
-//   levents: other leadership events [{id, title, date, time, endTime, location, notes}]
+//   levents: other leadership events [{id, title, date, time, endTime, location, notes, repeat, until}]
+//     repeat: "" | weekly | 2weeks | monthly-nth (same weekday, e.g. 3rd Tuesday) | monthly-date; until: last date or ""
+//     (the same rules are in agenda/index.html, leventDates: keep them alike)
 import { mainDate, nthWeekday } from "./agenda.mjs";
 
 const TYPE_LABEL = { leadership: "Leadership meeting", members: "Members meeting", mens: "Men's meeting" };
 export const TUE_DEFAULT = { on: true, week: 3, weekday: 2, time: "06:00", title: "Tuesday morning leadership", location: "Church" };
+
+export function leventDates(e, from, to) {   // dates of a leadership event (and its repeats) from <= date < to
+  const out = [], r = e.repeat || "";
+  if (!e.date) return out;
+  const nextDay = (s) => { const d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
+  const end = e.until && e.until >= e.date && nextDay(e.until) < to ? nextDay(e.until) : to;
+  if (!r) { if (e.date >= from && e.date < end) out.push(e.date); return out; }
+  const d0 = new Date(e.date + "T12:00:00Z");
+  if (r === "weekly" || r === "2weeks") {
+    const step = r === "weekly" ? 7 : 14;
+    for (let d = new Date(d0), i = 0; i < 800; i++, d.setUTCDate(d.getUTCDate() + step)) {
+      const s = d.toISOString().slice(0, 10); if (s >= end) break; if (s >= from) out.push(s);
+    }
+    return out;
+  }
+  const wd = d0.getUTCDay(), day = d0.getUTCDate(), wk = Math.ceil(day / 7), y = d0.getUTCFullYear(), m0 = d0.getUTCMonth();
+  for (let i = 0; i < 240; i++) {
+    let s;
+    if (r === "monthly-date") {
+      const d = new Date(Date.UTC(y, m0 + i, day, 12));
+      if (d.getUTCDate() !== day) continue;          // no 31st this month
+      s = d.toISOString().slice(0, 10);
+    } else {                                          // monthly on the same weekday, e.g. 3rd Tuesday (5th = last)
+      let d;
+      if (wk >= 5) { d = new Date(Date.UTC(y, m0 + i + 1, 0, 12)); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() - wd + 7) % 7)); }
+      else { d = new Date(Date.UTC(y, m0 + i, 1, 12)); d.setUTCDate(1 + ((wd - d.getUTCDay() + 7) % 7) + 7 * (wk - 1)); }
+      s = d.toISOString().slice(0, 10);
+    }
+    if (s >= end) break;
+    if (s >= from && s >= e.date) out.push(s);
+  }
+  return out;
+}
 
 const ymAdd = (ym, n) => { const [y, m] = ym.split("-").map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`; };
 const addMin = (t, mins) => { const [h, m] = t.split(":").map(Number); const x = Math.min(23 * 60 + 59, h * 60 + m + mins); return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`; };
@@ -27,8 +62,8 @@ export function leadershipEvents(m, fromYm, months) {
     const time = x.time || "19:00";
     out.push({ uid: `x-${x.id}`, title: x.title || TYPE_LABEL[x.type] || "Meeting", date: x.date, time, endTime: addMin(time, 90), location: x.location || "Church" });
   }
-  for (const e of m.levents || []) if (e.date >= first && e.date < last)
-    out.push({ uid: `le-${e.id}`, title: e.title || "Leadership event", date: e.date, time: e.time || "", endTime: e.time ? (e.endTime || addMin(e.time, 60)) : "", location: e.location || "", notes: e.notes || "" });
+  for (const e of m.levents || []) for (const date of leventDates(e, first, last))
+    out.push({ uid: e.repeat ? `le-${e.id}-${date}` : `le-${e.id}`, title: e.title || "Leadership event", date, time: e.time || "", endTime: e.time ? (e.endTime || addMin(e.time, 60)) : "", location: e.location || "", notes: e.notes || "" });
   return out.sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
 }
 

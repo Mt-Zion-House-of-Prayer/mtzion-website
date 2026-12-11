@@ -1573,6 +1573,48 @@ details.fold:not([open]){gap:0}
     const t = tueCfg(), o = ((S.meeting && S.meeting.tueOverrides) || {})[ym] || {};
     return { kind: "tue", key: "tue-" + ym, ym, title: t.title, date: o.date || tueDate(ym), time: o.time || t.time, location: o.location || t.location, skip: !!o.skip, changed: !!(o.date || o.time || o.location) };
   }
+  function leventDates(e, from, to) {   // dates of a leadership event (and its repeats) from <= date < to
+    const out = [], r = e.repeat || "";
+    if (!e.date) return out;
+    const nextDay = (s) => { const d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
+    const end = e.until && e.until >= e.date && nextDay(e.until) < to ? nextDay(e.until) : to;
+    if (!r) { if (e.date >= from && e.date < end) out.push(e.date); return out; }
+    const d0 = new Date(e.date + "T12:00:00Z");
+    if (r === "weekly" || r === "2weeks") {
+      const step = r === "weekly" ? 7 : 14;
+      for (let d = new Date(d0), i = 0; i < 800; i++, d.setUTCDate(d.getUTCDate() + step)) {
+        const s = d.toISOString().slice(0, 10); if (s >= end) break; if (s >= from) out.push(s);
+      }
+      return out;
+    }
+    const wd = d0.getUTCDay(), day = d0.getUTCDate(), wk = Math.ceil(day / 7), y = d0.getUTCFullYear(), m0 = d0.getUTCMonth();
+    for (let i = 0; i < 240; i++) {
+      let s;
+      if (r === "monthly-date") {
+        const d = new Date(Date.UTC(y, m0 + i, day, 12));
+        if (d.getUTCDate() !== day) continue;          // no 31st this month
+        s = d.toISOString().slice(0, 10);
+      } else {                                          // monthly on the same weekday, e.g. 3rd Tuesday (5th = last)
+        let d;
+        if (wk >= 5) { d = new Date(Date.UTC(y, m0 + i + 1, 0, 12)); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() - wd + 7) % 7)); }
+        else { d = new Date(Date.UTC(y, m0 + i, 1, 12)); d.setUTCDate(1 + ((wd - d.getUTCDay() + 7) % 7) + 7 * (wk - 1)); }
+        s = d.toISOString().slice(0, 10);
+      }
+      if (s >= end) break;
+      if (s >= from && s >= e.date) out.push(s);
+    }
+    return out;
+  }
+  const ORDS = ["", "1st", "2nd", "3rd", "4th", "last"];
+  const dayOrd = (n) => n + (n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th");
+  function repeatChoices(date) {
+    const d = parseISO(date);
+    if (!d) return [["", "Doesn't repeat"], ["weekly", "Every week"], ["2weeks", "Every 2 weeks"], ["monthly-nth", "Monthly, same weekday"], ["monthly-date", "Monthly, same date"]];
+    const wd = WEEKDAYS[d.getDay()], wk = Math.ceil(d.getDate() / 7);
+    return [["", "Doesn't repeat"], ["weekly", `Every week on ${wd}`], ["2weeks", `Every 2 weeks on ${wd}`],
+      ["monthly-nth", `Monthly on the ${ORDS[Math.min(5, wk)]} ${wd}`], ["monthly-date", `Monthly on the ${dayOrd(d.getDate())}`]];
+  }
+  const repeatLabel = (e) => { const c = repeatChoices(e.date).find(([k]) => k === (e.repeat || "")); return e.repeat && c ? c[1] + (e.until ? ` until ${shortDate(e.until)}` : "") : ""; };
   function leadershipList(months) {
     const today = todayISO(), start = ymOf(new Date()), last = ymAdd(start, months) + "-01", out = [];
     for (let i = 0, ym = start; i < months; i++, ym = ymAdd(ym, 1)) {
@@ -1581,8 +1623,8 @@ details.fold:not([open]){gap:0}
     }
     for (const x of (S.meeting && S.meeting.extras) || []) if (x.date >= today && x.date < last)
       out.push({ kind: "extra", key: "x-" + x.id, extraId: x.id, title: x.title || gLabel(typeOf(x.type)), date: x.date, time: x.time || "19:00", location: x.location || "Church" });
-    for (const e of (S.meeting && S.meeting.levents) || []) if (e.date >= today && e.date < last)
-      out.push({ kind: "event", key: "le-" + e.id, ev: e, title: e.title, date: e.date, time: e.time || "", location: e.location || "" });
+    for (const e of (S.meeting && S.meeting.levents) || []) for (const date of leventDates(e, today, last))
+      out.push({ kind: "event", key: "le-" + e.id + "-" + date, ev: e, title: e.title, date, time: e.time || "", location: e.location || "", repeats: repeatLabel(e) });
     return out.sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
   }
   const nextTuesday = () => leadershipList(3).find(o => o.kind === "tue" && !o.skip) || null;
@@ -1599,7 +1641,7 @@ details.fold:not([open]){gap:0}
       list.append(el("li", { class: "evt" + (o.skip ? " skipped" : "") },
         el("span", { class: "when" }, `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()}`, el("br"), el("span", { style: "font-weight:500;color:var(--muted)" }, o.time ? niceTime(o.time) : "All day")),
         el("span", { class: "ttl", style: o.skip ? "text-decoration:line-through;color:var(--muted)" : null }, o.title),
-        el("span", { class: "sub" }, [o.location, o.skip ? "Skipped this month" : null, o.changed ? "Changed this month" : null, o.kind === "extra" ? "Meeting with an agenda" : null].filter(Boolean).join(" · ")),
+        el("span", { class: "sub" }, [o.location, o.skip ? "Skipped this month" : null, o.changed ? "Changed this month" : null, o.kind === "extra" ? "Meeting with an agenda" : null, o.repeats || null].filter(Boolean).join(" · ")),
         el("div", { class: "actions" }, el("button", { type: "button", onclick: change }, o.kind === "event" ? "Edit" : "Change"))));
     }
     const m = S.meeting || {}, t = tueCfg();
@@ -1682,6 +1724,17 @@ details.fold:not([open]){gap:0}
       const end = el("input", { id: "le-end", type: "time", value: e && e.endTime ? e.endTime : "" });
       const loc = el("input", { id: "le-loc", value: e ? e.location || "" : "Church", maxlength: "200" });
       const notes = el("textarea", { id: "le-notes", rows: "3", maxlength: "1000" }); notes.value = e ? e.notes || "" : "";
+      const repeat = el("select", { id: "le-repeat" });
+      const until = el("input", { id: "le-until", type: "date", value: e ? e.until || "" : "" });
+      const untilBox = el("label", { for: "le-until" }, "Until (optional: leave blank to keep going)", until);
+      const drawRepeat = () => {
+        const cur = repeat.options.length ? repeat.value : (e ? e.repeat || "" : "");
+        repeat.replaceChildren(...repeatChoices(date.value).map(([k, t]) => el("option", { value: k, selected: k === cur }, t)));
+        untilBox.hidden = !repeat.value;
+        until.min = date.value || "";
+      };
+      date.addEventListener("change", drawRepeat); repeat.addEventListener("change", drawRepeat);
+      requestAnimationFrame(drawRepeat); drawRepeat();
       const times = el("div", { class: "row2", hidden: allDay.checked }, el("label", { for: "le-time" }, "Starts", time), el("label", { for: "le-end" }, "Ends (optional)", end));
       allDay.addEventListener("change", () => { times.hidden = allDay.checked; });
       const err = el("div", { class: "err", role: "alert" });
@@ -1689,12 +1742,17 @@ details.fold:not([open]){gap:0}
       return form(async () => {
         if (!title.value.trim()) { err.textContent = "Give it a name."; return; }
         if (!date.value) { err.textContent = "Pick the date."; return; }
-        const x = { id: e ? e.id : newDocId(), title: title.value.trim(), date: date.value, time: allDay.checked ? "" : time.value, endTime: allDay.checked ? "" : end.value, location: loc.value.trim(), notes: notes.value.trim() };
+        if (repeat.value && until.value && until.value < date.value) { err.textContent = "The Until date is before the first date."; return; }
+        const x = { id: e ? e.id : newDocId(), title: title.value.trim(), date: date.value, time: allDay.checked ? "" : time.value, endTime: allDay.checked ? "" : end.value, location: loc.value.trim(), notes: notes.value.trim(),
+          repeat: repeat.value, until: repeat.value ? until.value : "" };
         const all = list().filter(y => y.id !== x.id); all.push(x);
         try { await saveMeetingConfig({ levents: all }); close(); toast("Saved. It's on the leadership calendar."); } catch (x2) { err.textContent = writeError(x2); }
       },
         el("label", { for: "le-title" }, "What", title),
-        el("label", { for: "le-date" }, "Date", date),
+        el("label", { for: "le-date" }, e && e.repeat ? "First date" : "Date", date),
+        el("label", { for: "le-repeat" }, "Repeats", repeat),
+        untilBox,
+        e && e.repeat ? el("p", { class: "count", style: "margin:0" }, "Changes here apply to every date it repeats. Deleting removes them all.") : null,
         el("label", { for: "le-allday", style: "flex-direction:row;align-items:center;gap:10px" }, allDay, "All day"),
         times,
         el("label", { for: "le-loc" }, "Where", loc),
