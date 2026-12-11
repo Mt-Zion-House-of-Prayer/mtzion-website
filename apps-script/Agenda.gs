@@ -135,6 +135,13 @@ function writeSchedule_(rows) {
 }
 
 // Run once by hand after pasting (step 3).
+// Run this from the editor (pick "authorize" next to Debug, then Run) after an update that needs a new
+// Google permission (e.g. Forms for the reorganization draft). It reads and changes nothing.
+function authorize() {
+  Logger.log('Permissions OK (Forms ' + typeof FormApp + ', Sheets ' + typeof Sheets + ')');
+  return FormApp && SpreadsheetApp ? 'ok' : '';
+}
+
 function testSetup() {
   const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SCHEDULE_SHEET_ID') || SHEET_ID_DEFAULT);
   const tabs = ss.getSheets().map(function (s) { return s.getName(); });
