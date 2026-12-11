@@ -97,12 +97,15 @@ const SEED_TEAM = ["Cris Geiser", "Brendan Miller", "Austin Miller", "Larry Troy
 const newId = () => "u" + randomBytes(6).toString("hex");
 const initUsers = () => ({ users: SEED_TEAM.map(name => ({ id: newId(), name, email: "", admin: name === "Austin Miller", ver: 1 })) });
 
-export async function readUsers() { return (await getObj("users.json"))?.data || initUsers(); }
-export const changeUsers = fn => change("users.json", initUsers, fn);
+// Access rule: everyone on the leadership team is a full admin; anyone else (staff and helpers)
+// gets only the pages an admin ticks for them. `admin` is kept in step with `leader` here.
+const withRoles = d => { for (const u of d.users || []) u.admin = u.leader !== false; return d; };
+export async function readUsers() { return withRoles((await getObj("users.json"))?.data || initUsers()); }
+export const changeUsers = fn => change("users.json", initUsers, async d => { withRoles(d); const r = await fn(d); withRoles(d); return r; });
 
 // Pages a person can open. Admins get every page; others get the ones ticked on the Team tab.
 // People added before pages existed were all leadership-team members, so they keep Meetings.
-export const PAGES = ["meetings", "docs"];
+export const PAGES = ["meetings", "docs", "calendar", "birthdays"];
 export const pagesOf = u => u.admin ? PAGES.slice() : (Array.isArray(u.pages) ? u.pages.filter(p => PAGES.includes(p)) : ["meetings"]);
 export const can = (u, page) => pagesOf(u).includes(page);
 // On the leadership team (shows in attendance, roles and name dropdowns). Default yes for older entries.

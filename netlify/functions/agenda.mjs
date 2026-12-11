@@ -140,6 +140,35 @@ export default async (req, context) => {
     }
     if (action === "minutes-original") { need("meetings"); return reply(await script({ kind: "drive-file", fileId: str(body.fileId), root: "minutes" })); }
 
+    // ---------- Calendar (church events + the birthdays calendar, through the Apps Script) ----------
+    if (action.startsWith("cal-") || action.startsWith("bday-")) {
+      need(action.startsWith("bday-") ? "birthdays" : "calendar");   // birthdays are their own, private page
+      const day = v => /^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : "";
+      const time = v => /^\d{1,2}:\d{2}$/.test(v || "") ? v : "";
+      const text = (v, n) => String(v || "").slice(0, n);
+      if (action === "cal-list") {
+        if (!day(body.from) || !day(body.to)) throw new HttpError(400, "Pick dates.");
+        return reply(await script({ kind: "cal-list", from: body.from, to: body.to }));
+      }
+      if (action === "cal-save") {
+        if (!text(body.title, 200).trim()) throw new HttpError(400, "Give the event a name.");
+        if (!day(body.date)) throw new HttpError(400, "Pick the date.");
+        if (!body.allDay && !time(body.time)) throw new HttpError(400, "Pick a start time, or tick All day.");
+        return reply(await script({ kind: "cal-save", id: calId(body.id), title: text(body.title, 200), date: body.date, endDate: day(body.endDate),
+          allDay: !!body.allDay, time: time(body.time), endTime: time(body.endTime), location: text(body.location, 300),
+          description: text(body.description, 2000) }));
+      }
+      if (action === "cal-delete") return reply(await script({ kind: "cal-delete", id: calId(body.id) }));
+      if (action === "bday-list") return reply(await script({ kind: "bday-list" }));
+      if (action === "bday-save" || action === "bday-move") {
+        if (action === "bday-save" && !text(body.title, 200).trim()) throw new HttpError(400, "Type a name.");
+        if (action === "bday-save" && !day(body.date)) throw new HttpError(400, "Pick the date.");
+        return reply(await script({ kind: action, id: calId(body.id), title: text(body.title, 200), date: day(body.date) }));
+      }
+      if (action === "bday-delete") return reply(await script({ kind: "bday-delete", id: calId(body.id) }));
+      throw new HttpError(400, "Unknown action.");
+    }
+
     if (action === "write" || action === "minutes-scan" || action === "minutes-import") need("meetings");
 
     if (action === "minutes-scan") {
@@ -176,14 +205,14 @@ export default async (req, context) => {
       if (action === "team-add") {
         const name = text(body.name, "Name", { max: 60 });
         if (d.users.some(u => u.name.toLowerCase() === name.toLowerCase())) throw new HttpError(400, `${name} is already on the team.`);
-        d.users.push({ id: "u" + Math.random().toString(16).slice(2, 14), name, email: email(body.email), admin: !!body.admin, ...access(), ver: 1 });
+        d.users.push({ id: "u" + Math.random().toString(16).slice(2, 14), name, email: email(body.email), ...access(), ver: 1 });
       } else if (action === "team-update") {
         const u = d.users.find(x => x.id === body.id); if (!u) throw new HttpError(404, "That person wasn't found.");
         const name = text(body.name, "Name", { max: 60 });
         if (d.users.some(x => x.id !== u.id && x.name.toLowerCase() === name.toLowerCase())) throw new HttpError(400, `${name} is already on the team.`);
-        if (u.id === me.id && !body.admin) throw new HttpError(400, "You can't remove your own admin access.");
+        if (u.id === me.id && body.leader === false) throw new HttpError(400, "You can't take yourself off the leadership team (that would end your admin access).");
         extra.renamed = u.name !== name ? [u.name, name] : null;
-        u.name = name; u.email = email(body.email); u.admin = !!body.admin; Object.assign(u, access());
+        u.name = name; u.email = email(body.email); Object.assign(u, access());
       } else if (action === "team-remove") {
         if (body.id === me.id) throw new HttpError(400, "You can't remove yourself.");
         const i = d.users.findIndex(x => x.id === body.id); if (i < 0) throw new HttpError(404, "That person wasn't found.");
@@ -218,6 +247,7 @@ export default async (req, context) => {
 };
 
 const MAX_UPLOAD = 4 * 1024 * 1024;
+const calId = v => String(v || "").replace(/[^A-Za-z0-9_@.-]/g, "").slice(0, 300);
 const str = v => String(v || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 200);
 const origin = req => { const u = new URL(req.url); return u.hostname === "localhost" || u.hostname.endsWith(".netlify.app") ? u.origin : SITE; };
 function email(v) {

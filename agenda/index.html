@@ -226,7 +226,42 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .checks label{flex-direction:row;align-items:center;gap:10px;font-weight:500}
 .checks input{width:22px;height:22px;accent-color:var(--accent);flex:none}
 .imp-group{font-weight:700;color:var(--ink);margin-top:6px}
+.cal-day{font-weight:700;color:var(--ink);margin:6px 0 -4px}
+.cal-month{font:400 22px/1.2 var(--display);color:var(--ink);margin-top:8px}
+.evt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0;list-style:none}
+.evt .when{font-weight:700;color:var(--accent);font-size:14px;min-width:66px;padding-top:1px;grid-row:span 3}
+.evt .ttl{font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.evt .sub{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.evt .actions{grid-column:2;margin-top:4px}
+.evts{display:flex;flex-direction:column;gap:8px;margin:0;padding:0}
+.flag{font-size:13px;color:#8a4b00}
+.steps{margin:6px 0 0;padding-left:20px;font-size:15px}.steps li{margin:4px 0}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row3{display:grid;grid-template-columns:1.4fr .8fr 1fr;gap:10px}
 .minutes .v{color:var(--ink);font-weight:600}
+.pages{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -2px 16px;padding:2px}
+.pages::-webkit-scrollbar{display:none}
+.pages a{flex:none;font:700 14px/1 var(--body);padding:10px 13px;border-radius:999px;text-decoration:none;color:var(--text);background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--line)}
+.pages a[aria-current="page"]{background:var(--accent);color:var(--accent-ink);box-shadow:none}
+.pages .sm{display:none}
+@media (max-width:430px){.pages{gap:4px}.pages a{font-size:13.5px;padding:9px 10px}.pages .lg{display:none}.pages .sm{display:inline}}
+.board{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.bcard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.bcard h2{font-size:20px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.bcard h2 a{font:700 13px/1 var(--body);letter-spacing:.03em;text-transform:uppercase;color:var(--accent);text-decoration:none;white-space:nowrap}
+.bcard .big{font:400 22px/1.25 var(--display);color:var(--ink)}
+.bcard .k{font-size:14px;color:var(--muted)}
+.blist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.blist li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.blist li:first-child{border-top:0;padding-top:2px}
+.blist .r{font-size:13px;color:var(--muted);text-align:right;white-space:nowrap}
+.blist .r.late{color:#a33a1f;font-weight:700}
+.blist .s{grid-column:1/-1;font-size:13px;color:var(--muted)}
+.bcard.attn{background:var(--accent-soft);border-color:transparent}
+.bcard.live{background:var(--accent);border-color:transparent}
+.bcard.live, .bcard.live *{color:var(--accent-ink)}
+#me-line{margin-top:28px}
+@media (min-width:820px){body.wide .wrap{max-width:980px}body.wide .board{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
 </style>
 </head>
 <body>
@@ -238,8 +273,14 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 <div class="wrap">
   <div id="signin" hidden></div>
   <div id="app" hidden style="display:contents">
+  <nav class="pages" id="page-nav" aria-label="Pages" hidden>
+    <a href="#home" id="pg-home">Home</a>
+    <a href="#agenda" id="pg-meetings">Meetings</a>
+    <a href="#docs" id="pg-docs"><span class="lg">Documents</span><span class="sm">Docs</span></a>
+    <a href="#calendar" id="pg-calendar">Calendar</a>
+    <a href="#team" id="pg-team">People</a>
+  </nav>
   <header>
-    <a href="#home" id="home-link" class="home-link" hidden>← Admin home</a>
     <div class="eyebrow">Mt. Zion House of Prayer</div><h1 id="page-title">Meetings &amp; Agenda</h1>
   </header>
   <nav class="tabs" id="meet-tabs" aria-label="Views">
@@ -247,16 +288,19 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     <a href="#todos" id="tab-todos">To-dos<span class="tab-count" id="c-todos" hidden></span></a>
     <a href="#meeting" id="tab-meeting">Meeting</a>
     <a href="#minutes" id="tab-minutes">Minutes</a>
-    <a href="#team" id="tab-team">Team</a>
+    <a href="#setup" id="tab-setup">Setup</a>
   </nav>
   <div id="status"></div>
   <main id="view-home" hidden></main>
   <main id="view-docs" hidden></main>
+  <main id="view-calendar" hidden></main>
   <main id="view-agenda"></main>
   <main id="view-todos" hidden></main>
   <main id="view-meeting" hidden></main>
   <main id="view-minutes" hidden></main>
+  <main id="view-setup" hidden></main>
   <main id="view-team" hidden></main>
+  <div id="me-line" class="count" hidden></div>
   </div>
 </div>
 <div class="fab" id="fab"><button class="primary" id="fab-btn" type="button">+ Add an agenda item</button></div>
@@ -310,19 +354,32 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 
   // Pages a person can open (admins: all). The Team tab lives with Meetings.
   const can = (p) => S.isAdmin || S.pages.includes(p);
-  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents" };
+  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents", calendar: "Calendar events", birthdays: "Birthdays & anniversaries" };
+  const canCal = () => can("calendar") || can("birthdays");   // both live on the Calendar screen
 
   // ================= routing =================
-  const VIEWS = ["home","docs","agenda","todos","meeting","minutes","team"];
-  const MEET = ["agenda","todos","meeting","minutes","team"];
-  const TITLES = { home: "Admin", docs: "Documents" };
+  const VIEWS = ["home","docs","calendar","team","agenda","todos","meeting","minutes","setup"];
+  const MEET = ["agenda","todos","meeting","minutes","setup"];
+  const TITLES = { home: "Home", docs: "Documents", calendar: "Calendar", team: "People & access" };
   let view = "agenda";
-  const manyPages = () => S.isAdmin || Object.keys(PAGE_LABELS).filter(can).length > 1;
-  function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("docs") && !can("meetings") ? "docs" : "agenda"; }
+  const manyPages = () => S.isAdmin || ["meetings", "docs", "cal"].filter(p => p === "cal" ? canCal() : can(p)).length > 1;
+  function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("meetings") ? "agenda" : can("docs") ? "docs" : canCal() ? "calendar" : "agenda"; }
   function allowed(v) {
     if (!S.signedIn || v === "home") return true;
     if (MEET.includes(v)) return can("meetings");
+    if (v === "calendar") return canCal();
+    if (v === "team") return S.isAdmin;
     return can(v);
+  }
+  function renderPageNav() {
+    const nav = $("page-nav");
+    nav.hidden = !S.signedIn || !manyPages();
+    const show = { home: true, meetings: can("meetings"), docs: can("docs"), calendar: canCal(), team: S.isAdmin };
+    const cur = MEET.includes(view) ? "meetings" : view;
+    for (const k of Object.keys(show)) {
+      const a = $("pg-" + k); a.hidden = !show[k];
+      if (k === cur) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    }
   }
   function route() {
     const h = location.hash.slice(1);
@@ -335,8 +392,10 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     }
     $("meet-tabs").hidden = !MEET.includes(view);
     $("page-title").textContent = TITLES[view] || "Meetings & Agenda";
-    $("home-link").hidden = view === "home" || !S.signedIn || !manyPages();
+    renderPageNav();
+    if (view === "home" && S.signedIn) homeEnsure();
     if (view === "docs" && S.signedIn) docsEnsure();
+    if (view === "calendar" && S.signedIn) calEnsure();
     renderFab();
   }
   addEventListener("hashchange", route);
@@ -347,7 +406,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const a = document.activeElement;
     const keep = a && a.id && (a.tagName === "TEXTAREA" || a.tagName === "INPUT") && !a.closest("#sheet-root")
       ? { id:a.id, s:a.selectionStart, e:a.selectionEnd } : null;
-    renderStatus(); renderCounts(); renderHome(); renderDocs(); renderAgenda(); renderTodos(); renderMeeting(); renderMinutes(); renderTeam(); renderFab();
+    renderStatus(); renderCounts(); renderHome(); renderDocs(); renderCalendar(); renderMeLine(); renderPageNav(); renderSetup(); renderAgenda(); renderTodos(); renderMeeting(); renderMinutes(); renderTeam(); renderFab();
     if (keep) { const n = $(keep.id); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch {} } }
   }
   function renderStatus() {
@@ -419,35 +478,115 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   }
 
   // ================= Admin home =================
+  // ---- Home: a wall board of what needs attention, built from what each person can open ----
+  function homeEnsure() {
+    if (can("calendar") && !C.events && !C.loading && !C.err) calLoad();
+    if (can("birthdays") && !C.bdays && !C.bLoading && !C.bErr) bdayLoad();
+  }
+  // The Sunday the bulletin is being made for (today if it's Sunday), and its birthday week (the 7 days before).
+  function bulletinWeek() {
+    const d = new Date(); d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() + ((7 - d.getDay()) % 7));
+    const sun = iso(d); return { sun, from: addDays(sun, -7), to: addDays(sun, -1) };
+  }
   function renderHome() {
     const box = $("view-home"); box.replaceChildren();
+    document.body.classList.toggle("wide", view === "home");
     if (!S.signedIn) return;
-    const tile = (href, title, text) => el("a", {class:"tile", href}, el("b", null, title), el("span", null, text));
-    const tiles = [];
+    const today = todayISO();
+    const card = (title, href, linkText, ...kids) => el("section", {class:"bcard"}, el("h2", null, title, href ? el("a", {href}, linkText + " →") : null), ...kids.flat().filter(Boolean));
+    const cards = [], attn = [];
+
+    if (can("meetings") && S.live) cards.push(el("a", {href:"#meeting", class:"bcard live", style:"text-decoration:none"},
+      el("h2", null, "Meeting in progress", el("span", {style:"font:700 13px/1 var(--body);text-transform:uppercase"}, "Open →")),
+      el("div", {class:"k"}, `Started at ${clock(S.live.startedAt)}. Tap to follow along.`)));
+
     if (can("meetings")) {
       const nx = S.meeting ? nextOcc() : null, n = open().length;
-      tiles.push(tile("#agenda", "Meetings", [nx ? `Next: ${shortDate(nx.date)} at ${niceTime(nx.time)}` : "Agenda, to-dos, and minutes", n ? ` · ${plural(n, "open item")}` : ""].join("")));
+      const kids = [];
+      if (!S.loadedOnce) kids.push(el("div", {class:"k"}, "Loading…"));
+      else if (nx) {
+        const d = parseISO(nx.date), dd = daysUntil(nx.date);
+        kids.push(el("div", {class:"big"}, `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`),
+          el("div", {class:"k"}, [niceTime(nx.time), nx.location, dd === 0 ? "today" : dd === 1 ? "tomorrow" : `in ${dd} days`].filter(Boolean).join(" · ")),
+          el("div", {class:"k"}, [occTitle(nx), nx.type === "leadership" && nx.chairman ? `Chairman: ${nx.chairman}` : null, nx.type === "leadership" && nx.minutes ? `Minutes: ${nx.minutes}` : null].filter(Boolean).join(" · ")));
+      } else kids.push(el("div", {class:"k"}, "No meeting scheduled."));
+      if (S.loadedOnce) kids.push(el("div", null, el("a", {href:"#agenda", style:"font-weight:600"}, n ? `${plural(n, "item")} on the agenda` : "The agenda is empty. Add an item")));
+      cards.push(card("Next meeting", "#agenda", "Agenda", kids));
+
+      const todos = openTodos().filter(t => !t.done).sort((a, b) => (a.due || "9").localeCompare(b.due || "9"));
+      const late = todos.filter(t => t.due && t.due < today);
+      cards.push(card("Open to-dos", "#todos", "All",
+        el("div", {class:"k"}, !S.loaded.todos ? "Loading…" : todos.length ? `${todos.length} open${late.length ? ` · ${late.length} overdue` : ""}` : "Nothing open right now."),
+        todos.length ? el("ul", {class:"blist"}, todos.slice(0, 5).map(t => el("li", null,
+          el("span", {style:"color:var(--ink);overflow-wrap:anywhere"}, t.text),
+          el("span", {class:"r" + (t.due && t.due < today ? " late" : "")}, t.due ? (t.due < today ? "Overdue" : `Due ${shortDate(t.due)}`) : ""),
+          el("span", {class:"s"}, t.owner || "No one assigned")))) : null,
+        todos.length > 5 ? el("a", {href:"#todos", class:"k"}, `and ${todos.length - 5} more`) : null));
     }
-    if (can("docs")) tiles.push(tile("#docs", "Documents", "Church files in Google Drive. Open, upload, and send them."));
-    if (S.isAdmin) tiles.push(tile("#team", "People & access", "Add people and choose which pages each one can open."));
-    if (S.isAdmin) for (const [t, d] of [["Calendar", "Church events, and birthdays for the bulletin"], ["Records", "Edit the spreadsheet tabs from here"], ["Special services", "Plan Easter, Christmas, Communion"], ["Org chart", "Who leads what"]])
-      tiles.push(el("div", {class:"tile soon", "aria-disabled":"true"}, el("b", null, t), el("span", null, d + " · coming soon")));
-    box.append(el("div", {style:"display:flex;flex-direction:column;gap:16px"},
-      el("p", {class:"lede"}, `Welcome${S.myName ? ", " + S.myName.split(" ")[0] : ""}. Pick what you need.`),
-      el("div", {class:"tiles"}, tiles),
-      el("div", {class:"count", style:"display:flex;gap:12px;align-items:center;flex-wrap:wrap"},
-        `Signed in as ${S.myName || "you"}`, el("button", {type:"button", class:"link", onclick:() => location.reload()}, "Refresh app"), el("button", {type:"button", class:"link", onclick:signOut}, "Sign out"))));
+
+    if (can("calendar")) {
+      const soon = (C.events || []).filter(e => (e.endDate || e.date) >= today && e.date <= addDays(today, 14)).slice(0, 6);
+      cards.push(card("Coming up", "#calendar", "Calendar",
+        el("div", {class:"k"}, C.err ? C.err : !C.events ? "Opening the calendar…" : soon.length ? "The next two weeks on the church calendar." : "Nothing on the church calendar in the next two weeks."),
+        soon.length ? el("ul", {class:"blist"}, soon.map(e => { const d = parseISO(e.date); return el("li", null,
+          el("span", {style:"color:var(--ink);overflow-wrap:anywhere"}, e.title),
+          el("span", {class:"r"}, `${DAYS[d.getDay()].slice(0, 3)} ${shortDate(e.date)}`),
+          el("span", {class:"s"}, [e.allDay ? "All day" : niceTime(e.time), e.location].filter(Boolean).join(" · "))); })) : null,
+        el("div", null, el("button", {type:"button", class:"link", onclick:() => openEventSheet(null)}, "+ Add an event"))));
+    }
+
+    if (can("birthdays")) {
+      const w = bulletinWeek();
+      const list = (C.bdays || []).filter(b => b.date >= w.from && b.date <= w.to).sort((a, b) => a.date.localeCompare(b.date));
+      cards.push(card(`Birthdays for ${shortDate(w.sun)}`, "#calendar", "All",
+        el("div", {class:"k"}, C.bErr ? C.bErr : !C.bdays ? "Opening the birthdays calendar…" : list.length ? `These go into Sunday's bulletin (${shortDate(w.from)} – ${shortDate(w.to)}).` : `None from ${shortDate(w.from)} to ${shortDate(w.to)}.`),
+        list.length ? el("ul", {class:"blist"}, list.map(b => { const p = parseBday(b.title), d = parseISO(b.date), yrs = p.year ? d.getFullYear() - p.year : null, couple = isCouple(p.name); return el("li", null,
+          el("span", {style:"color:var(--ink)"}, showName(p.name)),
+          el("span", {class:"r"}, `${DAYS[d.getDay()].slice(0, 3)} ${shortDate(b.date)}`),
+          el("span", {class:"s"}, couple ? `Anniversary${yrs ? ` · ${yrs} years` : ""}` : `Birthday${yrs != null ? ` · turns ${yrs}` : ""}`)); })) : null));
+      if (C.misfiled.length) attn.push(el("li", null, el("a", {href:"#calendar", onclick:() => { C.tab = "birthdays"; }}, `${plural(C.misfiled.length, "birthday")} on the public events calendar`), el("span", {class:"r"}, "Move")));
+    }
+
+    if (can("meetings") && S.past.length) {
+      const p = S.past[0];
+      cards.push(card("Latest minutes", "#minutes", "All",
+        el("div", {class:"big", style:"font-size:19px"}, longDate(p.date) || "Meeting"),
+        el("div", {class:"k"}, [p.title || TYPES[typeOf(p.type)].label, p.present?.length ? `${p.present.length} present` : null].filter(Boolean).join(" · ")),
+        el("div", null, el("button", {type:"button", class:"link", onclick:() => showMinutes(p.id)}, "Read them"))));
+    }
+
+    if (can("docs")) {
+      const q = el("input", {type:"search", placeholder:"Find a church document", autocomplete:"off", enterkeyhint:"search", "aria-label":"Find a church document"});
+      cards.push(card("Documents", "#docs", "Browse",
+        el("form", {style:"display:flex;gap:8px", onsubmit:(e) => { e.preventDefault(); const t = q.value.trim(); if (!t) { location.hash = "#docs"; return; } docsSearch(t); location.hash = "#docs"; }}, q, el("button", {type:"submit"}, "Find"))));
+    }
+
+    if (S.isAdmin) {
+      const waiting = (S.teamList || []).filter(m => !m.hasPin);
+      if (waiting.length) attn.push(el("li", null, el("a", {href:"#team"}, `${waiting.length} ${waiting.length === 1 ? "person hasn't" : "people haven't"} signed in yet`), el("span", {class:"r"}, waiting.map(m => m.name.split(" ")[0]).slice(0, 3).join(", "))));
+    }
+    if (attn.length) cards.unshift(el("section", {class:"bcard attn"}, el("h2", null, "Needs attention"), el("ul", {class:"blist"}, attn)));
+
+    box.append(el("div", {style:"display:flex;flex-direction:column;gap:14px"},
+      el("p", {class:"lede"}, `${new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 17 ? "Good afternoon" : "Good evening"}${S.myName ? ", " + S.myName.split(" ")[0] : ""}.`),
+      el("div", {class:"board"}, cards)));
   }
 
   // ================= Documents (the church Google Drive) =================
   const D = { data:null, loading:false, err:"", q:"", results:null, searching:false, uploading:"" };
-  async function docsLoad(folderId) {
-    D.loading = true; D.err = ""; D.results = null; renderDocs();
+  async function docsLoad(folderId, keepSearch) {
+    D.loading = true; D.err = ""; if (!keepSearch) D.results = null; renderDocs();
     try { D.data = await api("docs-list", { folderId: folderId || "" }); } catch (x) { D.err = x.message; }
     D.loading = false; renderDocs();
     if (view === "docs") scrollTo({ top: 0 });
   }
-  function docsEnsure() { if (!D.data && !D.loading && !D.err) docsLoad(""); }
+  async function docsSearch(term) {
+    D.q = term; D.searching = true; renderDocs();
+    try { D.results = (await api("docs-search", { q: term })).files; } catch (x) { toast(x.message); }
+    D.searching = false; renderDocs();
+  }
+  function docsEnsure() { if (!D.data && !D.loading && !D.err) docsLoad("", true); }
   const FILE_KIND = [[/google-apps\.document|wordprocessing|msword/, "DOC"], [/google-apps\.spreadsheet|spreadsheet|excel|csv/, "SHEET"], [/google-apps\.presentation|presentation|powerpoint/, "SLIDES"],
     [/google-apps\.form/, "FORM"], [/pdf/, "PDF"], [/^image\//, "IMG"], [/^audio\//, "AUDIO"], [/^video\//, "VIDEO"]];
   const kindOf = (mime) => (FILE_KIND.find(([re]) => re.test(mime || "")) || [0, "FILE"])[1];
@@ -480,9 +619,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     q.addEventListener("input", () => { D.q = q.value; });
     const search = el("form", {style:"display:flex;gap:8px", onsubmit: async (e) => {
       e.preventDefault(); const term = q.value.trim(); if (!term) { D.results = null; renderDocs(); return; }
-      D.searching = true; renderDocs();
-      try { D.results = (await api("docs-search", { q: term })).files; } catch (x) { toast(x.message); }
-      D.searching = false; renderDocs();
+      docsSearch(term);
     }}, q, el("button", {type:"submit"}, D.searching ? "Searching…" : "Search"));
     wrap.append(el("p", {class:"lede"}, "The church's Google Drive folders. Open a file to read or print it, send one to someone by email, or upload a file from your phone."), search);
     if (D.results) {
@@ -504,8 +641,6 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
         el("button", {type:"button", class:"primary", disabled: !!D.uploading, onclick:() => uploadInput.click()}, D.uploading ? `Uploading ${D.uploading}…` : `+ Upload a file to ${d.folder.isRoot ? "this folder" : "“" + d.folder.name + "”"}`),
         el("span", {class:"count"}, "Up to 4 MB.")));
     }
-    if (!manyPages()) wrap.append(el("div", {class:"count", style:"margin-top:10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"},
-      `Signed in as ${S.myName || "you"}`, el("button", {type:"button", class:"link", onclick:() => location.reload()}, "Refresh app"), el("button", {type:"button", class:"link", onclick:signOut}, "Sign out")));
     box.append(wrap);
   }
   // one file picker for the whole page, so a refresh while it's open doesn't lose the choice
@@ -555,6 +690,246 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
         el("label", {for:"snd-note"}, el("span", null, "Message ", el("small", null, "(optional)")), note),
         err, btns(close, "Send"));
     });
+  }
+
+  function renderMeLine() {
+    const b = $("me-line"); b.hidden = !S.signedIn;
+    b.replaceChildren(el("div", {style:"display:flex;gap:12px;align-items:center;flex-wrap:wrap"},
+      `Signed in as ${S.myName || "you"}`, el("button", {type:"button", class:"link", onclick:() => location.reload()}, "Refresh app"), el("button", {type:"button", class:"link", onclick:signOut}, "Sign out")));
+  }
+
+  // ================= Calendar (church events + birthdays, through Google Calendar) =================
+  const PUBLIC_CAL = "https://mtzionhouseofprayer.org/calendar";
+  const ICS = "calendar.google.com/calendar/ical/mtzhop%40gmail.com/public/basic.ics";
+  const C = { tab:"events", events:null, to:"", loading:false, err:"", bdays:null, misfiled:[], bLoading:false, bErr:"", bq:"" };
+  const WEEKDAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  const longDay = (s) => { const d = parseISO(s); return `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`; };
+  async function calLoad() {
+    C.loading = true; C.err = ""; renderCalendar();
+    if (!C.to) C.to = addDays(todayISO(), 90);
+    try { C.events = (await api("cal-list", { from: todayISO(), to: C.to })).events; } catch (x) { C.err = x.message; }
+    C.loading = false; renderCalendar(); renderHome();
+  }
+  async function bdayLoad() {
+    C.bLoading = true; C.bErr = ""; renderCalendar();
+    try { const r = await api("bday-list"); C.bdays = r.birthdays; C.misfiled = r.misfiled || []; } catch (x) { C.bErr = x.message; }
+    C.bLoading = false; renderCalendar(); renderHome();
+  }
+  function calFixTab() {
+    if (C.tab !== "birthdays" && !can("calendar")) C.tab = "birthdays";
+    if (C.tab === "birthdays" && !can("birthdays")) C.tab = "events";
+  }
+  function calEnsure() {
+    calFixTab();
+    if (C.tab === "events" && !C.events && !C.loading && !C.err) calLoad();
+    if (C.tab === "birthdays" && !C.bdays && !C.bLoading && !C.bErr) bdayLoad();
+  }
+
+  // "Mary Sue Miller | December 11, 1968", "Larry ♥ Marlene Troyer | February 14, 1987", "Drew Miller - December 30, 2021"
+  function parseBday(title) {
+    const m = /^(.+?)\s*[-|,\\]\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*((?:19|20)\d\d))?\s*$/i.exec(String(title || "").trim());
+    if (!m) return { name: String(title || "").trim(), month: null, day: null, year: null };
+    return { name: m[1].trim(), month: "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(m[2].toLowerCase()) / 3, day: +m[3], year: m[4] ? +m[4] : null };
+  }
+  const isCouple = (name) => /♥|&|\band\b/i.test(name);
+  const showName = (name) => name.replace(/\s*♥\s*/g, " & ");
+  const bdayTitle = (name, month, day, year) => `${name.trim().replace(/\s*(?:♥|&)\s*/g, " ♥ ")} | ${MONTHS[month]} ${day}${year ? ", " + year : ""}`;
+
+  function renderCalendar() {
+    const box = $("view-calendar"); box.replaceChildren();
+    if (!S.signedIn || !canCal()) return;
+    calFixTab();
+    const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
+    const tabs = [can("calendar") ? ["events", "Events"] : null, can("birthdays") ? ["birthdays", "Birthdays"] : null, can("calendar") ? ["phones", "On phones"] : null].filter(Boolean);
+    const seg = tabs.length < 2 ? el("span") : el("div", {class:"chips seg", role:"group", "aria-label":"Calendar"},
+      tabs.map(([k, t]) =>
+        el("button", {type:"button", class:"chip", "aria-pressed": String(C.tab === k), onclick:() => { C.tab = k; calEnsure(); renderCalendar(); }}, t)));
+    wrap.append(seg);
+    if (C.tab === "events") calEventsView(wrap);
+    else if (C.tab === "birthdays") calBdayView(wrap);
+    else calPhonesView(wrap);
+    box.append(wrap);
+  }
+
+  function calEventsView(wrap) {
+    wrap.append(el("p", {class:"lede"}, "Mt Zion Events, the church calendar people add to their phones. What you add here shows up for them within a few hours."),
+      el("button", {type:"button", class:"primary", style:"align-self:flex-start", onclick:() => openEventSheet(null)}, "+ Add an event"));
+    if (C.err) { wrap.append(el("div", {class:"notice"}, C.err, " ", el("button", {type:"button", class:"link", onclick:calLoad}, "Try again"))); return; }
+    if (!C.events) { wrap.append(el("div", {class:"empty"}, "Opening the calendar…")); return; }
+    const evs = C.events;
+    if (!evs.length) wrap.append(el("div", {class:"empty"}, "Nothing on the calendar in the next few months."));
+    let lastMonth = "", list = null;
+    for (const e of evs) {
+      const mk = e.date.slice(0, 7);
+      if (mk !== lastMonth) { lastMonth = mk; const d = parseISO(e.date); wrap.append(el("div", {class:"cal-month"}, `${MONTHS[d.getMonth()]} ${d.getFullYear()}`)); list = el("ul", {class:"evts"}); wrap.append(list); }
+      const d = parseISO(e.date);
+      const when = e.allDay ? "All day" : niceTime(e.time);
+      const multi = e.allDay && e.endDate && e.endDate !== e.date ? ` – ${shortDate(e.endDate)}` : "";
+      list.append(el("li", {class:"evt"},
+        el("span", {class:"when"}, `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()}`, el("br"), el("span", {style:"font-weight:500;color:var(--muted)"}, when)),
+        el("span", {class:"ttl"}, e.title),
+        el("span", {class:"sub"}, [multi ? `Through ${shortDate(e.endDate)}` : null, !e.allDay && e.endTime ? `Until ${niceTime(e.endTime)}` : null, e.location, e.recurring ? "Repeats" : null].filter(Boolean).join(" · ")),
+        el("div", {class:"actions"}, e.recurring ? el("span", {class:"sub"}, "Repeating events are changed in Google Calendar.") : el("button", {type:"button", onclick:() => openEventSheet(e)}, "Edit"))));
+    }
+    if (C.events.length || C.to) wrap.append(el("button", {type:"button", class:"link", style:"align-self:flex-start", disabled:C.loading,
+      onclick:() => { C.to = addDays(C.to, 90); calLoad(); }}, C.loading ? "Loading…" : "Show the next 3 months"));
+  }
+
+  function openEventSheet(e) {
+    openSheet(e ? "Edit event" : "Add an event", (close) => {
+      const v = (x) => x || "";
+      const ti = el("input", {id:"ev-title", value:v(e && e.title), maxlength:"200", placeholder:"e.g. Christmas Caroling", autocomplete:"off"});
+      const dt = el("input", {id:"ev-date", type:"date", value: e ? e.date : todayISO()});
+      const ad = el("input", {id:"ev-allday", type:"checkbox", checked: !!(e && e.allDay)});
+      const st = el("input", {id:"ev-start", type:"time", value: e && !e.allDay ? e.time : "19:00"});
+      const en = el("input", {id:"ev-end", type:"time", value: e && !e.allDay ? e.endTime : "20:00"});
+      const ed = el("input", {id:"ev-enddate", type:"date", value: e && e.allDay && e.endDate !== e.date ? e.endDate : ""});
+      const lo = el("input", {id:"ev-loc", value:v(e && e.location), maxlength:"300", placeholder:"e.g. Church, or an address", autocomplete:"off"});
+      const no = el("textarea", {id:"ev-notes", rows:"3", maxlength:"2000"}); no.value = v(e && e.description);
+      const times = el("div", {class:"row2"}, el("label", {for:"ev-start"}, "Starts", st), el("label", {for:"ev-end"}, "Ends", en));
+      const endDay = el("label", {for:"ev-enddate"}, el("span", null, "Last day ", el("small", null, "(only if it runs more than one day)")), ed);
+      const sync = () => { times.hidden = ad.checked; endDay.hidden = !ad.checked; };
+      ad.addEventListener("change", sync); sync();
+      st.addEventListener("change", () => { if (!e && st.value) { const [h, m] = st.value.split(":").map(Number); en.value = `${String(Math.min(23, h + 1)).padStart(2, "0")}:${String(m).padStart(2, "0")}`; } });
+      const err = el("div", {class:"err", role:"alert"});
+      const del = e ? el("button", {type:"button", class:"danger", style:"align-self:flex-start", onclick:() => confirmSheet("Delete this event?", `“${e.title}” on ${longDay(e.date)} comes off the church calendar, and off everyone's phones.`, "Delete", async () => {
+        await api("cal-delete", { id: e.id }); toast("Event deleted"); calLoad();
+      })}, "Delete event") : null;
+      return form(async () => {
+        if (!ti.value.trim()) { err.textContent = "Give the event a name."; return; }
+        if (!dt.value) { err.textContent = "Pick the date."; return; }
+        if (!ad.checked && en.value && st.value && en.value <= st.value) { err.textContent = "The end time is before the start time."; return; }
+        try {
+          await api("cal-save", { id: e && e.id, title: ti.value.trim(), date: dt.value, allDay: ad.checked, time: st.value, endTime: en.value, endDate: ad.checked ? (ed.value || dt.value) : dt.value, location: lo.value.trim(), description: no.value.trim() });
+          close(); toast(e ? "Event saved" : "Event added"); calLoad();
+        } catch (x) { err.textContent = writeError(x); }
+      },
+        el("label", {for:"ev-title"}, "What", ti),
+        el("label", {for:"ev-date"}, "Date", dt),
+        el("div", {class:"checks"}, el("label", {for:"ev-allday"}, ad, "All day")),
+        times, endDay,
+        el("label", {for:"ev-loc"}, el("span", null, "Where ", el("small", null, "(optional)")), lo),
+        el("label", {for:"ev-notes"}, el("span", null, "Notes ", el("small", null, "(optional, shows on phones)")), no),
+        err, btns(close, e ? "Save" : "Add to calendar"), del);
+    });
+  }
+
+  function calBdayView(wrap) {
+    wrap.append(el("p", {class:"lede"}, "The Mount Zion Birthdays and Anniversaries calendar. It's private: only people with the Birthdays page see it, and it's used to fill in the bulletin each week. It's never on the website or on phones."),
+      el("button", {type:"button", class:"primary", style:"align-self:flex-start", onclick:() => openBdaySheet(null)}, "+ Add a birthday or anniversary"));
+    if (C.bErr) { wrap.append(el("div", {class:"notice"}, C.bErr, " ", el("button", {type:"button", class:"link", onclick:bdayLoad}, "Try again"))); return; }
+    if (!C.bdays) { wrap.append(el("div", {class:"empty"}, "Opening the birthdays calendar…")); return; }
+    if (C.misfiled.length) {
+      const all = el("button", {type:"button", onclick: async (ev) => {
+        ev.currentTarget.disabled = true; let n = 0;
+        try { for (const m of C.misfiled.slice()) { await moveMisfiled(m, true); n++; } toast(`Moved ${plural(n, "birthday")}`); }
+        catch (x) { toast(x.message); }
+        bdayLoad();
+      }}, `Move all ${C.misfiled.length}`);
+      wrap.append(el("div", {class:"notice", style:"display:flex;flex-direction:column;gap:10px"},
+        el("strong", null, `${plural(C.misfiled.length, "birthday")} ${C.misfiled.length === 1 ? "is" : "are"} on the public Events calendar`),
+        el("span", null, "Anyone who added the church calendar to their phone sees these, with the year born. Moving them puts them on the birthdays calendar instead."),
+        el("ul", {class:"evts"}, C.misfiled.map(m => { const p = parseBday(m.title); return el("li", {class:"evt"},
+          el("span", {class:"when"}, shortDate(m.date)), el("span", {class:"ttl"}, showName(p.name)),
+          el("span", {class:"sub"}, m.title), el("div", {class:"actions"}, el("button", {type:"button", onclick: async (ev) => { ev.currentTarget.disabled = true; try { await moveMisfiled(m); toast("Moved"); } catch (x) { toast(x.message); } bdayLoad(); }}, "Move"))); })),
+        el("div", null, all)));
+    }
+    const q = el("input", {id:"bd-q", type:"search", placeholder:"Search names", value:C.bq, autocomplete:"off"});
+    q.addEventListener("input", () => { C.bq = q.value; const pos = q.selectionStart; renderCalendar(); const n = $("bd-q"); n.focus(); n.setSelectionRange(pos, pos); });
+    wrap.append(q);
+    const term = C.bq.trim().toLowerCase();
+    const rows = C.bdays.map(b => ({ ...b, p: parseBday(b.title) })).filter(b => !term || b.title.toLowerCase().includes(term)).sort((a, b) => a.date.localeCompare(b.date));
+    if (!rows.length) { wrap.append(el("div", {class:"empty"}, term ? "No one by that name." : "No birthdays yet.")); return; }
+    let lastMonth = "", list = null;
+    for (const b of rows) {
+      const mk = b.date.slice(0, 7);
+      if (mk !== lastMonth) { lastMonth = mk; const d = parseISO(b.date); wrap.append(el("div", {class:"cal-month"}, `${MONTHS[d.getMonth()]} ${d.getFullYear()}`)); list = el("ul", {class:"evts"}); wrap.append(list); }
+      const d = parseISO(b.date), couple = isCouple(b.p.name);
+      const yrs = b.p.year ? d.getFullYear() - b.p.year : null;
+      const what = couple ? `Anniversary${yrs ? ` · ${yrs} ${yrs === 1 ? "year" : "years"}` : ""}` : `Birthday${yrs != null ? ` · turns ${yrs}` : ""}`;
+      const off = b.p.month != null && (b.p.month !== d.getMonth() || b.p.day !== d.getDate());
+      list.append(el("li", {class:"evt"},
+        el("span", {class:"when"}, `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()}`),
+        el("span", {class:"ttl"}, showName(b.p.name)),
+        el("span", {class:"sub"}, what),
+        off ? el("span", {class:"flag"}, `The calendar has it on ${shortDate(b.date)}, but the name says ${MONTHS[b.p.month].slice(0, 3)} ${b.p.day}. Tap Edit to fix it.`) : null,
+        el("div", {class:"actions"}, el("button", {type:"button", onclick:() => openBdaySheet(b)}, "Edit"))));
+    }
+  }
+  async function moveMisfiled(m, quiet) {
+    const p = parseBday(m.title), d = parseISO(m.date);
+    const month = p.month ?? d.getMonth(), day = p.day ?? d.getDate();
+    const date = `${p.year || d.getFullYear()}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    await api("bday-move", { id: m.id, title: bdayTitle(p.name, month, day, p.year), date });
+  }
+
+  function openBdaySheet(b) {
+    const p = b ? b.p : { name: "", month: new Date().getMonth(), day: new Date().getDate(), year: null };
+    const occ = b ? parseISO(b.date) : null;
+    let kind = b && isCouple(p.name) ? "anniversary" : "birthday";
+    openSheet(b ? "Edit" : "Add a birthday or anniversary", (close) => {
+      const nm = el("input", {id:"bd-name", value: b ? showName(p.name) : "", maxlength:"120", autocomplete:"off"});
+      const mo = el("select", {id:"bd-month"}, MONTHS.map((m, i) => el("option", {value:String(i)}, m)));
+      mo.value = String(p.month ?? (occ ? occ.getMonth() : 0));
+      const dy = el("input", {id:"bd-day", type:"number", min:"1", max:"31", inputmode:"numeric", value: String(p.day ?? (occ ? occ.getDate() : 1))});
+      const yr = el("input", {id:"bd-year", type:"number", min:"1900", max:String(new Date().getFullYear()), inputmode:"numeric", value: p.year ? String(p.year) : "", placeholder:"Optional"});
+      const nameLabel = el("span");
+      const kinds = el("div", {class:"chips seg", role:"group", "aria-label":"Kind"});
+      const paint = () => {
+        nameLabel.textContent = kind === "birthday" ? "Name" : "Couple";
+        nm.placeholder = kind === "birthday" ? "e.g. Mary Sue Miller" : "e.g. Larry & Marlene Troyer";
+        kinds.replaceChildren(...[["birthday", "Birthday"], ["anniversary", "Anniversary"]].map(([k, t]) =>
+          el("button", {type:"button", class:"chip", "aria-pressed": String(kind === k), onclick:() => { kind = k; paint(); }}, t)));
+      };
+      paint();
+      const err = el("div", {class:"err", role:"alert"});
+      const del = b ? el("button", {type:"button", class:"danger", style:"align-self:flex-start", onclick:() => confirmSheet("Delete this?", `${showName(p.name)} comes off the birthdays calendar for every year.`, "Delete", async () => {
+        await api("bday-delete", { id: b.id }); toast("Deleted"); bdayLoad();
+      })}, "Delete") : null;
+      return form(async () => {
+        const name = nm.value.trim(), m = +mo.value, d = +dy.value, y = yr.value ? +yr.value : null;
+        if (!name) { err.textContent = kind === "birthday" ? "Type the person's name." : "Type the couple's names."; return; }
+        if (kind === "anniversary" && !/&|♥|\band\b/i.test(name)) { err.textContent = "Type both names with & between, e.g. Larry & Marlene Troyer."; return; }
+        if (kind === "birthday" && /&|♥/.test(name)) { err.textContent = "For a birthday, type one person's name."; return; }
+        const check = new Date(y || 2000, m, d);
+        if (!d || check.getMonth() !== m) { err.textContent = `${MONTHS[m]} doesn't have a day ${d || ""}.`; return; }
+        if (y && (y < 1900 || y > new Date().getFullYear())) { err.textContent = "Check the year."; return; }
+        const nameFixed = name.replace(/\s+and\s+/i, " & ");
+        const start = `${y || new Date().getFullYear()}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+        try { await api("bday-save", { id: b && b.id, title: bdayTitle(nameFixed, m, d, y), date: start }); close(); toast("Saved"); bdayLoad(); }
+        catch (x) { err.textContent = writeError(x); }
+      },
+        kinds,
+        el("label", {for:"bd-name"}, nameLabel, nm),
+        el("div", {class:"row3"}, el("label", {for:"bd-month"}, "Month", mo), el("label", {for:"bd-day"}, "Day", dy), el("label", {for:"bd-year"}, el("span", null, kind === "birthday" ? "Year born" : "Year married"), yr)),
+        el("p", {class:"count", style:"margin:0"}, "The year lets the app show the age or the number of years, and it goes in the bulletin."),
+        err, btns(close, "Save"), del);
+    });
+  }
+
+  function calPhonesView(wrap) {
+    const copy = el("button", {type:"button", onclick: async () => {
+      try { if (navigator.share) await navigator.share({ title: "Mt Zion church calendar", text: "Add the Mt Zion church calendar to your phone:", url: PUBLIC_CAL }); else { await navigator.clipboard.writeText(PUBLIC_CAL); toast("Link copied"); } }
+      catch (x) { if (x && x.name !== "AbortError") { try { await navigator.clipboard.writeText(PUBLIC_CAL); toast("Link copied"); } catch { toast(PUBLIC_CAL); } } }
+    }}, navigator.share ? "Share the link" : "Copy the link");
+    wrap.append(
+      el("p", {class:"lede"}, "Anyone can add the church events calendar to their phone. It updates by itself when you add or change an event here. Birthdays are never on it."),
+      el("div", {class:"notice", style:"display:flex;flex-direction:column;gap:8px"},
+        el("strong", null, "Send people this page"),
+        el("a", {href:PUBLIC_CAL, target:"_blank", rel:"noopener", style:"overflow-wrap:anywhere"}, PUBLIC_CAL.replace("https://", "")),
+        el("span", {class:"count"}, "It shows what's coming up and has the buttons below, so they can do it in one tap."),
+        el("div", null, copy)),
+      el("h3", {style:"margin:6px 0 0"}, "iPhone"),
+      el("ol", {class:"steps"},
+        el("li", null, "On the iPhone, tap ", el("a", {href:"webcal://" + ICS}, "Add to iPhone Calendar"), "."),
+        el("li", null, "Tap ", el("strong", null, "Subscribe"), ", then ", el("strong", null, "Done"), "."),
+        el("li", null, "The events show up in the Calendar app as “Mt Zion Events”.")),
+      el("h3", {style:"margin:6px 0 0"}, "Android"),
+      el("ol", {class:"steps"},
+        el("li", null, "On the phone, tap ", el("a", {href:"https://calendar.google.com/calendar/r?cid=mtzhop@gmail.com", target:"_blank", rel:"noopener"}, "Add to Google Calendar"), ", and sign in to Google if it asks."),
+        el("li", null, "Tap ", el("strong", null, "Add"), "."),
+        el("li", null, "In the Google Calendar app, open the menu (☰), then Settings, then “Mt Zion Events”, and make sure ", el("strong", null, "Sync"), " is on.")),
+      el("p", {class:"count", style:"margin:0"}, "New events can take a few hours to appear on phones: Apple and Google check for changes on their own schedule."));
   }
 
   // ================= Agenda (running list) =================
@@ -747,7 +1122,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
         el("div", null, el("dt", null, "Minutes"), el("dd", null, m.minutes || "—"))));
     if (S.isAdmin) regular.append(el("div", {style:"margin-top:12px;display:flex;gap:20px;flex-wrap:wrap"},
       el("button", {class:"link", type:"button", onclick:openMeetingSheet}, "Edit regular schedule"),
-      el("a", {href:"#team", style:"font-weight:600;font-size:15px;text-decoration:none;padding:4px 0"}, "Manage team")));
+      el("a", {href:"#team", style:"font-weight:600;font-size:15px;text-decoration:none;padding:4px 0"}, "People & access")));
     wrap.append(regular);
     return wrap;
   }
@@ -1343,8 +1718,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const box = $("view-team"); box.replaceChildren();
     const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
     wrap.append(el("p", {class:"lede"}, S.isAdmin
-      ? "Everyone who can sign in. Leadership-team members fill every name dropdown in Meetings. Admins can open every page; for anyone else, tap Edit to choose their pages. Invite each person; they choose their own PIN to get in. Removing someone ends their access right away."
-      : "The current leadership team."));
+      ? "Everyone who can sign in. The leadership team has full access to everything. Staff and helpers see only the pages you tick for them. Invite each person; they choose their own PIN. Removing someone ends their access right away."
+      : ""));
     const team = S.teamList || [];
     if (!team.length) wrap.append(el("div", {class:"empty"}, "No one on the team yet."));
     team.forEach((m) => {
@@ -1354,10 +1729,9 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
         el("span", {class:"name"}, n,
           S.meeting?.chairman === n ? el("span", {class:"tag", style:"margin-left:6px"}, "Chairman") : null,
           S.meeting?.minutes === n ? el("span", {class:"tag", style:"margin-left:6px"}, "Minutes") : null,
-          m.admin ? el("span", {class:"tag", style:"margin-left:6px;background:var(--tile);color:var(--text)"}, "Admin") : null,
-          S.isAdmin && m.leader === false ? el("span", {class:"tag muted", style:"margin-left:6px"}, "Not on leadership") : null),
+          el("span", {class:"tag" + (m.leader === false ? " muted" : ""), style:"margin-left:6px" + (m.leader === false ? "" : ";background:var(--tile);color:var(--text)")}, m.leader === false ? "Staff" : "Leadership")),
         el("span", {class:"sub"}, S.isAdmin ? (m.email || "No email yet") : null, S.isAdmin ? state : null,
-          S.isAdmin && !m.admin ? el("span", null, "Pages: " + ((m.pages || []).map(p => PAGE_LABELS[p]).filter(Boolean).join(", ") || "none")) : null));
+          S.isAdmin ? el("span", null, m.leader === false ? "Pages: " + ((m.pages || []).map(p => PAGE_LABELS[p]).filter(Boolean).join(", ") || "none") : "Full access") : null));
       if (S.isAdmin) row.append(el("div", {class:"actions"},
         el("button", {type:"button", onclick:() => openInviteSheet(m)}, m.invitedAt || m.hasPin ? "New invite" : "Invite"),
         el("button", {type:"button", onclick:() => openMemberSheet(m)}, "Edit"),
@@ -1365,6 +1739,14 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       wrap.append(row);
     });
     if (S.isAdmin) wrap.append(el("button", {type:"button", class:"primary", style:"align-self:flex-start", onclick:() => openMemberSheet(null)}, "+ Add a person"));
+    box.append(wrap);
+  }
+
+  // Meetings > Setup: who chairs and takes minutes, the Sunday rotation, and the minutes email.
+  function renderSetup() {
+    const box = $("view-setup"); box.replaceChildren();
+    const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
+    if (S.isAdmin) wrap.append(el("p", {class:"lede"}, "To add people or choose who can open which page, go to ", el("a", {href:"#team"}, "People"), "."));
 
     // meeting roles
     const canEdit = S.isAdmin && S.canWrite;
@@ -1375,7 +1757,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       sel.addEventListener("change", () => write(saveMeetingConfig({ [key]: sel.value })).then(() => toast(`${label} saved`)));
       return el("label", {for:id}, label, sel);
     };
-    wrap.append(el("section", {class:"step", style:"margin-top:14px"},
+    wrap.append(el("section", {class:"step"},
       el("div", {class:"sec-head"}, el("h2", null, "Meeting roles")),
       el("p", {class:"lede"}, "The chairman starts and adjourns the meeting. The minutes taker types the notes. Everyone else can open the meeting and follow along. Admins can step in for either. To use someone else for one month, tap ••• beside that meeting."),
       el("div", {class:"sun"}, roleCell("chairman", "Chairman"), roleCell("minutes", "Minutes"))));
@@ -1406,8 +1788,6 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
           ? el("label", {for:"email-minutes", style:"flex-direction:row;align-items:center;gap:10px"}, em, "Email the minutes to the team after each meeting")
           : el("p", {class:"lede"}, "Email isn't set up yet, so invites are links you copy and send yourself, and no to-do emails or reminders go out. Setup steps are in apps-script/Agenda.gs.")));
     }
-    wrap.append(el("div", {class:"count", style:"margin-top:10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"},
-      `Signed in as ${S.myName || "you"}`, el("button", {type:"button", class:"link", onclick:() => location.reload()}, "Refresh app"), el("button", {type:"button", class:"link", onclick:signOut}, "Sign out")));
     box.append(wrap);
   }
   const ORD = ["", "1st", "2nd", "3rd", "4th", "5th"];
@@ -1429,25 +1809,32 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       const n = el("input", {id:"tm-name", value:m ? m.name : "", placeholder:"Full name", autocomplete:"off"});
       const e = el("input", {id:"tm-email", type:"email", value:(m && m.email) || "", placeholder:"name@example.com", autocomplete:"off"});
       const box = (id, on) => el("input", {id, type:"checkbox", checked: on});
-      const ad = box("tm-admin", !!(m && m.admin));
-      const ld = box("tm-leader", m ? m.leader !== false : true);
-      const pg = Object.keys(PAGE_LABELS).map(k => [k, box("tm-page-" + k, m ? (m.pages || []).includes(k) : k === "meetings")]);
-      const pagesBox = el("fieldset", {style:"border:0;margin:0;padding:0", hidden: ad.checked},
+      const radio = (id, on) => el("input", {id, type:"radio", name:"tm-role", checked: on});
+      const ld = radio("tm-leader", m ? m.leader !== false : false);
+      const st = radio("tm-staff", m ? m.leader === false : true);
+      const self = m && m.id === S.myId;
+      if (self) st.disabled = true;
+      const pg = Object.keys(PAGE_LABELS).map(k => [k, box("tm-page-" + k, m ? (m.pages || []).includes(k) : false)]);
+      const pagesBox = el("fieldset", {style:"border:0;margin:0;padding:0 0 0 32px", hidden: ld.checked},
         el("legend", {style:"font-weight:700;color:var(--ink);margin-bottom:8px"}, "Pages they can open"),
         el("div", {class:"checks"}, pg.map(([k, c]) => el("label", {for:c.id}, c, PAGE_LABELS[k]))));
-      ad.addEventListener("change", () => { pagesBox.hidden = ad.checked; });
+      const sync = () => { pagesBox.hidden = ld.checked; };
+      ld.addEventListener("change", sync); st.addEventListener("change", sync);
       const err = el("div", {class:"err", role:"alert"});
       return form(async () => {
+        if (st.checked && !pg.some(([, c]) => c.checked)) { err.textContent = "Tick at least one page they can open."; return; }
         try {
-          await teamCall(m ? "team-update" : "team-add", { id: m && m.id, name:n.value, email:e.value, admin:ad.checked, leader:ld.checked, pages: pg.filter(([, c]) => c.checked).map(([k]) => k) });
+          await teamCall(m ? "team-update" : "team-add", { id: m && m.id, name:n.value, email:e.value, leader:ld.checked, pages: pg.filter(([, c]) => c.checked).map(([k]) => k) });
           close(); toast(m ? "Saved" : `${n.value.trim()} added`);
         } catch (x) { err.textContent = writeError(x); }
       },
         el("label", {for:"tm-name"}, "Name", n),
         el("label", {for:"tm-email"}, el("span", null, "Email ", el("small", null, "(for invites and to-do reminders; only admins see it)")), e),
-        el("div", {class:"checks"},
-          el("label", {for:"tm-leader"}, ld, "On the leadership team (shows in attendance and name lists)"),
-          el("label", {for:"tm-admin"}, ad, "Admin (can open every page and manage people and settings)")),
+        el("fieldset", {style:"border:0;margin:0;padding:0"},
+          el("legend", {style:"font-weight:700;color:var(--ink);margin-bottom:8px"}, "Access"),
+          el("div", {class:"checks"},
+            el("label", {for:"tm-leader", style:"align-items:flex-start"}, ld, el("span", null, el("strong", null, "Leadership team"), el("br"), el("small", {class:"count"}, "Full access to every page, people, and settings. Shows in attendance and name lists."))),
+            el("label", {for:"tm-staff", style:"align-items:flex-start"}, st, el("span", null, el("strong", null, "Staff or helper"), el("br"), el("small", {class:"count"}, self ? "You can't move yourself off the leadership team." : "Only the pages you tick below."))))),
         pagesBox,
         err, btns(close, m ? "Save" : "Add"));
     });

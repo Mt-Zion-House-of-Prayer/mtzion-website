@@ -12,18 +12,25 @@
  *                             Emails mtzhop@gmail.com what it posted, or what went wrong.
  *   previewBulletin()         shows what WOULD be posted, without posting (View -> Logs).
  *   fillBulletinFromSheet()   Saturdays ~6 AM: fills the LEFT side for the coming Sunday from the
- *                             "Master Information Lists" spreadsheet (year tab only) and emails
- *                             mtzhop@gmail.com to review it. The right side is never touched.
+ *                             "Master Information Lists" spreadsheet (year tab only), fills the
+ *                             BIRTHDAYS & ANNIVERSARIES lines on the right side from the
+ *                             "Mount Zion Birthdays and Anniversaries" calendar, and emails
+ *                             mtzhop@gmail.com to review it. Nothing else on the right side is touched.
+ *   previewBirthdays()        shows which birthday lines WOULD go in (View -> Logs), without changing the Doc.
  *   installTrigger()          one time: schedules the Saturday-morning fill and the Saturday-evening post.
  *
  * The right side of the bulletin (Dates to Remember, announcements, birthdays) and the
- * offering amount are NEVER read or sent - only the left column is parsed.
+ * offering amount are NEVER read or sent to the website - only the left column is parsed.
+ * Birthdays are written INTO the Doc (for printing) but never posted online.
  *
  * Settings (Project Settings -> Script properties):
  *   BULLETIN_DOC_ID   set automatically by createBulletinTemplate()
  *   ADMIN_PASSWORD    the website's Admin page password (from the church 1Password)
  *   ANNOUNCE_CONTACT  who to send announcements to, e.g. "Becky at 740-555-1234"
  *                     (printed on the bulletin's right side; kept out of this code)
+ *   BIRTHDAY_WEEK     optional: "before" (default) = the Sunday-Saturday week BEFORE the bulletin's
+ *                     Sunday; "after" = that Sunday through the next Saturday.
+ *   BIRTHDAYS_CAL_ID  optional: the birthdays calendar's ID, if it's ever renamed.
  */
 
 const SITE = 'https://mtzionhouseofprayer.netlify.app';
@@ -232,6 +239,11 @@ function fillBulletinFromSheet() {
       else if (section === 'ss') fillClasses_(p, today.ss);
       else if (section === 'nextss') fillClasses_(p, after.ss);
     }
+    let bdayNote = '';
+    try {
+      const n = fillBirthdays_(doc, date);
+      bdayNote = n ? '\n\nBirthdays & anniversaries: ' + n + ' filled in from the birthdays calendar.' : '\n\nNo birthdays or anniversaries this week (that section was left blank).';
+    } catch (e) { bdayNote = '\n\nBirthdays were NOT filled in (' + e.message + '). Type them in by hand.'; }
     doc.saveAndClose();
     const blanks = ORDER_.filter(k => !today.service[k]);
     MailApp.sendEmail(NOTIFY, 'Bulletin draft ready to review - ' + longDate_(date),
@@ -239,12 +251,83 @@ function fillBulletinFromSheet() {
       '\n\nPlease review it, fill in Sunday School and anything missing' +
       (blanks.length ? ' (blank this week: ' + blanks.join(', ') + ')' : '') +
       ', and add the right side (dates, announcements, birthdays) as usual.' +
-      '\n\nOn Saturday evening the order of service is posted to the website automatically.');
+      '\n\nOn Saturday evening the order of service is posted to the website automatically.' + bdayNote);
   } catch (e) {
     MailApp.sendEmail(NOTIFY, 'Bulletin draft could NOT be filled from the spreadsheet',
       'The Saturday-morning auto-fill did not run:\n\n  ' + e.message + '\n\nThe bulletin was not changed; fill it in by hand as usual.');
     throw e;
   }
+}
+
+// ---------------------------------------------------------------- birthdays & anniversaries (right side)
+const BDAY_CAL_NAME_ = 'Mount Zion Birthdays and Anniversaries';
+
+// The lines for the bulletin of Sunday `sundayIso`, in date order:
+// "Mary Sue Miller | December 11, 1968", "Larry & Marlene Troyer | February 14, 1987".
+function birthdayLines_(sundayIso) {
+  const p = PropertiesService.getScriptProperties();
+  const id = p.getProperty('BIRTHDAYS_CAL_ID');
+  const cal = id ? CalendarApp.getCalendarById(id) : CalendarApp.getCalendarsByName(BDAY_CAL_NAME_)[0];
+  if (!cal) throw new Error('the "' + BDAY_CAL_NAME_ + '" calendar was not found');
+  const sun = Utilities.parseDate(sundayIso, 'America/New_York', 'yyyy-MM-dd');
+  const start = (p.getProperty('BIRTHDAY_WEEK') || 'before') === 'after' ? sun : new Date(sun.getTime() - 7 * 864e5);
+  const end = new Date(start.getTime() + 7 * 864e5);
+  return cal.getEvents(start, end)
+    .map(e => ({ t: (e.isAllDayEvent() ? e.getAllDayStartDate() : e.getStartTime()).getTime(),
+                 line: e.getTitle().replace(/\s*♥\s*/g, ' & ').replace(/\s*\\\s*/g, ' | ').replace(/\s+/g, ' ').trim() }))
+    .sort((a, b) => a.t - b.t).map(x => x.line);
+}
+
+function previewBirthdays() {
+  const lines = birthdayLines_(nextSunday_());
+  Logger.log(lines.length ? lines.join('\n') : '(none this week)');
+  return lines;
+}
+
+// Rewrites the lines right under the "BIRTHDAYS & ANNIVERSARIES" heading, keeping their look:
+// the existing lines are reused (extra ones copied from the last, leftovers removed). Stops at
+// the first blank line or the "To have announcements..." line, so nothing else is touched.
+function fillBirthdays_(doc, sundayIso) {
+  const lines = birthdayLines_(sundayIso);
+  const tables = doc.getBody().getTables();
+  if (!tables.length || tables[0].getRow(0).getNumCells() < 2) throw new Error('the right side of the page was not found');
+  const paras = [];
+  (function walk(el) {
+    for (let i = 0; i < el.getNumChildren(); i++) {
+      const c = el.getChild(i), type = c.getType();
+      if (type === DocumentApp.ElementType.PARAGRAPH || type === DocumentApp.ElementType.LIST_ITEM) paras.push(c);
+      else if (type === DocumentApp.ElementType.TABLE) {
+        const tb = c.asTable();
+        for (let r = 0; r < tb.getNumRows(); r++) for (let k = 0; k < tb.getRow(r).getNumCells(); k++) walk(tb.getRow(r).getCell(k));
+      }
+    }
+  })(tables[0].getCell(0, 1));
+  const h = paras.findIndex(p => /birthdays\s*(&|and)\s*anniversaries/i.test(p.asText().getText()));
+  if (h < 0) throw new Error('the BIRTHDAYS & ANNIVERSARIES heading was not found');
+  const old = [];
+  const first = paras[h + 1];   // an empty week leaves one blank line: reuse it
+  if (first && !first.asText().getText().trim() && first.getParent() === paras[h].getParent()) old.push(first);
+  else for (let i = h + 1; i < paras.length; i++) {
+    const t = paras[i].asText().getText().trim();
+    if (!t || /^to have announcements/i.test(t) || paras[i].getParent() !== paras[h].getParent()) break;
+    old.push(paras[i]);
+  }
+  const parent = paras[h].getParent();
+  if (!old.length) {   // nothing there yet: add a line under the heading, styled like a plain line
+    const p = parent.insertParagraph(parent.getChildIndex(paras[h]) + 1, ' ');
+    p.editAsText().setUnderline(false).setBold(false);
+    old.push(p);
+  }
+  const want = lines.length ? lines : [' '];
+  for (let i = 0; i < want.length; i++) {
+    let p = old[i];
+    if (!p) { p = old[old.length - 1].copy(); parent.insertParagraph(parent.getChildIndex(old[i - 1] || old[old.length - 1]) + 1, p); old.push(p); }
+    const t = p.editAsText(), len = t.getText().length;
+    t.insertText(len, want[i]);            // new text takes the line's existing style...
+    if (len) t.deleteText(0, len - 1);     // ...then the old text goes
+  }
+  for (let i = old.length - 1; i >= want.length; i--) old[i].removeFromParent();
+  return lines.length;
 }
 
 // Replace everything after position `at` (the "|" or ",") with " value", keeping the
