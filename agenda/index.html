@@ -439,7 +439,7 @@ body.xwide .wrap{max-width:1240px}
   const canCal = () => can("calendar") || can("birthdays");   // both live on the Calendar screen
 
   // ================= org chart =================
-  // One doc per office (org/<id>): title, level, parent, line ("solid" | "dashed"), color, seats, people, order.
+  // One doc per office (org/<id>): title, level, parent, color, seats, people, order.
   // Leaders edit it; anyone with the Org chart page can look. Names come from the Attendee List in the sheet.
   const ORG_COLORS = [["cream","Cream (pastors)"],["green","Green (Elder)"],["pink","Pink (Deacon)"],["tan","Tan (Overseer)"],["blue","Blue"],["gray","Gray"]];
   const O = { names: null, loading: false, err: "" };
@@ -467,9 +467,7 @@ body.xwide .wrap{max-width:1240px}
     const wrap = el("div", {style:"display:flex;flex-direction:column;gap:16px"});
     const used = new Set(all.map(o => o.color || "cream"));
     wrap.append(el("p", {class:"lede", style:"margin:0"}, S.isAdmin ? "How the church is organized. Tap an office to change it, fill a seat or move it under someone else. Tap a level's name on the left to rename it, add a level or move it." : "How the church is organized and who serves where."),
-      el("div", {class:"org-key"}, ORG_COLORS.filter(([c]) => used.has(c)).map(([c, n]) => el("span", null, el("i", {class:"c-" + c}), n)),
-        el("span", null, el("i", {style:"border:0;border-top:1.5px solid #8f8f8f;border-radius:0;height:0;width:22px"}), "Reports to"),
-        el("span", null, el("i", {style:"border:0;border-top:1.5px dashed #8f8f8f;border-radius:0;height:0;width:22px"}), "Works alongside")));
+      el("div", {class:"org-key"}, ORG_COLORS.filter(([c]) => used.has(c)).map(([c, n]) => el("span", null, el("i", {class:"c-" + c}), n))));
     if (S.isAdmin && S.canWrite) wrap.append(el("div", {class:"org-tools", style:"display:flex;gap:10px;flex-wrap:wrap"},
       el("button", {type:"button", class:"primary", onclick:() => openOrgSheet(null)}, "+ Add an office"),
       el("button", {type:"button", class:"ghost", onclick: openOrgLevelsSheet}, "Levels"),
@@ -513,8 +511,6 @@ body.xwide .wrap{max-width:1240px}
       const banned = o ? new Set([o.id, ...orgDescendants(o.id, all)]) : new Set();
       const parent = el("select", {id:"o-parent"}, el("option", {value:""}, "Nobody (top of the chart)"),
         all.filter(x => !banned.has(x.id)).sort((a, b) => orgLabel(a).localeCompare(orgLabel(b))).map(x => el("option", {value:x.id, selected: x.id === parent0}, orgLabel(x))));
-      const line = el("select", {id:"o-line"}, el("option", {value:"solid", selected: !o || o.line !== "dashed"}, "Solid line: reports to them"),
-        el("option", {value:"dashed", selected: !!o && o.line === "dashed"}, "Dashed line: works alongside them"));
       const color = el("select", {id:"o-color"}, ORG_COLORS.map(([c, n]) => el("option", {value:c, selected: c === (o ? o.color : (par0 && par0.color) || "cream")}, n)));
       const seats = el("input", {id:"o-seats", type:"number", min:"1", max:"12", value: String(o ? Math.max(1, +o.seats || 1) : 1), inputmode:"numeric", style:"max-width:90px"});
       const seatBox = el("div", {style:"display:flex;flex-direction:column;gap:8px"});
@@ -549,7 +545,7 @@ body.xwide .wrap{max-width:1240px}
         const t = title.value.trim(); if (!t) { err.textContent = "Give the office a name."; return; }
         const people = fields.map(f => f.value());
         while (people.length && !people[people.length - 1]) people.pop();
-        const data = { title: t, level: level.value, parent: parent.value, line: line.value, color: color.value, seats: fields.length, people };
+        const data = { title: t, level: level.value, parent: parent.value, line: "solid", color: color.value, seats: fields.length, people };
         try {
           if (o) {
             if (data.parent !== (o.parent || "")) data.order = orgKids(data.parent, all).length;
@@ -565,7 +561,6 @@ body.xwide .wrap{max-width:1240px}
         el("label", {for:"o-title"}, "Office", title),
         el("div", {class:"row2"}, el("label", {for:"o-level"}, "Level", level), el("label", {for:"o-color"}, "Color", color)),
         el("label", {for:"o-parent"}, "Falls under", parent),
-        el("label", {for:"o-line"}, "Line to them", line),
         el("label", {for:"o-seats", style:"flex-direction:row;align-items:center;gap:10px"}, "How many people serve in it", seats),
         seatBox,
         O.names && O.names.length ? el("p", {class:"count", style:"margin:0"}, "Names come from the Attendee List in Master Information Lists. Pick “Someone else…” to type one.") : null,

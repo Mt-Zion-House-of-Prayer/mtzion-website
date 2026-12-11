@@ -106,7 +106,6 @@ button.mzo-card:hover{box-shadow:0 0 0 2px #9c3f2b;color:#262626}
         const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
         path.setAttribute("d", `M${x1} ${y1} V${ym} H${x2} V${y2 - 1}`);
         path.setAttribute("fill", "none"); path.setAttribute("stroke", "#6f6f6f"); path.setAttribute("stroke-width", "1.3");
-        if (o.line === "dashed") path.setAttribute("stroke-dasharray", "5 4");
         svg.append(path);
         const a = document.createElementNS("http://www.w3.org/2000/svg", "path");   // small arrowhead
         a.setAttribute("d", `M${x2 - 3.5} ${y2 - 6} L${x2} ${y2 - 1} L${x2 + 3.5} ${y2 - 6}`);

@@ -81,8 +81,7 @@
     bar.hidden = false;
     bar.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; b.dataset.z === "in" ? z.in() : b.dataset.z === "out" ? z.out() : z.fit(); });
     const used = new Set(d.offices.map(o => o.color));
-    key.replaceChildren(...[["cream", "Pastors"], ["green", "Elder"], ["pink", "Deacon"]].filter(([c]) => used.has(c)).map(([c, name]) => { const s = mk("span"); s.append(mk("i", "c-" + c), name); return s; }),
-      ...[["solid", "Reports to"], ["dashed", "Works alongside"]].map(([st, name]) => { const s = mk("span"), i = mk("i"); i.style.cssText = `border:0;border-top:1.5px ${st} #6f6f6f;border-radius:0;height:0;width:22px`; s.append(i, name); return s; }));
+    key.replaceChildren(...[["cream", "Pastors"], ["green", "Elder"], ["pink", "Deacon"]].filter(([c]) => used.has(c)).map(([c, name]) => { const s = mk("span"); s.append(mk("i", "c-" + c), name); return s; }));
   }).catch(() => { box.replaceChildren(mk("p", "org-msg", "The chart couldn't load right now. Please try again later.")); });
 })();
 </script>
