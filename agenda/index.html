@@ -241,6 +241,12 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .sched-facts dd{margin:2px 0 0;font-weight:600;color:var(--ink);font-size:15px;overflow-wrap:anywhere}
 .sched-facts dd.struck{text-decoration:line-through;color:var(--muted);font-weight:500}
 .evt.sched .when{grid-row:span 2}
+.rg-h{font:400 22px/1.2 var(--display);margin:6px 0 0}
+.rg-seat{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-left:4px solid var(--line)}
+.rg-seat.rg-open{border-left-color:#4a8a5a}
+.rg-seat.rg-stay{border-left-color:#4a6fa5}
+.rg-seat.rg-skip{opacity:.65}
+.rg-seat .chips .chip{font-size:12px}
 .dir-stats{display:flex;gap:10px;flex-wrap:wrap}
 .dir-stats div{flex:1;min-width:90px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--muted);font-size:13px}
 .dir-stats b{display:block;font:400 28px/1.1 var(--display);color:var(--ink)}
@@ -790,8 +796,12 @@ details.fold:not([open]){gap:0}
     if (!S.signedIn || !can("records")) return;
     const wrap = el("div", { style: "display:flex;flex-direction:column;gap:14px" });
     box.append(wrap);
-    wrap.append(el("div", { class: "chips seg", role: "group", "aria-label": "Records" }, [["sched", "Sunday schedule"], ["people", "Members & attendees"]].map(([k, t]) =>
-      el("button", { type: "button", class: "chip", "aria-pressed": String(R.tab === k), onclick: () => { R.tab = k; if (k === "people" && !PD.people && !PD.loading) dirLoad(); renderRecords(); } }, t))));
+    wrap.append(el("div", { class: "chips seg", role: "group", "aria-label": "Records" }, [["sched", "Sunday schedule"], ["people", "Members & attendees"], ["reorg", "Reorganization"]].map(([k, t]) =>
+      el("button", { type: "button", class: "chip", "aria-pressed": String(R.tab === k), onclick: () => { R.tab = k; if (k === "people" && !PD.people && !PD.loading) dirLoad(); if (k === "reorg" && !RG.data && !RG.loading) rgLoad(); renderRecords(); } }, t))));
+    if (R.tab === "reorg") {
+      wrap.append(el("p", { class: "lede" }, "Reorganization happens twice a year. This shows the positions on Current Offices whose term is up, so you can decide which go on the nomination form, then make the form as a draft in Google Forms."));
+      rgView(wrap); return;
+    }
     if (R.tab === "people") {
       wrap.append(el("p", { class: "lede" }, "Everyone on the Attendee/Member List tab, by family. Add, change or remove people here; the spreadsheet keeps everything."));
       dirView(wrap); recLogFold(wrap); return;
@@ -960,6 +970,160 @@ details.fold:not([open]){gap:0}
     });
   }
 
+  // ----- Reorganization: twice a year (June and December), positions whose term is up -----
+  const RG = { sheet: null, data: null, err: "", loading: false, round: "", busy: false };
+  const RG_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  const RG_INTRO = "Please nominate candidates for each position. Top nominee getter will be the pick (unless noted otherwise). Please give prayerful consideration when making your nominations. Please close the window after you submit your votes to avoid duplicate submissions. We take volunteers as well. :)\n\nVoting is only for members of Mount Zion House of Prayer. Leadership positions and teachers are to be filled with members only. Positions marked with an * can be filled with non-members (regular attendees).";
+  // "June 2027" / "Oct 2027" / "12/2026" -> 202706 ; "-" or blank -> 0
+  function rgWhen(s) {
+    s = String(s || "").toLowerCase();
+    const y = (s.match(/\b(20\d\d)\b/) || [])[1]; if (!y) return 0;
+    let m = RG_MONTHS.findIndex(x => s.includes(x)) + 1;
+    if (!m) { const n = s.match(/\b(\d{1,2})\s*[\/-]\s*(?:\d{1,2}\s*[\/-]\s*)?20\d\d/); m = n ? +n[1] : 12; }
+    return +y * 100 + m;
+  }
+  const rgRoundName = (r) => `${r.endsWith("06") ? "June" : "December"} ${r.slice(0, 4)}`;
+  function rgRounds() {
+    const d = new Date(), y = d.getFullYear(), m = d.getMonth() + 1, out = [];
+    let cy = y, cm = m <= 6 ? 6 : 12;
+    for (let i = 0; i < 3; i++) { out.push(`${cy}-${cm === 6 ? "06" : "12"}`); if (cm === 6) cm = 12; else { cm = 6; cy++; } }
+    return out;
+  }
+  const rgNorm = (s) => String(s || "").toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z]/g, "").replace(/s$/, "");
+  function rgDuties(office) {
+    const n = rgNorm(office), jobs = (RG.sheet && RG.sheet.jobs) || [];
+    const j = jobs.find(j => rgNorm(j.office) === n) || jobs.find(j => rgNorm(j.office) && (n.startsWith(rgNorm(j.office)) || rgNorm(j.office).startsWith(n) || rgNorm(j.office).endsWith(n)));
+    return j ? j.duties : [];
+  }
+  const rgVacant = (n) => !String(n || "").trim() || /\b(emp?ty|emtpy|vacant)\b|till needed/i.test(n);
+  // every seat on Current Offices, with its key and whether it's due in the round
+  function rgSeats(round) {
+    const r = +round.replace("-", ""), seen = {};
+    return ((RG.sheet && RG.sheet.offices) || []).map(o => {
+      const base = `${o.office}|${o.occupant}`, i = (seen[base] = (seen[base] || 0) + 1);
+      // only June / December terms belong to a reorganization round (e.g. the October pastor terms don't)
+      const w0 = rgWhen(o.expires), when = w0 % 100 === 6 || w0 % 100 === 12 ? w0 : 0, vacant = rgVacant(o.occupant);
+      // a round shows the terms ending at it; the current round also shows terms that already ended and weren't updated
+      const isNow = round === rgRounds()[0];
+      return { ...o, key: i > 1 ? `${base}|${i}` : base, when, vacant, due: !vacant && when > 0 && (when === r || (isNow && when < r)), overdue: !vacant && when > 0 && when < r };
+    });
+  }
+  async function rgLoad(refresh) {
+    RG.loading = true; RG.err = ""; renderRecords();
+    try { const r = await api("reorg-read", { refresh: !!refresh }); RG.sheet = r.sheet || {}; RG.data = r.data; if (RG.sheet.error && !RG.sheet.offices) RG.err = RG.sheet.error; }
+    catch (x) { RG.err = x.message; }
+    RG.loading = false; renderRecords();
+  }
+  async function rgSave(body) {
+    try { const r = await api("reorg-save", { round: RG.round, ...body }); RG.data = r.data; }
+    catch (x) { toast(x.message); }
+    renderRecords();
+  }
+  const rgSeatMark = (k) => ((RG.data.rounds || {})[RG.round] || { seats: {} }).seats[k] || {};
+  function rgView(wrap) {
+    if (RG.err) { wrap.append(el("div", { class: "notice" }, RG.err, " ", el("button", { type: "button", class: "link", onclick: () => rgLoad(true) }, "Try again"))); return; }
+    if (!RG.data) { wrap.append(el("div", { class: "empty" }, "Reading Current Offices…")); return; }
+    const rounds = rgRounds(); if (!rounds.includes(RG.round)) RG.round = rounds[0];
+    wrap.append(el("div", { class: "chips", role: "group", "aria-label": "Round" }, rounds.map(r =>
+      el("button", { type: "button", class: "chip", "aria-pressed": String(RG.round === r), onclick: () => { RG.round = r; renderRecords(); } }, rgRoundName(r))),
+      el("button", { type: "button", class: "link", onclick: () => rgLoad(true) }, RG.loading ? "Reading…" : "Re-read the spreadsheet")));
+    const seats = rgSeats(RG.round), due = seats.filter(s => s.due), empty = seats.filter(s => s.vacant);
+    const star = RG.data.star || {};
+    const status = (s) => rgSeatMark(s.key).status || (s.vacant ? "skip" : "");
+    const cnt = (st) => due.concat(empty).filter(s => status(s) === st).length;
+    wrap.append(el("div", { class: "dir-stats" },
+      el("div", null, el("b", null, String(due.length)), "terms ending"),
+      el("div", null, el("b", null, String(cnt("open"))), "open for nominations"),
+      el("div", null, el("b", null, String(cnt("stay"))), "staying another term"),
+      el("div", null, el("b", null, String(due.filter(s => !status(s)).length)), "not decided yet")));
+    const card = (s) => {
+      const m = rgSeatMark(s.key), st = status(s);
+      const duties = rgDuties(s.office);
+      const pick = (v, t) => el("button", { type: "button", class: "chip", "aria-pressed": String(st === v), onclick: () => rgSave({ seat: { key: s.key, status: st === v ? "" : v } }) }, t);
+      const note = el("input", { value: m.note || "", placeholder: s.vacant ? "Note for the form (optional)" : st === "stay" ? `Note for the form (instead of "${s.occupant} is willing to remain")` : `Note for the form (instead of "Replacing ${s.occupant}")`, maxlength: "300", "aria-label": "Note for the form",
+        onchange: (e) => rgSave({ seat: { key: s.key, note: e.target.value } }) });
+      return el("section", { class: "card rg-seat" + (st ? " rg-" + st : "") },
+        el("div", { class: "dir-fh" }, el("h3", null, s.office, star[s.office] ? " *" : ""),
+          el("span", { class: "sub" }, s.vacant ? "Empty now" : `${s.occupant} · term ends ${s.expires}`, s.term ? ` · ${s.term} term` : "")),
+        s.overdue ? el("div", { class: "sub", style: "color:var(--accent)" }, "This term already ended. If it was filled, update Current Offices so it drops off.") : null,
+        el("div", { class: "chips" }, pick("open", s.vacant ? "Fill it this round" : "Open for nominations"), s.vacant ? null : pick("stay", "Staying another term"), pick("skip", "Not this round")),
+        st && st !== "skip" ? note : null,
+        el("label", { style: "flex-direction:row;align-items:center;gap:8px;font-weight:400;font-size:13px;color:var(--muted)" },
+          el("input", { type: "checkbox", checked: !!star[s.office], onchange: (e) => rgSave({ star: { office: s.office, on: e.target.checked } }) }), "Non-members can fill this (marked *)"),
+        duties.length ? el("details", { class: "fold" }, el("summary", null, `Duties (${duties.length})`), el("ul", { class: "sub", style: "margin:6px 0 0;padding-left:18px" }, duties.map(d => el("li", null, d)))) : null);
+    };
+    wrap.append(el("h2", { class: "rg-h" }, `Terms ending by ${RG.round.endsWith("06") ? "June" : "December"} ${RG.round.slice(0, 4)}`));
+    if (!due.length) wrap.append(el("div", { class: "empty" }, "No terms end by this round on Current Offices."));
+    for (const s of due.sort((a, b) => a.when - b.when)) wrap.append(card(s));
+    if (empty.length) {
+      const f = el("details", { class: "fold card", style: "padding:12px 16px" }, el("summary", null, `Empty positions (${empty.length})`), el("p", { class: "sub" }, "Positions with nobody in them on Current Offices. Mark any you want on this round's form."));
+      for (const s of empty) f.append(card(s));
+      if (empty.some(s => status(s) === "open")) f.open = true;
+      wrap.append(f);
+    }
+    rgFormPart(wrap, due.concat(empty));
+  }
+  // the people lists for the form, by family: "Austin & Cherie Miller"
+  function rgPeopleLists() {
+    const fams = dirFamilies(), members = [], attendees = [];
+    const joinNames = (ps) => { if (!ps.length) return ""; const last = lastName(ps[0].name);
+      return ps.every(p => lastName(p.name) === last) ? ps.map(p => p.name.trim().split(/\s+/)[0]).join(" & ").replace(/ & (?=[^&]* & )/g, ", ") + " " + last : ps.map(p => p.name).join(", "); };
+    for (const f of fams) {
+      const m = f.filter(isMember); if (m.length) members.push(joinNames(m));
+      else attendees.push(joinNames(f.slice(0, Math.min(2, f.length))));
+    }
+    return { members: members.join("\n"), attendees: attendees.join("\n") };
+  }
+  function rgFormPart(wrap, seats) {
+    const marked = seats.filter(s => ["open", "stay"].includes(rgSeatMark(s.key).status));
+    const R0 = (RG.data.rounds || {})[RG.round] || {};
+    const box = el("section", { class: "card", style: "display:flex;flex-direction:column;gap:10px;padding:16px" },
+      el("h2", { class: "rg-h", style: "margin:0" }, "The nomination form"));
+    wrap.append(box);
+    if (R0.form) box.append(el("div", { class: "notice" }, `A draft was made ${new Date(R0.form.at).toLocaleDateString()} by ${R0.form.by}. `,
+      el("a", { href: R0.form.url, target: "_blank", rel: "noopener" }, "Open it in Google Forms ↗")));
+    if (!marked.length) { box.append(el("p", { class: "sub", style: "margin:0" }, "Mark positions above as Open or Staying, and they'll go on the form.")); return; }
+    box.append(el("p", { class: "sub", style: "margin:0" }, `${marked.length} position${marked.length > 1 ? "s" : ""} will be on it: ${marked.map(s => s.office).join(", ")}.`));
+    box.append(el("button", { type: "button", class: "primary", style: "align-self:flex-start", onclick: () => openRgFormSheet(marked) }, R0.form ? "Make another draft" : "Make the draft form"));
+  }
+  function rgQuestion(s) {
+    const m = rgSeatMark(s.key), star = (RG.data.star || {})[s.office];
+    const who = m.note || (m.status === "stay" ? `${s.occupant} ${/&| and /.test(s.occupant) ? "are" : "is"} willing to remain in this position` : s.vacant ? "" : `Replacing ${s.occupant}`);
+    const first = [s.term ? `${s.term} Term` : "", who].filter(Boolean).join(" - ");
+    return { title: s.office + (star ? " *" : ""), help: [first, ...rgDuties(s.office)].filter(Boolean).join("\n") };
+  }
+  async function openRgFormSheet(marked) {
+    if (!PD.people) await dirLoad();
+    const lists = rgPeopleLists(), name = rgRoundName(RG.round);
+    openSheet("Make the draft form", (close) => {
+      const err = el("div", { class: "err", role: "alert" });
+      const title = el("input", { id: "rg-title", value: `${name} Reorganization`, maxlength: "200" });
+      const intro = el("textarea", { id: "rg-intro", rows: "6" }); intro.value = RG.data.intro || RG_INTRO;
+      const mem = el("textarea", { id: "rg-mem", rows: "6" }); mem.value = lists.members;
+      const att = el("textarea", { id: "rg-att", rows: "5" }); att.value = lists.attendees;
+      const qs = marked.map(rgQuestion);
+      return form(async () => {
+        err.textContent = "";
+        try {
+          if (intro.value !== (RG.data.intro || RG_INTRO)) await api("reorg-save", { intro: intro.value });
+          const r = await api("reorg-form", { round: RG.round, title: title.value, intro: intro.value, members: mem.value, attendees: att.value, positions: qs });
+          close(); await rgLoad();
+          openSheet("The draft is ready", (c2) => el("div", { style: "display:flex;flex-direction:column;gap:14px" },
+            el("p", { style: "margin:0" }, "It's in the church Google Drive as a draft. Look it over in Google Forms (fix anything, add the Sunday School teacher slots if they're due), then send it out from there."),
+            el("div", { class: "btns" }, el("button", { type: "button", onclick: c2 }, "Close"), el("button", { type: "button", class: "primary", onclick: () => window.open(r.url, "_blank", "noopener") }, "Open in Google Forms ↗"))));
+        } catch (x) { err.textContent = x.message; }
+      },
+        el("label", { for: "rg-title" }, "Form title", title),
+        el("label", { for: "rg-intro" }, "Opening text", intro),
+        el("label", { for: "rg-mem" }, "Members (from the member list, one per line)", mem),
+        el("label", { for: "rg-att" }, "Regular attendees", att, el("span", { class: "count", style: "font-weight:400" }, "Guessed as the first two people of each family with no members. Fix it up here.")),
+        el("details", { class: "fold" }, el("summary", null, `The ${qs.length} questions`), ...qs.map(q => el("div", { style: "margin:8px 0" }, el("b", null, q.title), el("div", { class: "sub", style: "white-space:pre-line" }, q.help)))),
+        el("p", { class: "sub", style: "margin:0" }, "The form is made as a draft and is not sent to anyone."),
+        err,
+        el("div", { class: "btns" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, "Make the draft")));
+    });
+  }
+
   async function recSave(year, date, changes) {
     const r = await api("sched-set", { year, date, changes });
     if (r.conflict) {
@@ -1064,7 +1228,7 @@ details.fold:not([open]){gap:0}
     if (view === "docs" && S.signedIn) docsEnsure();
     if (view === "calendar" && S.signedIn) calEnsure();
     if (view === "org" && S.signedIn) { orgEnsure(); renderOrg(); }
-    if (view === "records" && S.signedIn) { if (R.rows && !R.loading) recLoad(R.year); else recEnsure(); if (R.tab === "people" && !PD.loading) dirLoad(); renderRecords(); }   // re-read each visit: meetings write here too
+    if (view === "records" && S.signedIn) { if (R.rows && !R.loading) recLoad(R.year); else recEnsure(); if (R.tab === "people" && !PD.loading) dirLoad(); if (R.tab === "reorg" && !RG.loading) rgLoad(); renderRecords(); }   // re-read each visit: meetings write here too
     document.body.classList.toggle("xwide", view === "org");
     renderFab();
   }

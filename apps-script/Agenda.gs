@@ -79,6 +79,7 @@ function doPost(e) {
     if (req.kind === 'sched-new-year') return out_(schedNewYear_(req));
     if (req.kind === 'dir-read') return out_(dirRead_());
     if (req.kind === 'dir-save') return out_(dirSave_(req));
+    if (req.kind === 'reorg-form') return out_(reorgForm_(req));
     return out_({ ok: false, error: 'unknown kind' });
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message || err) });
@@ -844,4 +845,19 @@ function dirSave_(req) {
     if (x.message === 'CONFLICT') return { ok: false, conflict: true };
     throw x;
   } finally { lock.releaseLock(); }
+}
+
+// ---------- Reorganization: make the round's nomination form as a DRAFT in the church Drive ----------
+// The organizer reviews it in Google Forms and sends it out themselves; nothing is sent from here.
+function reorgForm_(req) {
+  const f = FormApp.create(String(req.title || 'Reorganization'));
+  try { f.setPublished(false); } catch (e) {}          // keep it a draft where Forms supports that
+  try { f.setAcceptingResponses(false); } catch (e) {}
+  f.setDescription(String(req.intro || ''));
+  if (req.members) f.addSectionHeaderItem().setTitle('Members:').setHelpText(String(req.members));
+  if (req.attendees) f.addSectionHeaderItem().setTitle('Regular Attendees:').setHelpText(String(req.attendees));
+  (req.positions || []).forEach(function (p) { f.addTextItem().setTitle(String(p.title)).setHelpText(String(p.help || '')); });
+  f.addTextItem().setTitle('Please enter a unique phone number to help eliminate duplicate submissions.').setRequired(true);
+  f.addSectionHeaderItem().setTitle('After you click submit and get the confirmation, please close the tab completely to avoid duplicate submissions.');
+  return { ok: true, url: f.getEditUrl(), id: f.getId() };
 }

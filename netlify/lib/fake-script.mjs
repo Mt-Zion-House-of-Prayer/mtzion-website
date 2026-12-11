@@ -170,10 +170,16 @@ export async function fakeScript(req) {
       ["Youth Sponsor","Empty till Needed"],["Youth Sponsor",""],["Greeter","Joe & Elsie Miller"],["Song Leader","Collin Miller"],["Food Committee","Kenlyn & Marysue"],["Food Committee","LaVerne & Sara Eash"],
       ["Social Events Committee","Logan & Aliesha Beachy"],["Social Events Committee","Matt & Londa"],["Funeral Coordinator","LaVerne Eash"],["Funeral Coordinator","Larry Troyer"],["Bulletin Editor","Rebecca Otto"],
       ["Men's Adult SS","Larry Troyer"],["Ladies Adult SS","Marlene Troyer"],["Youth (16+)",""],["Intermediate SS ages 11-15","Logan Beachy"],["Junior SS ages 7-10","Sara Eash"],["Primary SS ages 5-6","Yalonda Miller"],["Preschool SS ages 3-4","Becky Otto"]]
-      .map(([office, occupant]) => ({ office, term: "", expires: { "Matt Miller": "June 2031", "Larry Troyer": "June 2027", "Collin Miller": "December 2026", "Brendan Miller": "-" }[occupant] || "", occupant })),
+      .map(([office, occupant]) => ({ office, term: "", expires: { "Matt Miller": "June 2031", "Larry Troyer": "June 2027", "Collin Miller": "December 2026", "Brendan Miller": "-", "Brandon Yoder": "Oct 2027", "Cris Geiser": "Oct 2027",
+        "Logan Beachy": "December 2026", "Sara Eash": "December 2026", "Yalonda Miller": "December 2026", "Becky Otto": "December 2026", "Jensen Troyer": "June 2027", "Joe & Elsie Miller": "June 2027",
+        "Derek Schrock": "June 2027", "Jonny Yoder": "June 2028", "Logan & Aliesha Beachy": "December 2026", "Kenlyn & Marysue": "December 2027" }[occupant] || "", occupant })),
     jobs: FAKE_JOBS };
   if (k.startsWith("sched-")) return fakeSched(req);
   if (k.startsWith("dir-")) return fakeDir(req);
+  if (k === "reorg-form") {   // keep what would have gone into the form, for checking
+    await fs.writeFile(path.join(base(), "reorg-form.json"), JSON.stringify(req, null, 2));
+    return { ok: true, url: "https://docs.google.com/forms/d/FAKE-DRAFT/edit", id: "FAKE-DRAFT" };
+  }
   if (k === "people-list") return { ok: true, names: ["Test Attendee One", "Test Attendee Two", "Austin Miller", "Brendan Miller", "Larry Troyer"] };
   return { ok: false, error: "unknown kind" };
 }

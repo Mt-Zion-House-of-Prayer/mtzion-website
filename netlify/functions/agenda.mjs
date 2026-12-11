@@ -16,7 +16,7 @@ import {
   readUsers, changeUsers, publicTeam, checkPinFormat, setPin, pinMatches, newInvite, findByInvite,
   sessionCookie, clearCookie, readSession, readState, changeState, scriptReady, callScript, sendEmail,
   setDeployContext, PAGES, pagesOf, can, isLeader, leaderNames, firstWednesday, calToken,
-  gidOf, myGroups, groupName, migrateGroups, seedOrg, linkOrgSheet, orgSheet, setOrgDuties, logSchedule, scheduleLog,
+  gidOf, myGroups, groupName, migrateGroups, seedOrg, linkOrgSheet, orgSheet, setOrgDuties, logSchedule, scheduleLog, reorgData, changeReorg,
 } from "../lib/agenda.mjs";
 
 export const config = { path: "/api/agenda" };
@@ -193,6 +193,42 @@ export default async (req, context) => {
 
     // ---------- Records: the Sunday schedule (the year tabs of Master Information Lists) ----------
     // Reads a year; writes only the cells someone changed (each change logged in sched-log.json).
+    // ---------- Reorganization: positions due each June / December round ----------
+    if (action.startsWith("reorg-")) {
+      need("records");
+      const round = /^\d{4}-(06|12)$/.test(String(body.round || "")) ? String(body.round) : "";
+      if (action === "reorg-read") {
+        const sheet = await orgSheet(!!body.refresh);
+        return reply({ ok: true, sheet, data: await reorgData() });
+      }
+      if (action === "reorg-save") {
+        const t = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+        const { data } = await changeReorg(d => {
+          if (body.intro != null) d.intro = String(body.intro).slice(0, 4000);
+          if (body.star && typeof body.star === "object") { d.star = d.star || {}; const o = t(body.star.office, 120); if (o) d.star[o] = !!body.star.on; }
+          if (round && body.seat) {
+            const R0 = (d.rounds = d.rounds || {})[round] = d.rounds[round] || { seats: {} };
+            const k = t(body.seat.key, 240); if (!k) return;
+            const cur = R0.seats[k] || {};
+            R0.seats[k] = { ...cur, ...(body.seat.status != null ? { status: ["open", "stay", "skip", ""].includes(body.seat.status) ? body.seat.status : "" } : {}),
+              ...(body.seat.note != null ? { note: t(body.seat.note, 300) } : {}), ...(body.seat.include != null ? { include: !!body.seat.include } : {}) };
+          }
+        });
+        return reply({ ok: true, data });
+      }
+      if (action === "reorg-form") {
+        if (!round) throw new HttpError(400, "Pick the round.");
+        const t = (v, n) => String(v ?? "").slice(0, n);
+        const positions = (Array.isArray(body.positions) ? body.positions : []).slice(0, 60).map(p => ({ title: t(p.title, 200), help: t(p.help, 3000) })).filter(p => p.title);
+        if (!positions.length) throw new HttpError(400, "Mark at least one position Open first.");
+        const r = await script({ kind: "reorg-form", title: t(body.title, 200), intro: t(body.intro, 8000), members: t(body.members, 8000), attendees: t(body.attendees, 8000), positions });
+        await changeReorg(d => { const R0 = (d.rounds = d.rounds || {})[round] = d.rounds[round] || { seats: {} }; R0.form = { url: r.url, at: Date.now(), by: me.name }; });
+        await logSchedule(me.name, "Reorganization", [{ dir: true, date: "", col: t(body.title, 200), before: "", after: "draft form made in Google Forms" }]);
+        return reply(r);
+      }
+      throw new HttpError(400, "Unknown action.");
+    }
+
     // The people directory: the "Attendee/Member List" tab (families end at a thick border under the name).
     if (action === "dir-read" || action === "dir-save") {
       need("records");

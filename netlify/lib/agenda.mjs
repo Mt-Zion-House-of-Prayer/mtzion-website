@@ -336,6 +336,12 @@ export async function logSchedule(by, year, changed) {
     log.entries = [...changed.map(c => ({ at: Date.now(), by: by || "", year, ...c })), ...(log.entries || [])].slice(0, 500);
   }).catch((e) => console.error("schedule log:", e.message));
 }
+// Reorganization (twice a year): the organizer's marks per round, kept by the app (the sheet holds the offices).
+// {rounds: {"2026-12": {seats: {"<office>|<occupant>": {status: "open"|"stay"|"skip", note, include}}, form: {url, at, by}}},
+//  star: {"<office>": true}  (non-members can fill it), intro: "the form's opening text"}
+export const REORG_STAR = ["Trustee", "Trustees", "Usher", "Head Usher", "Greeter", "Song Leader", "Food Committee", "Sound Tech"];
+export async function reorgData() { return (await getObj("reorg.json"))?.data || { rounds: {}, star: Object.fromEntries(REORG_STAR.map(o => [o, true])), intro: "" }; }
+export const changeReorg = fn => change("reorg.json", () => ({ rounds: {}, star: Object.fromEntries(REORG_STAR.map(o => [o, true])), intro: "" }), fn);
 export async function scheduleLog() { return ((await getObj("sched-log.json"))?.data?.entries) || []; }
 
 export async function setOrgDuties({ office, title, create, duties, by }) {
