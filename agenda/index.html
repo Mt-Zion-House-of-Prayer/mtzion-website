@@ -241,6 +241,14 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .sched-facts dd{margin:2px 0 0;font-weight:600;color:var(--ink);font-size:15px;overflow-wrap:anywhere}
 .sched-facts dd.struck{text-decoration:line-through;color:var(--muted);font-weight:500}
 .evt.sched .when{grid-row:span 2}
+.sgrid{overflow:auto;max-height:72vh;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.sgrid table{border-collapse:collapse;font-size:14px}
+.sgrid th{position:sticky;top:0;background:var(--tile,#f3efe8);font:700 11px/1 var(--body);color:var(--muted);padding:6px;border:1px solid var(--line);z-index:1}
+.sgrid th.rn{position:sticky;left:0;z-index:2;min-width:34px}
+.sgrid tbody th.rn{top:auto;z-index:1}
+.sgrid td{border:1px solid var(--line);padding:6px 8px;min-width:80px;max-width:260px;white-space:pre-wrap;vertical-align:top;cursor:pointer;color:var(--ink)}
+.sgrid td:hover,.sgrid td:focus{background:var(--accent-soft);outline:none}
+.sgrid tr.hdr td{font-weight:700}
 .flag{font-size:13px;color:#8a4b00}
 .steps{margin:6px 0 0;padding-left:20px;font-size:15px}.steps li{margin:4px 0}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -757,7 +765,7 @@ details.fold:not([open]){gap:0}
   // ================= Records: the Sunday schedule =================
   // The year tabs ("2026", "2027", ...) of Master Information Lists, read through the church script.
   // The spreadsheet stays the record: saving writes only the cells that changed (logged, with Undo).
-  const R = { year: "", years: [], head: [], rows: null, loading: false, err: "", showPast: false, names: null, log: null };
+  const R = { tab: "sched", year: "", years: [], head: [], rows: null, loading: false, err: "", showPast: false, names: null, log: null, grid: null, gErr: "", gLoading: false, q: "" };
   async function recLoad(year) {
     if (R.loading) return;
     R.loading = true; R.err = ""; renderRecords();
@@ -775,6 +783,12 @@ details.fold:not([open]){gap:0}
     if (!S.signedIn || !can("records")) return;
     const wrap = el("div", { style: "display:flex;flex-direction:column;gap:14px" });
     box.append(wrap);
+    wrap.append(el("div", { class: "chips seg", role: "group", "aria-label": "Which records", style: "flex-wrap:wrap" }, REC_TABS.map(([k, t]) =>
+      el("button", { type: "button", class: "chip", "aria-pressed": String(R.tab === k), onclick: () => { R.tab = k; R.q = ""; if (k !== "sched" && (!R.grid || R.grid.tab !== k)) recGridLoad(k); renderRecords(); } }, t))));
+    if (R.tab !== "sched") {
+      wrap.append(el("p", { class: "lede" }, `The “${R.tab}” tab of Master Information Lists. Tap a box to change it; only what you change is written to the spreadsheet.`));
+      recGridView(wrap); recLogFold(wrap); return;
+    }
     wrap.append(el("p", { class: "lede" }, "The Sunday schedule from the Master Information Lists spreadsheet (one tab per year). Changes save straight to the spreadsheet, and the bulletin picks them up. Crossed-out names are left off the bulletin."));
     if (R.err) { wrap.append(el("div", { class: "notice" }, R.err, " ", el("button", { type: "button", class: "link", onclick: () => recLoad(R.year) }, "Try again"))); return; }
     if (!R.rows) { wrap.append(el("div", { class: "empty" }, "Opening the spreadsheet…")); return; }
@@ -800,15 +814,107 @@ details.fold:not([open]){gap:0}
           : el("span", { class: "sub" }, "Nothing filled in yet"),
         el("div", { class: "actions" }, el("button", { type: "button", onclick: () => openSundaySheet(r) }, "Edit"))));
     }
+    recLogFold(wrap);
+  }
+  function recLogFold(wrap) {
+    const thisYear = new Date().getFullYear();
     const fold = el("details", { class: "card svc-card fold", ontoggle: (e) => { if (e.target.open && !R.log) recLoadLog(); } },
       el("summary", null, el("h2", { class: "svc-h" }, "Recent changes")));
     if (R.log) fold.open = true;
     if (R.log && !R.log.length) fold.append(el("p", { class: "count", style: "margin:0" }, "No changes from the app yet."));
     if (R.log && R.log.length) fold.append(el("ul", { class: "blist" }, R.log.slice(0, 40).map(e => el("li", null,
-      el("span", { style: "color:var(--ink);overflow-wrap:anywhere" }, e.date ? `${shortDate(e.date)}${e.year && e.year !== String(thisYear) ? ", " + e.year : ""} · ${e.col}: ${e.before || "(blank)"} → ${e.after || "(blank)"}` : `${e.year}: ${e.col} (${e.after})`),
-      el("span", { class: "r" }, e.date && e.before !== e.after ? el("button", { type: "button", class: "link", onclick: () => recUndo(e) }, "Undo") : ""),
+      el("span", { style: "color:var(--ink);overflow-wrap:anywhere" }, e.tab ? `${e.tab} ${e.col}${e.label ? " (" + e.label + ")" : ""}: ${e.before || "(blank)"} → ${e.after || "(blank)"}`
+        : e.date ? `${shortDate(e.date)}${e.year && e.year !== String(thisYear) ? ", " + e.year : ""} · ${e.col}: ${e.before || "(blank)"} → ${e.after || "(blank)"}` : `${e.year}: ${e.col} (${e.after})`),
+      el("span", { class: "r" }, (e.date || e.tab) && e.before !== e.after ? el("button", { type: "button", class: "link", onclick: () => recUndo(e) }, "Undo") : ""),
       el("span", { class: "s" }, `${e.by || "Someone"} · ${new Date(e.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`)))));
     wrap.append(fold);
+  }
+
+
+  // ----- the other tabs, shown like the spreadsheet: tap a cell to change it, or add a row -----
+  const REC_TABS = [["sched", "Sunday schedule"], ["Baptism Records", "Baptisms"], ["Baby Dedication Records", "Dedications"], ["Attendee/Member List", "Members"], ["Current Offices", "Offices"], ["Job Descriptions", "Job descriptions"]];
+  const REC_NOTES = {
+    "Attendee/Member List": "Family groups are marked with borders in the spreadsheet. The borders stay, but they don't show here.",
+    "Current Offices": "The org chart reads names and term dates from this tab, so changes here show on the chart (within a few minutes).",
+    "Job Descriptions": "The org chart reads duties from this tab. Each office's duties are in its column, one per row.",
+  };
+  const colLetter = (c) => { let s = "", n = c + 1; while (n) { s = String.fromCharCode(65 + (n - 1) % 26) + s; n = Math.floor((n - 1) / 26); } return s; };
+  async function recGridLoad(tab) {
+    R.gLoading = true; R.gErr = ""; renderRecords();
+    try { const r = await api("tab-read", { tab }); if (R.tab === tab) R.grid = { tab, cells: r.cells || [] }; }
+    catch (x) { R.gErr = x.message; }
+    R.gLoading = false; renderRecords();
+  }
+  function recGridShape(cells) {
+    let lastR = cells.length - 1; while (lastR > 0 && !(cells[lastR] || []).some(Boolean)) lastR--;
+    let lastC = 0; cells.slice(0, lastR + 1).forEach(r => r.forEach((v, c) => { if (v) lastC = Math.max(lastC, c); }));
+    const hr = Math.max(0, cells.findIndex(r => (r || []).filter(Boolean).length >= 2));
+    return { lastR, lastC, hr, colName: (c) => ((cells[hr] || [])[c] || "") || "Column " + colLetter(c) };
+  }
+  function recGridView(wrap) {
+    const tab = R.tab;
+    if (REC_NOTES[tab]) wrap.append(el("p", { class: "count", style: "margin:0" }, REC_NOTES[tab]));
+    if (R.gErr) { wrap.append(el("div", { class: "notice" }, R.gErr, " ", el("button", { type: "button", class: "link", onclick: () => recGridLoad(tab) }, "Try again"))); return; }
+    if (!R.grid || R.grid.tab !== tab) { wrap.append(el("div", { class: "empty" }, "Opening the tab…")); return; }
+    const cells = R.grid.cells, sh = recGridShape(cells), q = (R.q || "").toLowerCase();
+    const search = el("input", { type: "search", id: "rec-q", value: R.q || "", placeholder: "Find a name or word", autocomplete: "off", "aria-label": "Find in this tab", oninput: (e) => { R.q = e.target.value; const t = R.q.toLowerCase(); let n = 0;
+      for (const tr of box.querySelectorAll("tbody tr")) { const show = !t || tr.classList.contains("hdr") || tr.dataset.text.includes(t); tr.hidden = !show; if (show && !tr.classList.contains("hdr")) n++; }
+      none.hidden = !t || n > 0; } });
+    const box = el("div", { class: "sgrid" }), none = el("div", { class: "empty", hidden: true }, "Nothing matches.");
+    wrap.append(el("div", { style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap" }, search,
+      el("button", { type: "button", class: "primary", onclick: () => openRowSheet(tab) }, "+ Add a row"),
+      R.gLoading ? el("span", { class: "count" }, "Loading…") : null));
+    const head = el("tr", null, el("th", { class: "rn" }), Array.from({ length: sh.lastC + 1 }, (_, c) => el("th", null, colLetter(c))));
+    const body = [];
+    for (let r = 0; r <= sh.lastR; r++) {
+      const row = cells[r] || [];
+      const text = row.join(" ").toLowerCase();
+      body.push(el("tr", { class: r === sh.hr ? "hdr" : null, "data-text": text, hidden: q && r !== sh.hr && !text.includes(q) ? true : null }, el("th", { class: "rn" }, String(r + 1)),
+        Array.from({ length: sh.lastC + 1 }, (_, c) => el("td", { tabindex: "0", role: "button", "aria-label": `${colLetter(c)}${r + 1}: ${row[c] || "blank"}`,
+          onclick: () => openCellSheet(tab, r, c), onkeydown: (e) => { if (e.key === "Enter") openCellSheet(tab, r, c); } }, row[c] || ""))));
+    }
+    box.append(el("table", null, el("thead", null, head), el("tbody", null, body)));
+    none.hidden = !q || body.some(tr => !tr.hidden && !tr.classList.contains("hdr"));
+    wrap.append(box, none);
+  }
+  async function recGridSave(tab, changes, label) {
+    const r = await api("tab-set", { tab, changes, label });
+    if (r.conflict) { recGridLoad(tab); throw new Error("Someone changed this in the spreadsheet since it was opened here. Nothing was saved; it's been reloaded, so try again."); }
+    if (R.grid && R.grid.tab === tab) for (const ch of r.changed || []) { const g = R.grid.cells; while (g.length <= ch.r) g.push([]); g[ch.r][ch.c] = ch.after; }
+    if (R.log) recLoadLog();
+    return r;
+  }
+  function openCellSheet(tab, r, c) {
+    const cells = R.grid.cells, sh = recGridShape(cells), was = (cells[r] || [])[c] || "";
+    const nameCol = (cells[sh.hr] || []).findIndex(h => /name|attendee|child|office/i.test(h || ""));
+    const who = (nameCol >= 0 && nameCol !== c && (cells[r] || [])[nameCol]) || (cells[r] || []).find((v, i) => v && i !== c) || "";
+    openSheet(`${tab} · ${colLetter(c)}${r + 1}`, (close) => {
+      const err = el("div", { class: "err", role: "alert" });
+      const inp = el("textarea", { id: "rc-val", rows: was.length > 60 || was.includes("\n") ? "4" : "2", maxlength: "1000" }); inp.value = was;
+      return form(async () => {
+        const to = inp.value.trim();
+        if (to === was) { close(); return; }
+        try { await recGridSave(tab, [{ r, c, from: was, to }], `${sh.colName(c)}${who ? " · " + who : ""}`); close(); toast("Saved to the spreadsheet"); renderRecords(); }
+        catch (x) { err.textContent = x.message; }
+      },
+        el("p", { class: "count", style: "margin:0" }, r === sh.hr ? "This is the heading row." : [sh.colName(c), who ? `row of ${who}` : `row ${r + 1}`].join(" · ")),
+        el("label", { for: "rc-val" }, "Cell", inp), err, btns(close, "Save"));
+    });
+  }
+  function openRowSheet(tab) {
+    const cells = R.grid.cells, sh = recGridShape(cells), at = sh.lastR + 1;
+    openSheet(`Add a row to ${tab}`, (close) => {
+      const err = el("div", { class: "err", role: "alert" });
+      const ins = Array.from({ length: sh.lastC + 1 }, (_, c) => el("input", { id: "rr-" + c, maxlength: "1000", autocomplete: "off" }));
+      return form(async () => {
+        const changes = ins.map((i, c) => ({ r: at, c, from: "", to: i.value.trim() })).filter(x => x.to);
+        if (!changes.length) { err.textContent = "Fill in at least one box."; return; }
+        try { await recGridSave(tab, changes, "new row"); close(); toast(`Added as row ${at + 1}`); renderRecords(); }
+        catch (x) { err.textContent = x.message; }
+      },
+        el("p", { class: "count", style: "margin:0" }, `It goes in row ${at + 1}, after the last row that has anything in it.`),
+        ...ins.map((i, c) => el("label", { for: "rr-" + c }, sh.colName(c), i)), err, btns(close, "Add"));
+    });
   }
 
   async function recSave(year, date, changes) {
@@ -826,6 +932,7 @@ details.fold:not([open]){gap:0}
     return r;
   }
   async function recUndo(e) {
+    if (e.tab) { try { await recGridSave(e.tab, [{ r: e.r, c: e.c, from: e.after, to: e.before }], "undo"); toast("Undone"); renderRecords(); } catch (x) { toast(x.message); } return; }
     try { await recSave(e.year, e.date, [{ col: e.col, from: e.after, to: e.before, ...(e.wasStruck ? { strike: true } : {}) }]); toast("Undone"); renderRecords(); }
     catch (x) { toast(x.message); }
   }
@@ -915,7 +1022,7 @@ details.fold:not([open]){gap:0}
     if (view === "docs" && S.signedIn) docsEnsure();
     if (view === "calendar" && S.signedIn) calEnsure();
     if (view === "org" && S.signedIn) { orgEnsure(); renderOrg(); }
-    if (view === "records" && S.signedIn) { if (R.rows && !R.loading) recLoad(R.year); else recEnsure(); renderRecords(); }   // re-read each visit: meetings write here too
+    if (view === "records" && S.signedIn) { if (R.rows && !R.loading) recLoad(R.year); else recEnsure(); if (R.tab !== "sched") recGridLoad(R.tab); renderRecords(); }   // re-read each visit: meetings write here too
     document.body.classList.toggle("xwide", view === "org");
     renderFab();
   }

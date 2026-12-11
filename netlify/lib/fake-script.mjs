@@ -172,7 +172,7 @@ export async function fakeScript(req) {
       ["Men's Adult SS","Larry Troyer"],["Ladies Adult SS","Marlene Troyer"],["Youth (16+)",""],["Intermediate SS ages 11-15","Logan Beachy"],["Junior SS ages 7-10","Sara Eash"],["Primary SS ages 5-6","Yalonda Miller"],["Preschool SS ages 3-4","Becky Otto"]]
       .map(([office, occupant]) => ({ office, term: "", expires: { "Matt Miller": "June 2031", "Larry Troyer": "June 2027", "Collin Miller": "December 2026", "Brendan Miller": "-" }[occupant] || "", occupant })),
     jobs: FAKE_JOBS };
-  if (k.startsWith("sched-")) return fakeSched(req);
+  if (k.startsWith("sched-") || k.startsWith("tab-")) return fakeSched(req);
   if (k === "people-list") return { ok: true, names: ["Test Attendee One", "Test Attendee Two", "Austin Miller", "Brendan Miller", "Larry Troyer"] };
   return { ok: false, error: "unknown kind" };
 }
@@ -213,6 +213,32 @@ async function fakeSched(req) {
   }
   const save = () => fs.writeFile(schedFile(), JSON.stringify(db));
   const years = Object.keys(db).sort().reverse();
+  const TABS = ["Baptism Records", "Baby Dedication Records", "Attendee/Member List", "Current Offices", "Job Descriptions"];
+  if (!db._tabs) db._tabs = {
+    "Baptism Records": [["Baptism Date", "Name", "Became Member?"], ["8-2003", "Test Person A", "Yes"], ["8-2003", "Test Person B", "Yes"], ["", "", ""], ["9-2012", "Test Person C", ""], ["8/18/2019", "Test Person D", "No"]],
+    "Baby Dedication Records": [["Date", "Child", "Parents"], ["5-2020", "Test Baby", "Test Parents"]],
+    "Attendee/Member List": [["Mt Zion attendees", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["Member-Joined", "Attendee", "Cell", "Email"], ["2005", "Test Person A", "330-555-0101", "a@example.com"], ["", "Test Child A", "", ""], ["2010", "Test Person B", "330-555-0102", ""]],
+    "Current Offices": [["Office", "Term", "2026", "Term Expires"], ["Deacon", "6 yrs", "Test Person A", "June 2031"]],
+    "Job Descriptions": [["Lead Pastor - Test", "Deacon - Test"], ["", ""], ["- Preaching", "- Charity"]],
+  };
+  if (req.kind === "tab-read") {
+    if (!TABS.includes(req.tab)) return { ok: false, error: "That tab is not open to the app." };
+    await save(); return { ok: true, tab: req.tab, cells: db._tabs[req.tab] };
+  }
+  if (req.kind === "tab-set") {
+    if (!TABS.includes(req.tab)) return { ok: false, error: "That tab is not open to the app." };
+    const g = db._tabs[req.tab], at = (r, c) => (g[r] && g[r][c]) || "";
+    const conflicts = (req.changes || []).filter(ch => at(ch.r, ch.c) !== String(ch.from || "").trim()).map(ch => ({ r: ch.r, c: ch.c, now: at(ch.r, ch.c) }));
+    if (conflicts.length) return { ok: false, conflict: true, conflicts };
+    const changed = [];
+    for (const ch of req.changes || []) {
+      const to = String(ch.to || "").trim(), from = at(ch.r, ch.c); if (to === from) continue;
+      while (g.length <= ch.r) g.push([]); const w = Math.max(...g.map(r => r.length), ch.c + 1);
+      for (const r of g) while (r.length < w) r.push("");
+      g[ch.r][ch.c] = to; changed.push({ r: ch.r, c: ch.c, before: from, after: to });
+    }
+    await save(); return { ok: true, changed };
+  }
   if (req.kind === "sched-read") {
     const year = /^\d{4}$/.test(req.year || "") ? req.year : years.includes(String(new Date().getFullYear())) ? String(new Date().getFullYear()) : years[0];
     await save();

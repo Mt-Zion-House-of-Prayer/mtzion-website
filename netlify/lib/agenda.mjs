@@ -336,6 +336,7 @@ export async function logSchedule(by, year, changed) {
     log.entries = [...changed.map(c => ({ at: Date.now(), by: by || "", year, ...c })), ...(log.entries || [])].slice(0, 500);
   }).catch((e) => console.error("schedule log:", e.message));
 }
+export const RECORD_TABS = ["Baptism Records", "Baby Dedication Records", "Attendee/Member List", "Current Offices", "Job Descriptions"];
 export async function scheduleLog() { return ((await getObj("sched-log.json"))?.data?.entries) || []; }
 
 export async function setOrgDuties({ office, title, create, duties, by }) {
