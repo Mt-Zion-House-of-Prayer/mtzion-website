@@ -31,6 +31,8 @@ img{max-width:100%}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--text);font:500 17px/1.55 var(--body);margin:0}
 .site-header{background:var(--header);box-shadow:0 1px 0 rgb(0 0 0 / .08)}
+.site-header .to-site{font-weight:600;font-size:15px;color:var(--accent);text-decoration:none;padding:8px 0;white-space:nowrap}
+.site-header .to-site:hover{text-decoration:underline}
 .site-header .in{max-width:560px;margin:0 auto;padding-block:12px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;align-items:center;justify-content:space-between;gap:12px}
 .logo{height:46px;width:auto;display:block}
 .logo.on-dark{display:none}
@@ -281,8 +283,9 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 <body>
 
 <header class="site-header"><div class="in">
-  <img class="logo on-light" src="/images/logo.png" alt="Mt Zion House of Prayer, Mennonite Church" width="440" height="200">
-  <img class="logo on-dark" src="/images/logo-white.png" alt="Mt Zion House of Prayer, Mennonite Church" width="440" height="200">
+  <a href="/" title="Go to the church website" style="display:contents"><img class="logo on-light" src="/images/logo.png" alt="Mt Zion House of Prayer, Mennonite Church — go to the website" width="440" height="200">
+  <img class="logo on-dark" src="/images/logo-white.png" alt="Mt Zion House of Prayer, Mennonite Church — go to the website" width="440" height="200"></a>
+  <a href="/" class="to-site">Church website →</a>
 </div></header>
 <div class="wrap">
   <div id="signin" hidden></div>
@@ -992,7 +995,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   function renderMeLine() {
     const b = $("me-line"); b.hidden = !S.signedIn;
     b.replaceChildren(el("div", {style:"display:flex;gap:12px;align-items:center;flex-wrap:wrap"},
-      `Signed in as ${S.myName || "you"}`, el("button", {type:"button", class:"link", onclick:() => location.reload()}, "Refresh app"), el("button", {type:"button", class:"link", onclick:signOut}, "Sign out")));
+      `Signed in as ${S.myName || "you"}`, el("a", {href:"/", style:"font-weight:600;text-decoration:none"}, "Church website"), el("button", {type:"button", class:"link", onclick:() => location.reload()}, "Refresh app"), el("button", {type:"button", class:"link", onclick:signOut}, "Sign out")));
   }
 
   // ================= Calendar (church events + birthdays, through Google Calendar) =================
