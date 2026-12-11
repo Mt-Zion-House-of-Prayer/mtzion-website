@@ -242,6 +242,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .row3{display:grid;grid-template-columns:1.4fr .8fr 1fr;gap:10px}
 .minutes .v{color:var(--ink);font-weight:600}
 .pages{display:flex;gap:24px;border-bottom:1px solid var(--line);margin:0 0 22px;overflow-x:auto;scrollbar-width:none}
+.pages{position:sticky;top:0;z-index:15;background:var(--bg);padding-top:max(6px,env(safe-area-inset-top,0px));margin-top:-6px}
+.pages.stuck{box-shadow:0 6px 10px -8px rgb(0 0 0 / .25)}
 .pages::-webkit-scrollbar{display:none}
 .pages a{flex:none;font:700 14px/1 var(--body);letter-spacing:.03em;text-transform:uppercase;color:var(--text);text-decoration:none;padding:10px 0 12px;border-bottom:3px solid transparent;margin-bottom:-1px}
 .pages a[aria-current="page"]{color:var(--accent);border-bottom-color:var(--accent)}
@@ -402,6 +404,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const saved = store.get("mz-group");
     return ids.includes(saved) ? saved : (ids[0] || "leadership");
   }
+  // A little shadow under the page tabs once they're pinned to the top
+  addEventListener("scroll", () => { const n = $("page-nav"); if (n) n.classList.toggle("stuck", n.getBoundingClientRect().top <= 0 && scrollY > 0); }, {passive:true});
   function setGroup(gid) { S.group = gid; store.set("mz-group", gid); renderAll(); }
   // Roles: the chairman starts the meeting; the minutes taker (or chairman) takes the notes.
   // Leaders can step in for either; a group's chairman can also change the group. Everyone else follows along.
@@ -1005,7 +1009,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   function renderMeLine() {
     const b = $("me-line"); b.hidden = !S.signedIn;
     b.replaceChildren(el("div", {style:"display:flex;gap:12px;align-items:center;flex-wrap:wrap"},
-      `Signed in as ${S.myName || "you"}`, el("a", {href:"/", style:"font-weight:600;text-decoration:none"}, "Church website"), el("button", {type:"button", class:"link", onclick:() => location.reload()}, "Refresh app"), el("button", {type:"button", class:"link", onclick:signOut}, "Sign out")));
+      `Signed in as ${S.myName || "you"}`, el("a", {href:"/", style:"font-weight:600;text-decoration:none;color:var(--accent)"}, "Church website"), el("button", {type:"button", class:"link", onclick:() => location.reload()}, "Refresh app"), el("button", {type:"button", class:"link", onclick:signOut}, "Sign out")));
   }
 
   // ================= Calendar (church events + birthdays, through Google Calendar) =================
