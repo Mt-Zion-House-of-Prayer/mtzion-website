@@ -241,10 +241,10 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .row3{display:grid;grid-template-columns:1.4fr .8fr 1fr;gap:10px}
 .minutes .v{color:var(--ink);font-weight:600}
-.pages{display:flex;flex-wrap:wrap;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -2px 16px;padding:2px}
+.pages{display:flex;gap:24px;border-bottom:1px solid var(--line);margin:0 0 22px;overflow-x:auto;scrollbar-width:none}
 .pages::-webkit-scrollbar{display:none}
-.pages a{flex:none;font:700 14px/1 var(--body);padding:10px 13px;border-radius:999px;text-decoration:none;color:var(--text);background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--line)}
-.pages a[aria-current="page"]{background:var(--accent);color:var(--accent-ink);box-shadow:none}
+.pages a{flex:none;font:700 14px/1 var(--body);letter-spacing:.03em;text-transform:uppercase;color:var(--text);text-decoration:none;padding:10px 0 12px;border-bottom:3px solid transparent;margin-bottom:-1px}
+.pages a[aria-current="page"]{color:var(--accent);border-bottom-color:var(--accent)}
 .pages .sm{display:none}
 .svc-card{display:flex;flex-direction:column;gap:12px;border-top-width:1px}
 .svc-h{font:400 20px/1.2 var(--display);color:var(--ink);margin:0}
@@ -260,7 +260,10 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .svc-mini-h{font-weight:700;color:var(--ink);display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline}
 .svc-mini ol{margin:4px 0 0;padding-left:20px;font-size:14px}
 .svc-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-@media (max-width:430px){.pages{gap:4px}.pages a{font-size:13.5px;padding:9px 10px}.pages .lg{display:none}.pages .sm{display:inline}}
+@media (max-width:640px){.pages{gap:0;justify-content:space-between}.pages a{flex:1 0 auto;text-align:center;font-size:12px;letter-spacing:0;padding-inline:4px}.pages .lg{display:none}.pages .sm{display:inline}}
+#group-bar{margin:4px 0 14px}
+#group-bar label{flex-direction:row;align-items:center;gap:10px;font:700 13px/1 var(--body);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+#group-pick{font:400 22px/1.2 var(--display);color:var(--ink);padding:8px 40px 8px 12px;border-radius:10px;max-width:100%;flex:1;min-width:0}
 .board{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .bcard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
 .bcard h2{font-size:20px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
@@ -295,12 +298,13 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     <a href="#agenda" id="pg-meetings">Meetings</a>
     <a href="#docs" id="pg-docs"><span class="lg">Documents</span><span class="sm">Docs</span></a>
     <a href="#calendar" id="pg-calendar">Calendar</a>
-    <a href="#services" id="pg-services"><span class="lg">Special services</span><span class="sm">Services</span></a>
+    <a href="#services" id="pg-services">Services</a>
     <a href="#team" id="pg-team">People</a>
   </nav>
   <header>
     <div class="eyebrow">Mt. Zion House of Prayer</div><h1 id="page-title">Meetings &amp; Agenda</h1>
   </header>
+  <div id="group-bar" hidden></div>
   <nav class="tabs" id="meet-tabs" aria-label="Views">
     <a href="#agenda" id="tab-agenda">Agenda<span class="tab-count" id="c-agenda" hidden></span></a>
     <a href="#todos" id="tab-todos">To-dos<span class="tab-count" id="c-todos" hidden></span></a>
@@ -308,7 +312,6 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     <a href="#minutes" id="tab-minutes">Minutes</a>
     <a href="#setup" id="tab-setup">Setup</a>
   </nav>
-  <div id="group-bar" hidden></div>
   <div id="status"></div>
   <main id="view-home" hidden></main>
   <main id="view-docs" hidden></main>
@@ -473,11 +476,18 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const show = S.signedIn && MEET.includes(view) && S.loadedOnce;
     bar.hidden = !show; if (!show) return;
     const live = (id) => !!(S.lives || {})[id];
-    bar.append(el("div", {class:"chips filters", role:"group", "aria-label":"Which meeting"},
-      gs.map(g => el("button", {type:"button", class:"chip", "aria-pressed": String(g.id === cur), onclick:() => setGroup(g.id)},
-        live(g.id) ? el("span", {class:"dot", style:"display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:6px"}) : null,
-        g.short || g.name, g.archived ? " (ended)" : [" ", el("span", {class:"count", style:"font-size:13px"}, String(openFor(g.id).length))])),
-      S.isAdmin ? el("button", {type:"button", class:"chip", onclick:() => openGroupSheet(null)}, "+ New meeting group") : null));
+    const label = (g) => (g.name || g.short) + (live(g.id) ? " · in progress" : "");
+    const opt = (g) => el("option", {value:g.id, selected: g.id === cur}, label(g));
+    const open = gs.filter(g => !g.archived), ended = gs.filter(g => g.archived);
+    const pick = el("select", {id:"group-pick"},
+      open.map(opt),
+      ended.length ? el("optgroup", {label:"Ended"}, ended.map(opt)) : null,
+      S.isAdmin ? el("option", {value:"__new"}, "+ New meeting group…") : null);
+    pick.addEventListener("change", () => {
+      if (pick.value === "__new") { pick.value = cur; openGroupSheet(null); return; }
+      setGroup(pick.value);
+    });
+    bar.append(el("label", {for:"group-pick", style:"display:flex"}, "Meeting", pick));
   }
   function renderStatus() {
     const box = $("status"); box.replaceChildren();
