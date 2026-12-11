@@ -1028,3 +1028,54 @@ function recsSave_(sh, req) {
   try { sh.getRange(at + 1, 1, 1, 4).setFontWeight('normal'); } catch (e) {}
   return { ok: true, row: at + 1 };
 }
+
+// ---------- Safety: weekly backups and "are you sure?" warnings on the important tabs ----------
+// The live bulletin Doc (the Bulletin script keeps the same id in its BULLETIN_DOC_ID property).
+const BULLETIN_DOC_ID_DEFAULT = '1scFXqTav7aaJNOHgJ-TL4NB4NlJnAcVyqj0RqVFvZ14';
+const SAFE_FOLDER_ = 'Church website files - do not delete';
+const BACKUPS_FOLDER_ = 'Backups';
+const BACKUPS_KEEP_ = 8;
+function safeFolder_() {
+  const it = DriveApp.getRootFolder().getFoldersByName(SAFE_FOLDER_);
+  return it.hasNext() ? it.next() : DriveApp.getRootFolder().createFolder(SAFE_FOLDER_);
+}
+function backupsFolder_() {
+  const parent = safeFolder_(), it = parent.getFoldersByName(BACKUPS_FOLDER_);
+  return it.hasNext() ? it.next() : parent.createFolder(BACKUPS_FOLDER_);
+}
+// Copies the spreadsheet and the bulletin Doc into the private Backups folder and keeps the newest 8 of each.
+// Runs every Monday at 2 AM once setupSafety() has been run.
+function weeklyBackup() {
+  const folder = backupsFolder_(), stamp = Utilities.formatDate(new Date(), TZ_, 'yyyy-MM-dd');
+  const ids = [PropertiesService.getScriptProperties().getProperty('SCHEDULE_SHEET_ID') || SHEET_ID_DEFAULT,
+               PropertiesService.getScriptProperties().getProperty('BULLETIN_DOC_ID') || BULLETIN_DOC_ID_DEFAULT];
+  ids.forEach(function (id) {
+    const f = DriveApp.getFileById(id), base = f.getName() + ' (backup ';
+    f.makeCopy(base + stamp + ')', folder);
+    const old = [], it = folder.getFiles();
+    while (it.hasNext()) { const x = it.next(); if (x.getName().indexOf(base) === 0) old.push(x); }
+    old.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
+    old.slice(BACKUPS_KEEP_).forEach(function (x) { x.setTrashed(true); });   // to Trash (kept 30 days), never deleted outright
+  });
+}
+const PROTECT_TABS_ = ['Attendee/Member List', 'Current Offices', 'Job Descriptions', 'Baptism Records', 'Baby Dedication Records'];
+// Run once from the editor: warning-only protection on the year tabs and the tabs the website reads,
+// the weekly backup trigger, a first backup, and the bulletin Doc moved into the "do not delete" folder.
+// Warning-only means editors can still change things; Google just asks "are you sure?" first.
+function setupSafety() {
+  const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SCHEDULE_SHEET_ID') || SHEET_ID_DEFAULT);
+  const done = [];
+  ss.getSheets().forEach(function (sh) {
+    const n = sh.getName();
+    if (!/^\d{4}$/.test(n) && PROTECT_TABS_.indexOf(n) < 0) return;
+    if (sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).length) return;
+    sh.protect().setDescription('Used by the church website and bulletin - please edit carefully').setWarningOnly(true);
+    done.push(n);
+  });
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'weeklyBackup') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('weeklyBackup').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(2).create();
+  const doc = DriveApp.getFileById(PropertiesService.getScriptProperties().getProperty('BULLETIN_DOC_ID') || BULLETIN_DOC_ID_DEFAULT);
+  doc.moveTo(safeFolder_());
+  weeklyBackup();
+  Logger.log('Protected (warning only): ' + done.join(', ') + '. Weekly backup set for Mondays 2 AM; first backup made. Bulletin Doc moved to "' + SAFE_FOLDER_ + '".');
+}
