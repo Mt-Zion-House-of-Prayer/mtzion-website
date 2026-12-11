@@ -18,6 +18,11 @@
  * minutes Docs in the Meeting Minutes folder can be read so the app can import them. Nothing is
  * ever deleted or re-shared from here.
  *
+ * The Calendar page goes through here too. It reads and changes only two calendars: the church's
+ * own events calendar (mtzhop's main calendar, "Mt Zion Events", or EVENTS_CAL_ID) and the
+ * "Mount Zion Birthdays and Anniversaries" calendar (or BIRTHDAYS_CAL_ID). Birthdays are all-day
+ * events that repeat every year, titled "Name | Month D, YYYY".
+ *
  * AFTER UPDATING THIS FILE: Deploy -> Manage deployments -> edit (pencil) -> Version: New version
  * -> Deploy. The web app URL stays the same. Google asks once to allow Drive and Docs access.
  *
@@ -53,6 +58,13 @@ function doPost(e) {
     if (req.kind === 'minutes-doc') return out_(minutesDoc_(req));
     if (req.kind === 'minutes-scan') return out_(minutesScan_());
     if (req.kind === 'minutes-read') return out_(minutesRead_(req.ids || []));
+    if (req.kind === 'cal-list') return out_(calList_(req));
+    if (req.kind === 'cal-save') return out_(calSave_(req));
+    if (req.kind === 'cal-delete') return out_(calDelete_(req));
+    if (req.kind === 'bday-list') return out_(bdayList_());
+    if (req.kind === 'bday-save') return out_(bdaySave_(req));
+    if (req.kind === 'bday-delete') return out_(bdayDelete_(req));
+    if (req.kind === 'bday-move') return out_(bdayMove_(req));
     return out_({ ok: false, error: 'unknown kind' });
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message || err) });
@@ -297,4 +309,125 @@ function minutesRead_(ids) {
       url: f.getUrl(), text: DocumentApp.openById(id).getBody().getText().slice(0, 60000) };
   });
   return { ok: true, docs: docs };
+}
+
+
+// ---------------------------------------------------------------- Calendar page
+const TZ_ = 'America/New_York';
+const BDAY_CAL_NAME_ = 'Mount Zion Birthdays and Anniversaries';
+
+function cal_(which) {
+  const p = PropertiesService.getScriptProperties();
+  if (which === 'birthdays') {
+    const id = p.getProperty('BIRTHDAYS_CAL_ID');
+    const c = id ? CalendarApp.getCalendarById(id) : CalendarApp.getCalendarsByName(BDAY_CAL_NAME_)[0];
+    if (!c) throw new Error('The "' + BDAY_CAL_NAME_ + '" calendar was not found.');
+    return c;
+  }
+  const id = p.getProperty('EVENTS_CAL_ID');
+  return id ? CalendarApp.getCalendarById(id) : CalendarApp.getDefaultCalendar();
+}
+function ymd_(d) { return Utilities.formatDate(d, TZ_, 'yyyy-MM-dd'); }
+function hm_(d) { return Utilities.formatDate(d, TZ_, 'HH:mm'); }
+function day_(s) { if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) throw new Error('bad date'); return Utilities.parseDate(s, TZ_, 'yyyy-MM-dd'); }
+function at_(s, t) { if (!/^\d{1,2}:\d{2}$/.test(t || '')) throw new Error('bad time'); return Utilities.parseDate(s + ' ' + t, TZ_, 'yyyy-MM-dd HH:mm'); }
+
+function evInfo_(e) {
+  const allDay = e.isAllDayEvent();
+  const s = allDay ? e.getAllDayStartDate() : e.getStartTime();
+  const en = allDay ? e.getAllDayEndDate() : e.getEndTime();
+  return { id: e.getId(), title: e.getTitle(), allDay: allDay, date: ymd_(s), time: allDay ? '' : hm_(s),
+    endDate: allDay ? ymd_(new Date(en.getTime() - 12 * 3600e3)) : ymd_(en), endTime: allDay ? '' : hm_(en),
+    location: e.getLocation() || '', description: (e.getDescription() || '').slice(0, 2000), recurring: e.isRecurringEvent() };
+}
+
+// Events between two dates (at most about 13 months).
+function calList_(req) {
+  const from = day_(req.from), to = day_(req.to);
+  if (to - from > 400 * 864e5 || to < from) throw new Error('bad range');
+  return { ok: true, events: cal_('events').getEvents(from, new Date(to.getTime() + 864e5)).map(evInfo_) };
+}
+
+// Add (no id) or change an event. Repeating events are changed in Google Calendar itself.
+function calSave_(req) {
+  const c = cal_('events');
+  const title = String(req.title || '').trim().slice(0, 200);
+  if (!title) throw new Error('An event needs a name.');
+  const opts = { location: String(req.location || '').slice(0, 300), description: String(req.description || '').slice(0, 2000) };
+  const start = req.allDay ? day_(req.date) : at_(req.date, req.time);
+  const endDay = req.endDate || req.date;
+  const end = req.allDay ? new Date(day_(endDay).getTime() + 864e5) : at_(endDay, req.endTime || req.time);
+  if (end < start) throw new Error('The event ends before it starts.');
+  let e;
+  if (req.id) {
+    e = c.getEventById(req.id);
+    if (!e) throw new Error('That event is gone. It may have been deleted.');
+    if (e.isRecurringEvent()) throw new Error('This event repeats. Change it in Google Calendar.');
+    e.setTitle(title).setLocation(opts.location).setDescription(opts.description);
+    if (req.allDay) e.setAllDayDates(start, end); else e.setTime(start, end);
+  } else {
+    e = req.allDay ? c.createAllDayEvent(title, start, end, opts) : c.createEvent(title, start, end, opts);
+  }
+  return { ok: true, event: evInfo_(e) };
+}
+
+function calDelete_(req) {
+  const e = cal_('events').getEventById(String(req.id || ''));
+  if (!e) return { ok: true };
+  if (e.isRecurringEvent()) throw new Error('This event repeats. Delete it in Google Calendar.');
+  e.deleteEvent();
+  return { ok: true };
+}
+
+// One row per person/couple for the next 12 months, plus all-day events on the EVENTS calendar
+// that look like birthdays ("Name - Month D, YYYY"), so they can be moved where they belong.
+function bdayList_() {
+  const now = new Date(), start = new Date(now.getTime() - 7 * 864e5), end = new Date(now.getTime() + 366 * 864e5);
+  const seen = {}, out = [];
+  cal_('birthdays').getEvents(start, end).forEach(function (e) {
+    if (seen[e.getId()]) return; seen[e.getId()] = 1;
+    out.push({ id: e.getId(), title: e.getTitle(), date: ymd_(e.isAllDayEvent() ? e.getAllDayStartDate() : e.getStartTime()), recurring: e.isRecurringEvent() });
+  });
+  const months = 'jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec';
+  const looks = new RegExp('^.+?\\s*[-|,\\\\]\\s*(' + months + ')[a-z]*\\.?\\s+\\d{1,2}(st|nd|rd|th)?,?\\s*(19|20)\\d\\d\\s*$', 'i');
+  const misfiled = [], seen2 = {};
+  cal_('events').getEvents(start, end).forEach(function (e) {
+    if (!e.isAllDayEvent() || seen2[e.getId()] || !looks.test(e.getTitle())) return; seen2[e.getId()] = 1;
+    misfiled.push({ id: e.getId(), title: e.getTitle(), date: ymd_(e.getAllDayStartDate()), recurring: e.isRecurringEvent() });
+  });
+  return { ok: true, birthdays: out, misfiled: misfiled };
+}
+
+// Add (no id) or change a birthday/anniversary: an all-day event repeating every year from `date`.
+function bdaySave_(req) {
+  const c = cal_('birthdays');
+  const title = String(req.title || '').trim().slice(0, 200);
+  if (!title) throw new Error('Type a name.');
+  const date = day_(req.date);
+  if (req.id) {
+    const ser = c.getEventSeriesById(req.id);
+    if (!ser) throw new Error('That entry is gone. It may have been deleted.');
+    const ev = c.getEventById(req.id);
+    const was = ev ? ymd_(ev.getAllDayStartDate()).slice(5) : '';
+    if (was === req.date.slice(5)) { ser.setTitle(title); return { ok: true, id: req.id }; }
+    ser.deleteEventSeries();   // a new day of the year: start the yearly series over
+  }
+  const s = c.createAllDayEventSeries(title, date, CalendarApp.newRecurrence().addYearlyRule());
+  return { ok: true, id: s.getId() };
+}
+
+function bdayDelete_(req) {
+  const ser = cal_('birthdays').getEventSeriesById(String(req.id || ''));
+  if (ser) ser.deleteEventSeries();
+  return { ok: true };
+}
+
+// Move a birthday that was put on the public events calendar onto the birthdays calendar.
+function bdayMove_(req) {
+  const e = cal_('events').getEventById(String(req.id || ''));
+  if (!e) throw new Error('That event is gone. It may have been moved already.');
+  if (!e.isAllDayEvent()) throw new Error('Only all-day events can be moved.');
+  const made = bdaySave_({ title: req.title || e.getTitle(), date: req.date || ymd_(e.getAllDayStartDate()) });
+  if (e.isRecurringEvent()) e.getEventSeries().deleteEventSeries(); else e.deleteEvent();
+  return { ok: true, id: made.id };
 }

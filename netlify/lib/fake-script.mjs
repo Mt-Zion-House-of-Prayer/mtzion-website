@@ -24,8 +24,67 @@ async function info(rel) {
   return { id: idOf(rel), name: shown(path.basename(rel)), mime: mimeOf(rel), size: st.size, modified: st.mtimeMs };
 }
 
+// Calendars: <dir>/calendars.json = {events:[{id,title,date,time,endDate,endTime,allDay,location,description,recurring}],
+// birthdays:[{id,title,date}]} (a birthday's date is the first one; it repeats every year).
+const calFile = () => path.join(base(), "calendars.json");
+const calRead = async () => { try { return JSON.parse(await fs.readFile(calFile(), "utf8")); } catch { return { events: [], birthdays: [] }; } };
+const calWrite = (c) => fs.writeFile(calFile(), JSON.stringify(c, null, 1));
+const newId = () => Math.random().toString(36).slice(2, 12) + "@google.com";
+function nextOcc(date, from) { // this year's (or next year's) date for a yearly event
+  const md = date.slice(5); let y = +from.slice(0, 4);
+  if (`${y}-${md}` < from) y++;
+  return `${y}-${md}`;
+}
+async function fakeCal(req) {
+  const k = req.kind, c = await calRead();
+  const today = new Date().toISOString().slice(0, 10);
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  if (k === "cal-list") {
+    const evs = [];
+    for (const e of c.events) {
+      if (e.recurring) { // weekly, for the stand-in
+        for (let d = new Date(e.date + "T12:00:00"); d.toISOString().slice(0, 10) <= req.to; d.setDate(d.getDate() + 7)) {
+          const ds = d.toISOString().slice(0, 10); if (ds >= req.from) evs.push({ ...e, date: ds, endDate: ds });
+        }
+      } else if (e.date <= req.to && (e.endDate || e.date) >= req.from) evs.push(e);
+    }
+    return { ok: true, events: evs.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)) };
+  }
+  if (k === "cal-save") {
+    const e = { id: req.id || newId(), title: req.title, date: req.date, time: req.allDay ? "" : req.time, endDate: req.endDate || req.date,
+      endTime: req.allDay ? "" : (req.endTime || req.time), allDay: !!req.allDay, location: req.location || "", description: req.description || "", recurring: false };
+    const i = c.events.findIndex(x => x.id === req.id);
+    if (req.id && i < 0) throw new Error("That event is gone. It may have been deleted.");
+    if (i >= 0 && c.events[i].recurring) throw new Error("This event repeats. Change it in Google Calendar.");
+    if (i >= 0) c.events[i] = e; else c.events.push(e);
+    await calWrite(c); return { ok: true, event: e };
+  }
+  if (k === "cal-delete") { c.events = c.events.filter(x => x.id !== req.id); await calWrite(c); return { ok: true }; }
+  if (k === "bday-list") {
+    const looks = /^.+?\s*[-|,\\]\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(st|nd|rd|th)?,?\s*(19|20)\d\d\s*$/i;
+    return { ok: true, birthdays: c.birthdays.map(b => ({ id: b.id, title: b.title, date: nextOcc(b.date, weekAgo), recurring: true })),
+      misfiled: c.events.filter(e => e.allDay && looks.test(e.title)).map(e => ({ id: e.id, title: e.title, date: e.date, recurring: !!e.recurring })) };
+  }
+  if (k === "bday-save") {
+    const i = c.birthdays.findIndex(x => x.id === req.id);
+    if (req.id && i < 0) throw new Error("That entry is gone. It may have been deleted.");
+    const b = { id: i >= 0 && c.birthdays[i].date.slice(5) === req.date.slice(5) ? req.id : newId(), title: req.title, date: req.date };
+    if (i >= 0) c.birthdays.splice(i, 1);
+    c.birthdays.push(b); await calWrite(c); return { ok: true, id: b.id };
+  }
+  if (k === "bday-delete") { c.birthdays = c.birthdays.filter(x => x.id !== req.id); await calWrite(c); return { ok: true }; }
+  if (k === "bday-move") {
+    const e = c.events.find(x => x.id === req.id); if (!e) throw new Error("That event is gone. It may have been moved already.");
+    const b = { id: newId(), title: req.title || e.title, date: req.date || e.date };
+    c.events = c.events.filter(x => x.id !== req.id); c.birthdays.push(b); await calWrite(c); return { ok: true, id: b.id };
+  }
+  void today;
+  throw new Error("unknown kind");
+}
+
 export async function fakeScript(req) {
   const k = req.kind;
+  if (k.startsWith("cal-") || k.startsWith("bday-")) return fakeCal(req);
   if (k === "email") { console.log(`[fake email] to ${req.to}: ${req.subject}\n${req.body}`); return { ok: true }; }
   if (k === "schedule") { console.log("[fake schedule]", req.rows?.length, "rows"); return { ok: true, written: [], missing: [] }; }
   if (k === "drive-list") {

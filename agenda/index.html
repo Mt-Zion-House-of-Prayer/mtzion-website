@@ -226,6 +226,18 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .checks label{flex-direction:row;align-items:center;gap:10px;font-weight:500}
 .checks input{width:22px;height:22px;accent-color:var(--accent);flex:none}
 .imp-group{font-weight:700;color:var(--ink);margin-top:6px}
+.cal-day{font-weight:700;color:var(--ink);margin:6px 0 -4px}
+.cal-month{font:400 22px/1.2 var(--display);color:var(--ink);margin-top:8px}
+.evt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0;list-style:none}
+.evt .when{font-weight:700;color:var(--accent);font-size:14px;min-width:66px;padding-top:1px;grid-row:span 3}
+.evt .ttl{font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.evt .sub{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.evt .actions{grid-column:2;margin-top:4px}
+.evts{display:flex;flex-direction:column;gap:8px;margin:0;padding:0}
+.flag{font-size:13px;color:#8a4b00}
+.steps{margin:6px 0 0;padding-left:20px;font-size:15px}.steps li{margin:4px 0}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row3{display:grid;grid-template-columns:1.4fr .8fr 1fr;gap:10px}
 .minutes .v{color:var(--ink);font-weight:600}
 </style>
 </head>
@@ -252,6 +264,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   <div id="status"></div>
   <main id="view-home" hidden></main>
   <main id="view-docs" hidden></main>
+  <main id="view-calendar" hidden></main>
   <main id="view-agenda"></main>
   <main id="view-todos" hidden></main>
   <main id="view-meeting" hidden></main>
@@ -310,15 +323,15 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 
   // Pages a person can open (admins: all). The Team tab lives with Meetings.
   const can = (p) => S.isAdmin || S.pages.includes(p);
-  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents" };
+  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents", calendar: "Calendar" };
 
   // ================= routing =================
-  const VIEWS = ["home","docs","agenda","todos","meeting","minutes","team"];
+  const VIEWS = ["home","docs","calendar","agenda","todos","meeting","minutes","team"];
   const MEET = ["agenda","todos","meeting","minutes","team"];
-  const TITLES = { home: "Admin", docs: "Documents" };
+  const TITLES = { home: "Admin", docs: "Documents", calendar: "Calendar" };
   let view = "agenda";
   const manyPages = () => S.isAdmin || Object.keys(PAGE_LABELS).filter(can).length > 1;
-  function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("docs") && !can("meetings") ? "docs" : "agenda"; }
+  function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("meetings") ? "agenda" : Object.keys(PAGE_LABELS).find(can) || "agenda"; }
   function allowed(v) {
     if (!S.signedIn || v === "home") return true;
     if (MEET.includes(v)) return can("meetings");
@@ -337,6 +350,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     $("page-title").textContent = TITLES[view] || "Meetings & Agenda";
     $("home-link").hidden = view === "home" || !S.signedIn || !manyPages();
     if (view === "docs" && S.signedIn) docsEnsure();
+    if (view === "calendar" && S.signedIn) calEnsure();
     renderFab();
   }
   addEventListener("hashchange", route);
@@ -347,7 +361,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const a = document.activeElement;
     const keep = a && a.id && (a.tagName === "TEXTAREA" || a.tagName === "INPUT") && !a.closest("#sheet-root")
       ? { id:a.id, s:a.selectionStart, e:a.selectionEnd } : null;
-    renderStatus(); renderCounts(); renderHome(); renderDocs(); renderAgenda(); renderTodos(); renderMeeting(); renderMinutes(); renderTeam(); renderFab();
+    renderStatus(); renderCounts(); renderHome(); renderDocs(); renderCalendar(); renderAgenda(); renderTodos(); renderMeeting(); renderMinutes(); renderTeam(); renderFab();
     if (keep) { const n = $(keep.id); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch {} } }
   }
   function renderStatus() {
@@ -429,8 +443,9 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       tiles.push(tile("#agenda", "Meetings", [nx ? `Next: ${shortDate(nx.date)} at ${niceTime(nx.time)}` : "Agenda, to-dos, and minutes", n ? ` · ${plural(n, "open item")}` : ""].join("")));
     }
     if (can("docs")) tiles.push(tile("#docs", "Documents", "Church files in Google Drive. Open, upload, and send them."));
+    if (can("calendar")) tiles.push(tile("#calendar", "Calendar", "Church events, birthdays for the bulletin, and how to add the calendar to a phone."));
     if (S.isAdmin) tiles.push(tile("#team", "People & access", "Add people and choose which pages each one can open."));
-    if (S.isAdmin) for (const [t, d] of [["Calendar", "Church events, and birthdays for the bulletin"], ["Records", "Edit the spreadsheet tabs from here"], ["Special services", "Plan Easter, Christmas, Communion"], ["Org chart", "Who leads what"]])
+    if (S.isAdmin) for (const [t, d] of [["Records", "Edit the spreadsheet tabs from here"], ["Special services", "Plan Easter, Christmas, Communion"], ["Org chart", "Who leads what"]])
       tiles.push(el("div", {class:"tile soon", "aria-disabled":"true"}, el("b", null, t), el("span", null, d + " · coming soon")));
     box.append(el("div", {style:"display:flex;flex-direction:column;gap:16px"},
       el("p", {class:"lede"}, `Welcome${S.myName ? ", " + S.myName.split(" ")[0] : ""}. Pick what you need.`),
@@ -504,8 +519,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
         el("button", {type:"button", class:"primary", disabled: !!D.uploading, onclick:() => uploadInput.click()}, D.uploading ? `Uploading ${D.uploading}…` : `+ Upload a file to ${d.folder.isRoot ? "this folder" : "“" + d.folder.name + "”"}`),
         el("span", {class:"count"}, "Up to 4 MB.")));
     }
-    if (!manyPages()) wrap.append(el("div", {class:"count", style:"margin-top:10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"},
-      `Signed in as ${S.myName || "you"}`, el("button", {type:"button", class:"link", onclick:() => location.reload()}, "Refresh app"), el("button", {type:"button", class:"link", onclick:signOut}, "Sign out")));
+    if (!manyPages()) wrap.append(signedInLine());
     box.append(wrap);
   }
   // one file picker for the whole page, so a refresh while it's open doesn't lose the choice
@@ -555,6 +569,239 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
         el("label", {for:"snd-note"}, el("span", null, "Message ", el("small", null, "(optional)")), note),
         err, btns(close, "Send"));
     });
+  }
+
+  function signedInLine() {
+    return el("div", {class:"count", style:"margin-top:10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"},
+      `Signed in as ${S.myName || "you"}`, el("button", {type:"button", class:"link", onclick:() => location.reload()}, "Refresh app"), el("button", {type:"button", class:"link", onclick:signOut}, "Sign out"));
+  }
+
+  // ================= Calendar (church events + birthdays, through Google Calendar) =================
+  const PUBLIC_CAL = "https://mtzionhouseofprayer.org/calendar";
+  const ICS = "calendar.google.com/calendar/ical/mtzhop%40gmail.com/public/basic.ics";
+  const C = { tab:"events", events:null, to:"", loading:false, err:"", bdays:null, misfiled:[], bLoading:false, bErr:"", bq:"" };
+  const WEEKDAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  const longDay = (s) => { const d = parseISO(s); return `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`; };
+  async function calLoad() {
+    C.loading = true; C.err = ""; renderCalendar();
+    if (!C.to) C.to = addDays(todayISO(), 90);
+    try { C.events = (await api("cal-list", { from: todayISO(), to: C.to })).events; } catch (x) { C.err = x.message; }
+    C.loading = false; renderCalendar();
+  }
+  async function bdayLoad() {
+    C.bLoading = true; C.bErr = ""; renderCalendar();
+    try { const r = await api("bday-list"); C.bdays = r.birthdays; C.misfiled = r.misfiled || []; } catch (x) { C.bErr = x.message; }
+    C.bLoading = false; renderCalendar();
+  }
+  function calEnsure() {
+    if (C.tab === "events" && !C.events && !C.loading && !C.err) calLoad();
+    if (C.tab === "birthdays" && !C.bdays && !C.bLoading && !C.bErr) bdayLoad();
+  }
+
+  // "Mary Sue Miller | December 11, 1968", "Larry ♥ Marlene Troyer | February 14, 1987", "Drew Miller - December 30, 2021"
+  function parseBday(title) {
+    const m = /^(.+?)\s*[-|,\\]\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*((?:19|20)\d\d))?\s*$/i.exec(String(title || "").trim());
+    if (!m) return { name: String(title || "").trim(), month: null, day: null, year: null };
+    return { name: m[1].trim(), month: "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(m[2].toLowerCase()) / 3, day: +m[3], year: m[4] ? +m[4] : null };
+  }
+  const isCouple = (name) => /♥|&|\band\b/i.test(name);
+  const showName = (name) => name.replace(/\s*♥\s*/g, " & ");
+  const bdayTitle = (name, month, day, year) => `${name.trim().replace(/\s*(?:♥|&)\s*/g, " ♥ ")} | ${MONTHS[month]} ${day}${year ? ", " + year : ""}`;
+
+  function renderCalendar() {
+    const box = $("view-calendar"); box.replaceChildren();
+    if (!S.signedIn || !can("calendar")) return;
+    const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
+    const seg = el("div", {class:"chips seg", role:"group", "aria-label":"Calendar"},
+      [["events", "Events"], ["birthdays", "Birthdays"], ["phones", "On phones"]].map(([k, t]) =>
+        el("button", {type:"button", class:"chip", "aria-pressed": String(C.tab === k), onclick:() => { C.tab = k; calEnsure(); renderCalendar(); }}, t)));
+    wrap.append(seg);
+    if (C.tab === "events") calEventsView(wrap);
+    else if (C.tab === "birthdays") calBdayView(wrap);
+    else calPhonesView(wrap);
+    if (!manyPages()) wrap.append(signedInLine());
+    box.append(wrap);
+  }
+
+  function calEventsView(wrap) {
+    wrap.append(el("p", {class:"lede"}, "Mt Zion Events, the church calendar people add to their phones. What you add here shows up for them within a few hours."),
+      el("button", {type:"button", class:"primary", style:"align-self:flex-start", onclick:() => openEventSheet(null)}, "+ Add an event"));
+    if (C.err) { wrap.append(el("div", {class:"notice"}, C.err, " ", el("button", {type:"button", class:"link", onclick:calLoad}, "Try again"))); return; }
+    if (!C.events) { wrap.append(el("div", {class:"empty"}, "Opening the calendar…")); return; }
+    const evs = C.events;
+    if (!evs.length) wrap.append(el("div", {class:"empty"}, "Nothing on the calendar in the next few months."));
+    let lastMonth = "", list = null;
+    for (const e of evs) {
+      const mk = e.date.slice(0, 7);
+      if (mk !== lastMonth) { lastMonth = mk; const d = parseISO(e.date); wrap.append(el("div", {class:"cal-month"}, `${MONTHS[d.getMonth()]} ${d.getFullYear()}`)); list = el("ul", {class:"evts"}); wrap.append(list); }
+      const d = parseISO(e.date);
+      const when = e.allDay ? "All day" : niceTime(e.time);
+      const multi = e.allDay && e.endDate && e.endDate !== e.date ? ` – ${shortDate(e.endDate)}` : "";
+      list.append(el("li", {class:"evt"},
+        el("span", {class:"when"}, `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()}`, el("br"), el("span", {style:"font-weight:500;color:var(--muted)"}, when)),
+        el("span", {class:"ttl"}, e.title),
+        el("span", {class:"sub"}, [multi ? `Through ${shortDate(e.endDate)}` : null, !e.allDay && e.endTime ? `Until ${niceTime(e.endTime)}` : null, e.location, e.recurring ? "Repeats" : null].filter(Boolean).join(" · ")),
+        el("div", {class:"actions"}, e.recurring ? el("span", {class:"sub"}, "Repeating events are changed in Google Calendar.") : el("button", {type:"button", onclick:() => openEventSheet(e)}, "Edit"))));
+    }
+    if (C.events.length || C.to) wrap.append(el("button", {type:"button", class:"link", style:"align-self:flex-start", disabled:C.loading,
+      onclick:() => { C.to = addDays(C.to, 90); calLoad(); }}, C.loading ? "Loading…" : "Show the next 3 months"));
+  }
+
+  function openEventSheet(e) {
+    openSheet(e ? "Edit event" : "Add an event", (close) => {
+      const v = (x) => x || "";
+      const ti = el("input", {id:"ev-title", value:v(e && e.title), maxlength:"200", placeholder:"e.g. Christmas Caroling", autocomplete:"off"});
+      const dt = el("input", {id:"ev-date", type:"date", value: e ? e.date : todayISO()});
+      const ad = el("input", {id:"ev-allday", type:"checkbox", checked: !!(e && e.allDay)});
+      const st = el("input", {id:"ev-start", type:"time", value: e && !e.allDay ? e.time : "19:00"});
+      const en = el("input", {id:"ev-end", type:"time", value: e && !e.allDay ? e.endTime : "20:00"});
+      const ed = el("input", {id:"ev-enddate", type:"date", value: e && e.allDay && e.endDate !== e.date ? e.endDate : ""});
+      const lo = el("input", {id:"ev-loc", value:v(e && e.location), maxlength:"300", placeholder:"e.g. Church, or an address", autocomplete:"off"});
+      const no = el("textarea", {id:"ev-notes", rows:"3", maxlength:"2000"}); no.value = v(e && e.description);
+      const times = el("div", {class:"row2"}, el("label", {for:"ev-start"}, "Starts", st), el("label", {for:"ev-end"}, "Ends", en));
+      const endDay = el("label", {for:"ev-enddate"}, el("span", null, "Last day ", el("small", null, "(only if it runs more than one day)")), ed);
+      const sync = () => { times.hidden = ad.checked; endDay.hidden = !ad.checked; };
+      ad.addEventListener("change", sync); sync();
+      st.addEventListener("change", () => { if (!e && st.value) { const [h, m] = st.value.split(":").map(Number); en.value = `${String(Math.min(23, h + 1)).padStart(2, "0")}:${String(m).padStart(2, "0")}`; } });
+      const err = el("div", {class:"err", role:"alert"});
+      const del = e ? el("button", {type:"button", class:"danger", style:"align-self:flex-start", onclick:() => confirmSheet("Delete this event?", `“${e.title}” on ${longDay(e.date)} comes off the church calendar, and off everyone's phones.`, "Delete", async () => {
+        await api("cal-delete", { id: e.id }); toast("Event deleted"); calLoad();
+      })}, "Delete event") : null;
+      return form(async () => {
+        if (!ti.value.trim()) { err.textContent = "Give the event a name."; return; }
+        if (!dt.value) { err.textContent = "Pick the date."; return; }
+        if (!ad.checked && en.value && st.value && en.value <= st.value) { err.textContent = "The end time is before the start time."; return; }
+        try {
+          await api("cal-save", { id: e && e.id, title: ti.value.trim(), date: dt.value, allDay: ad.checked, time: st.value, endTime: en.value, endDate: ad.checked ? (ed.value || dt.value) : dt.value, location: lo.value.trim(), description: no.value.trim() });
+          close(); toast(e ? "Event saved" : "Event added"); calLoad();
+        } catch (x) { err.textContent = writeError(x); }
+      },
+        el("label", {for:"ev-title"}, "What", ti),
+        el("label", {for:"ev-date"}, "Date", dt),
+        el("div", {class:"checks"}, el("label", {for:"ev-allday"}, ad, "All day")),
+        times, endDay,
+        el("label", {for:"ev-loc"}, el("span", null, "Where ", el("small", null, "(optional)")), lo),
+        el("label", {for:"ev-notes"}, el("span", null, "Notes ", el("small", null, "(optional, shows on phones)")), no),
+        err, btns(close, e ? "Save" : "Add to calendar"), del);
+    });
+  }
+
+  function calBdayView(wrap) {
+    wrap.append(el("p", {class:"lede"}, "The Mount Zion Birthdays and Anniversaries calendar. It stays private: it's only used to fill in the bulletin each week."),
+      el("button", {type:"button", class:"primary", style:"align-self:flex-start", onclick:() => openBdaySheet(null)}, "+ Add a birthday or anniversary"));
+    if (C.bErr) { wrap.append(el("div", {class:"notice"}, C.bErr, " ", el("button", {type:"button", class:"link", onclick:bdayLoad}, "Try again"))); return; }
+    if (!C.bdays) { wrap.append(el("div", {class:"empty"}, "Opening the birthdays calendar…")); return; }
+    if (C.misfiled.length) {
+      const all = el("button", {type:"button", onclick: async (ev) => {
+        ev.currentTarget.disabled = true; let n = 0;
+        try { for (const m of C.misfiled.slice()) { await moveMisfiled(m, true); n++; } toast(`Moved ${plural(n, "birthday")}`); }
+        catch (x) { toast(x.message); }
+        bdayLoad();
+      }}, `Move all ${C.misfiled.length}`);
+      wrap.append(el("div", {class:"notice", style:"display:flex;flex-direction:column;gap:10px"},
+        el("strong", null, `${plural(C.misfiled.length, "birthday")} ${C.misfiled.length === 1 ? "is" : "are"} on the public Events calendar`),
+        el("span", null, "Anyone who added the church calendar to their phone sees these, with the year born. Moving them puts them on the birthdays calendar instead."),
+        el("ul", {class:"evts"}, C.misfiled.map(m => { const p = parseBday(m.title); return el("li", {class:"evt"},
+          el("span", {class:"when"}, shortDate(m.date)), el("span", {class:"ttl"}, showName(p.name)),
+          el("span", {class:"sub"}, m.title), el("div", {class:"actions"}, el("button", {type:"button", onclick: async (ev) => { ev.currentTarget.disabled = true; try { await moveMisfiled(m); toast("Moved"); } catch (x) { toast(x.message); } bdayLoad(); }}, "Move"))); })),
+        el("div", null, all)));
+    }
+    const q = el("input", {id:"bd-q", type:"search", placeholder:"Search names", value:C.bq, autocomplete:"off"});
+    q.addEventListener("input", () => { C.bq = q.value; const pos = q.selectionStart; renderCalendar(); const n = $("bd-q"); n.focus(); n.setSelectionRange(pos, pos); });
+    wrap.append(q);
+    const term = C.bq.trim().toLowerCase();
+    const rows = C.bdays.map(b => ({ ...b, p: parseBday(b.title) })).filter(b => !term || b.title.toLowerCase().includes(term)).sort((a, b) => a.date.localeCompare(b.date));
+    if (!rows.length) { wrap.append(el("div", {class:"empty"}, term ? "No one by that name." : "No birthdays yet.")); return; }
+    let lastMonth = "", list = null;
+    for (const b of rows) {
+      const mk = b.date.slice(0, 7);
+      if (mk !== lastMonth) { lastMonth = mk; const d = parseISO(b.date); wrap.append(el("div", {class:"cal-month"}, `${MONTHS[d.getMonth()]} ${d.getFullYear()}`)); list = el("ul", {class:"evts"}); wrap.append(list); }
+      const d = parseISO(b.date), couple = isCouple(b.p.name);
+      const yrs = b.p.year ? d.getFullYear() - b.p.year : null;
+      const what = couple ? `Anniversary${yrs ? ` · ${yrs} ${yrs === 1 ? "year" : "years"}` : ""}` : `Birthday${yrs != null ? ` · turns ${yrs}` : ""}`;
+      const off = b.p.month != null && (b.p.month !== d.getMonth() || b.p.day !== d.getDate());
+      list.append(el("li", {class:"evt"},
+        el("span", {class:"when"}, `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()}`),
+        el("span", {class:"ttl"}, showName(b.p.name)),
+        el("span", {class:"sub"}, what),
+        off ? el("span", {class:"flag"}, `The calendar has it on ${shortDate(b.date)}, but the name says ${MONTHS[b.p.month].slice(0, 3)} ${b.p.day}. Tap Edit to fix it.`) : null,
+        el("div", {class:"actions"}, el("button", {type:"button", onclick:() => openBdaySheet(b)}, "Edit"))));
+    }
+  }
+  async function moveMisfiled(m, quiet) {
+    const p = parseBday(m.title), d = parseISO(m.date);
+    const month = p.month ?? d.getMonth(), day = p.day ?? d.getDate();
+    const date = `${p.year || d.getFullYear()}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    await api("bday-move", { id: m.id, title: bdayTitle(p.name, month, day, p.year), date });
+  }
+
+  function openBdaySheet(b) {
+    const p = b ? b.p : { name: "", month: new Date().getMonth(), day: new Date().getDate(), year: null };
+    const occ = b ? parseISO(b.date) : null;
+    let kind = b && isCouple(p.name) ? "anniversary" : "birthday";
+    openSheet(b ? "Edit" : "Add a birthday or anniversary", (close) => {
+      const nm = el("input", {id:"bd-name", value: b ? showName(p.name) : "", maxlength:"120", autocomplete:"off"});
+      const mo = el("select", {id:"bd-month"}, MONTHS.map((m, i) => el("option", {value:String(i)}, m)));
+      mo.value = String(p.month ?? (occ ? occ.getMonth() : 0));
+      const dy = el("input", {id:"bd-day", type:"number", min:"1", max:"31", inputmode:"numeric", value: String(p.day ?? (occ ? occ.getDate() : 1))});
+      const yr = el("input", {id:"bd-year", type:"number", min:"1900", max:String(new Date().getFullYear()), inputmode:"numeric", value: p.year ? String(p.year) : "", placeholder:"Optional"});
+      const nameLabel = el("span");
+      const kinds = el("div", {class:"chips seg", role:"group", "aria-label":"Kind"});
+      const paint = () => {
+        nameLabel.textContent = kind === "birthday" ? "Name" : "Couple";
+        nm.placeholder = kind === "birthday" ? "e.g. Mary Sue Miller" : "e.g. Larry & Marlene Troyer";
+        kinds.replaceChildren(...[["birthday", "Birthday"], ["anniversary", "Anniversary"]].map(([k, t]) =>
+          el("button", {type:"button", class:"chip", "aria-pressed": String(kind === k), onclick:() => { kind = k; paint(); }}, t)));
+      };
+      paint();
+      const err = el("div", {class:"err", role:"alert"});
+      const del = b ? el("button", {type:"button", class:"danger", style:"align-self:flex-start", onclick:() => confirmSheet("Delete this?", `${showName(p.name)} comes off the birthdays calendar for every year.`, "Delete", async () => {
+        await api("bday-delete", { id: b.id }); toast("Deleted"); bdayLoad();
+      })}, "Delete") : null;
+      return form(async () => {
+        const name = nm.value.trim(), m = +mo.value, d = +dy.value, y = yr.value ? +yr.value : null;
+        if (!name) { err.textContent = kind === "birthday" ? "Type the person's name." : "Type the couple's names."; return; }
+        if (kind === "anniversary" && !/&|♥|\band\b/i.test(name)) { err.textContent = "Type both names with & between, e.g. Larry & Marlene Troyer."; return; }
+        if (kind === "birthday" && /&|♥/.test(name)) { err.textContent = "For a birthday, type one person's name."; return; }
+        const check = new Date(y || 2000, m, d);
+        if (!d || check.getMonth() !== m) { err.textContent = `${MONTHS[m]} doesn't have a day ${d || ""}.`; return; }
+        if (y && (y < 1900 || y > new Date().getFullYear())) { err.textContent = "Check the year."; return; }
+        const nameFixed = name.replace(/\s+and\s+/i, " & ");
+        const start = `${y || new Date().getFullYear()}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+        try { await api("bday-save", { id: b && b.id, title: bdayTitle(nameFixed, m, d, y), date: start }); close(); toast("Saved"); bdayLoad(); }
+        catch (x) { err.textContent = writeError(x); }
+      },
+        kinds,
+        el("label", {for:"bd-name"}, nameLabel, nm),
+        el("div", {class:"row3"}, el("label", {for:"bd-month"}, "Month", mo), el("label", {for:"bd-day"}, "Day", dy), el("label", {for:"bd-year"}, el("span", null, kind === "birthday" ? "Year born" : "Year married"), yr)),
+        el("p", {class:"count", style:"margin:0"}, "The year lets the app show the age or the number of years, and it goes in the bulletin."),
+        err, btns(close, "Save"), del);
+    });
+  }
+
+  function calPhonesView(wrap) {
+    const copy = el("button", {type:"button", onclick: async () => {
+      try { if (navigator.share) await navigator.share({ title: "Mt Zion church calendar", text: "Add the Mt Zion church calendar to your phone:", url: PUBLIC_CAL }); else { await navigator.clipboard.writeText(PUBLIC_CAL); toast("Link copied"); } }
+      catch (x) { if (x && x.name !== "AbortError") { try { await navigator.clipboard.writeText(PUBLIC_CAL); toast("Link copied"); } catch { toast(PUBLIC_CAL); } } }
+    }}, navigator.share ? "Share the link" : "Copy the link");
+    wrap.append(
+      el("p", {class:"lede"}, "Anyone can add the church events calendar to their phone. It updates by itself when you add or change an event here. Birthdays are never on it."),
+      el("div", {class:"notice", style:"display:flex;flex-direction:column;gap:8px"},
+        el("strong", null, "Send people this page"),
+        el("a", {href:PUBLIC_CAL, target:"_blank", rel:"noopener", style:"overflow-wrap:anywhere"}, PUBLIC_CAL.replace("https://", "")),
+        el("span", {class:"count"}, "It shows what's coming up and has the buttons below, so they can do it in one tap."),
+        el("div", null, copy)),
+      el("h3", {style:"margin:6px 0 0"}, "iPhone"),
+      el("ol", {class:"steps"},
+        el("li", null, "On the iPhone, tap ", el("a", {href:"webcal://" + ICS}, "Add to iPhone Calendar"), "."),
+        el("li", null, "Tap ", el("strong", null, "Subscribe"), ", then ", el("strong", null, "Done"), "."),
+        el("li", null, "The events show up in the Calendar app as “Mt Zion Events”.")),
+      el("h3", {style:"margin:6px 0 0"}, "Android"),
+      el("ol", {class:"steps"},
+        el("li", null, "On the phone, tap ", el("a", {href:"https://calendar.google.com/calendar/r?cid=mtzhop@gmail.com", target:"_blank", rel:"noopener"}, "Add to Google Calendar"), ", and sign in to Google if it asks."),
+        el("li", null, "Tap ", el("strong", null, "Add"), "."),
+        el("li", null, "In the Google Calendar app, open the menu (☰), then Settings, then “Mt Zion Events”, and make sure ", el("strong", null, "Sync"), " is on.")),
+      el("p", {class:"count", style:"margin:0"}, "New events can take a few hours to appear on phones: Apple and Google check for changes on their own schedule."));
   }
 
   // ================= Agenda (running list) =================

@@ -102,7 +102,7 @@ export const changeUsers = fn => change("users.json", initUsers, fn);
 
 // Pages a person can open. Admins get every page; others get the ones ticked on the Team tab.
 // People added before pages existed were all leadership-team members, so they keep Meetings.
-export const PAGES = ["meetings", "docs"];
+export const PAGES = ["meetings", "docs", "calendar"];
 export const pagesOf = u => u.admin ? PAGES.slice() : (Array.isArray(u.pages) ? u.pages.filter(p => PAGES.includes(p)) : ["meetings"]);
 export const can = (u, page) => pagesOf(u).includes(page);
 // On the leadership team (shows in attendance, roles and name dropdowns). Default yes for older entries.

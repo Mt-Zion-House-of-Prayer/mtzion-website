@@ -140,6 +140,35 @@ export default async (req, context) => {
     }
     if (action === "minutes-original") { need("meetings"); return reply(await script({ kind: "drive-file", fileId: str(body.fileId), root: "minutes" })); }
 
+    // ---------- Calendar (church events + the birthdays calendar, through the Apps Script) ----------
+    if (action.startsWith("cal-") || action.startsWith("bday-")) {
+      need("calendar");
+      const day = v => /^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : "";
+      const time = v => /^\d{1,2}:\d{2}$/.test(v || "") ? v : "";
+      const text = (v, n) => String(v || "").slice(0, n);
+      if (action === "cal-list") {
+        if (!day(body.from) || !day(body.to)) throw new HttpError(400, "Pick dates.");
+        return reply(await script({ kind: "cal-list", from: body.from, to: body.to }));
+      }
+      if (action === "cal-save") {
+        if (!text(body.title, 200).trim()) throw new HttpError(400, "Give the event a name.");
+        if (!day(body.date)) throw new HttpError(400, "Pick the date.");
+        if (!body.allDay && !time(body.time)) throw new HttpError(400, "Pick a start time, or tick All day.");
+        return reply(await script({ kind: "cal-save", id: calId(body.id), title: text(body.title, 200), date: body.date, endDate: day(body.endDate),
+          allDay: !!body.allDay, time: time(body.time), endTime: time(body.endTime), location: text(body.location, 300),
+          description: text(body.description, 2000) }));
+      }
+      if (action === "cal-delete") return reply(await script({ kind: "cal-delete", id: calId(body.id) }));
+      if (action === "bday-list") return reply(await script({ kind: "bday-list" }));
+      if (action === "bday-save" || action === "bday-move") {
+        if (action === "bday-save" && !text(body.title, 200).trim()) throw new HttpError(400, "Type a name.");
+        if (action === "bday-save" && !day(body.date)) throw new HttpError(400, "Pick the date.");
+        return reply(await script({ kind: action, id: calId(body.id), title: text(body.title, 200), date: day(body.date) }));
+      }
+      if (action === "bday-delete") return reply(await script({ kind: "bday-delete", id: calId(body.id) }));
+      throw new HttpError(400, "Unknown action.");
+    }
+
     if (action === "write" || action === "minutes-scan" || action === "minutes-import") need("meetings");
 
     if (action === "minutes-scan") {
@@ -218,6 +247,7 @@ export default async (req, context) => {
 };
 
 const MAX_UPLOAD = 4 * 1024 * 1024;
+const calId = v => String(v || "").replace(/[^A-Za-z0-9_@.-]/g, "").slice(0, 300);
 const str = v => String(v || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 200);
 const origin = req => { const u = new URL(req.url); return u.hostname === "localhost" || u.hostname.endsWith(".netlify.app") ? u.origin : SITE; };
 function email(v) {
