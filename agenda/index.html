@@ -1257,8 +1257,7 @@ details.fold:not([open]){gap:0}
     };
     wrap.append(el("div", { class: "chips", role: "group", "aria-label": "Sort" }, [["office", "By office"], ["ending", "Ending soonest"], ["term", "Shortest term"]].map(([k, t]) =>
       el("button", { type: "button", class: "chip", "aria-pressed": String(OFF_SORT.by === k), onclick: () => { OFF_SORT.by = k; renderRecords(); } }, t)),
-      el("label", { class: "rg-star", style: "margin-left:auto" },
-        el("input", { type: "checkbox", checked: OFF_SORT.hideEmpty, onchange: (e) => { OFF_SORT.hideEmpty = e.target.checked; renderRecords(); } }), `Hide empty seats (${offices.length - filled})`)));
+      el("button", { type: "button", class: "chip", style: "margin-left:auto", "aria-pressed": String(OFF_SORT.hideEmpty), onclick: () => { OFF_SORT.hideEmpty = !OFF_SORT.hideEmpty; renderRecords(); } }, `Hide empty seats (${offices.length - filled})`)));
     // By office keeps the spreadsheet's order; the others put empty seats last and indefinite after dated ones
     let list = offices.filter(s => !(OFF_SORT.hideEmpty && rgVacant(s.occupant)));
     if (OFF_SORT.by !== "office") {
