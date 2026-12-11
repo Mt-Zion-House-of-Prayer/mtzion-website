@@ -133,7 +133,7 @@ Test locally without R2: `AGENDA_LOCAL_DIR=/tmp/agenda ADMIN_PASSWORD=x netlify 
 - Copying a .gs file to paste: use `LANG=en_US.UTF-8 pbcopy < file`. Plain `pbcopy` garbles non-ASCII (the ♥ in Bulletin.gs). Compare a SHA-256 of the editor text with the file before saving.
 
 ### Special services (round 3, Dec 2026)
-- Page key `services` (its own checkbox for staff). Docs live in state as `services/<id>`; `services/template` is the one editable template new services copy from (BASE_TEMPLATE in agenda/index.html when it doesn't exist yet). People with only `services` get just the `services/*` docs from `state` and can write only those.
+- Page key `services` (its own checkbox for staff). Docs live in state as `services/<id>`; `services/template` is the one editable template new services copy from (BASE_TEMPLATE in agenda/index.html when it doesn't exist yet). A service also has `foodContact`: who on leadership passes the food plans on. People with only `services` get just the `services/*` docs from `state` and can write only those.
 - Once a service has a name and date, the server keeps a matching event on the church calendar (effect `svc-cal` in netlify/functions/agenda.mjs; `calEventId` is stored on the doc; deleting the service deletes the event). The event description starts with the line "Special service".
 - Bulletin.gs `fillDates_` (run by the Saturday fill) adds those events in the next 6 weeks to the Dates to Remember box, copying the look of the last entry, and takes off the ones it added (Script Property AUTO_DATES) once they're past or changed. Hand-typed entries are never touched. `previewDates()` shows what it would do without editing.
 

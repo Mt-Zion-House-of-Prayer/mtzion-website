@@ -305,14 +305,14 @@ function applyOp(s, op, me, users, effects) {
 }
 
 // What the calendar event shows; when this changes, the event is updated.
-const svcCalKey = d => JSON.stringify([d.name, d.date, d.time, d.location, d.moderator, d.food, d.foodNote, d.parts]);
+const svcCalKey = d => JSON.stringify([d.name, d.date, d.time, d.location, d.moderator, d.food, d.foodNote, d.foodContact, d.parts]);
 const SVC_MARK = "Special service"; // first line of the event's description; Bulletin.gs looks for it
 function svcCalText(d) {
   const lines = [SVC_MARK];
   if (d.moderator) lines.push(`Moderator: ${d.moderator}`);
   const parts = (d.parts || []).filter(x => x.part);
   if (parts.length) lines.push("", "Order of service:", ...parts.map((x, i) => `${i + 1}. ${x.part}${x.who ? ` - ${x.who}` : ""}`));
-  if (d.food && d.food !== "None") lines.push("", `Food: ${d.food}${d.foodNote ? ` (${d.foodNote})` : ""}`);
+  if (d.food && d.food !== "None") lines.push("", `Food: ${d.food}${d.foodNote ? ` (${d.foodNote})` : ""}`, ...(d.foodContact ? [`Letting the food people know: ${d.foodContact}`] : []));
   return lines.join("\n").slice(0, 2000);
 }
 const addHour = (t, h) => { const m = /^(\d{2}):(\d{2})$/.exec(t || ""); if (!m) return ""; const x = Math.min(23 * 60 + 59, +m[1] * 60 + +m[2] + h * 60); return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`; };
