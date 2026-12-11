@@ -1227,7 +1227,7 @@ details.fold:not([open]){gap:0}
   }
 
   // ----- Offices tab: every seat on Current Offices; change the person, term length or end any time -----
-  const OFF_SORT = { by: "office" };
+  const OFF_SORT = { by: "office", hideEmpty: false };
   const offIndef = (t) => !String(t || "").trim() || /^[-–—]+$/.test(String(t).trim()) || /indef/i.test(t);
   // "6 Month" -> 6, "4 Year" -> 48; indefinite / unknown sorts last
   const offMonths = (t) => { const x = String(t || "").toLowerCase(), y = x.match(/(\d+)\s*y/), m = x.match(/(\d+)\s*m/); return y ? +y[1] * 12 : m ? +m[1] : 1e6; };
@@ -1256,9 +1256,11 @@ details.fold:not([open]){gap:0}
         el("span", { class: "sub" }, [offEnds(s), s.term && !offIndef(s.term) ? `${s.term} term` : ""].filter(Boolean).join(" · ")));
     };
     wrap.append(el("div", { class: "chips", role: "group", "aria-label": "Sort" }, [["office", "By office"], ["ending", "Ending soonest"], ["term", "Shortest term"]].map(([k, t]) =>
-      el("button", { type: "button", class: "chip", "aria-pressed": String(OFF_SORT.by === k), onclick: () => { OFF_SORT.by = k; renderRecords(); } }, t))));
+      el("button", { type: "button", class: "chip", "aria-pressed": String(OFF_SORT.by === k), onclick: () => { OFF_SORT.by = k; renderRecords(); } }, t)),
+      el("label", { class: "rg-star", style: "margin-left:auto" },
+        el("input", { type: "checkbox", checked: OFF_SORT.hideEmpty, onchange: (e) => { OFF_SORT.hideEmpty = e.target.checked; renderRecords(); } }), `Hide empty seats (${offices.length - filled})`)));
     // By office keeps the spreadsheet's order; the others put empty seats last and indefinite after dated ones
-    let list = offices.slice();
+    let list = offices.filter(s => !(OFF_SORT.hideEmpty && rgVacant(s.occupant)));
     if (OFF_SORT.by !== "office") {
       const key = OFF_SORT.by === "ending" ? (s) => rgWhen(s.expires) || 1e9 : (s) => offMonths(s.term);
       list.sort((a, b) => rgVacant(a.occupant) - rgVacant(b.occupant) || key(a) - key(b) || (rgWhen(a.expires) || 1e9) - (rgWhen(b.expires) || 1e9) || a.office.localeCompare(b.office));
