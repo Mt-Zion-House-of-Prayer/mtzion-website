@@ -241,6 +241,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .sched-facts dd{margin:2px 0 0;font-weight:600;color:var(--ink);font-size:15px;overflow-wrap:anywhere}
 .sched-facts dd.struck{text-decoration:line-through;color:var(--muted);font-weight:500}
 .evt.sched .when{grid-row:span 2}
+.rec-tabs{display:flex;flex-wrap:wrap;gap:8px}
+.rec-tabs .chip{flex:none}
 .rg-h{font:400 22px/1.2 var(--display);margin:6px 0 0}
 .rg-seat{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-left:4px solid var(--line)}
 .rg-seat.rg-open{border-left-color:#4a8a5a}
@@ -805,8 +807,10 @@ details.fold:not([open]){gap:0}
     if (!S.signedIn || !can("records")) return;
     const wrap = el("div", { style: "display:flex;flex-direction:column;gap:14px" });
     box.append(wrap);
-    wrap.append(el("div", { class: "chips seg", role: "group", "aria-label": "Records" }, [["sched", "Sunday schedule"], ["people", "Members & attendees"], ["offices", "Offices"], ["reorg", "Reorganization"]].map(([k, t]) =>
-      el("button", { type: "button", class: "chip", "aria-pressed": String(R.tab === k), onclick: () => { R.tab = k; if (k === "people" && !PD.people && !PD.loading) dirLoad(); if ((k === "reorg" || k === "offices") && !RG.data && !RG.loading) rgLoad(); renderRecords(); } }, t))));
+    wrap.append(el("div", { class: "chips rec-tabs", role: "group", "aria-label": "Records" }, [["sched", "Sunday schedule"], ["people", "Members & attendees"], ["offices", "Offices"], ["reorg", "Reorganization"], ["baptism", "Baptisms"], ["dedication", "Baby dedications"]].map(([k, t]) =>
+      el("button", { type: "button", class: "chip", "aria-pressed": String(R.tab === k), onclick: () => { R.tab = k; if (k === "people" && !PD.people && !PD.loading) dirLoad(); if ((k === "reorg" || k === "offices") && !RG.data && !RG.loading) rgLoad(); if ((k === "baptism" || k === "dedication") && !RC[k] && !RC.loading[k]) rcLoad(k); renderRecords(); } }, t))));
+    if (R.tab === "baptism") { wrap.append(el("p", { class: "lede" }, "The Baptism Records tab. Record new baptisms here; they're added to the spreadsheet.")); bapView(wrap); recLogFold(wrap); return; }
+    if (R.tab === "dedication") { wrap.append(el("p", { class: "lede" }, "The Baby Dedication Records tab, by year. Add babies as they're born, then record the date when they're dedicated.")); dedView(wrap); recLogFold(wrap); return; }
     if (R.tab === "offices") {
       wrap.append(el("p", { class: "lede" }, "Every office on the Current Offices tab. Tap one to change who holds it, the term length, or when it ends; it saves straight to the spreadsheet."));
       offView(wrap); recLogFold(wrap); return;
@@ -1277,6 +1281,161 @@ details.fold:not([open]){gap:0}
     });
   }
 
+  // ----- Baptism Records / Baby Dedication Records -----
+  const RC = { baptism: null, dedication: null, err: {}, loading: {} };
+  async function rcLoad(which) {
+    RC.loading[which] = true; RC.err[which] = ""; renderRecords();
+    try { const r = await api("recs-read", { which }); RC[which] = r.rows || []; } catch (x) { RC.err[which] = x.message; }
+    RC.loading[which] = false; renderRecords();
+  }
+  async function rcSave(which, data) {
+    const r = await api("recs-save", { which, ...data });
+    if (r.conflict) { rcLoad(which); throw new Error("That tab was changed in the spreadsheet since it was opened here. Nothing was saved; it's been re-read, so try again."); }
+    return r;
+  }
+  const rcToday = () => { const d = new Date(); return `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`; };
+  function rcEmpty(wrap, which) {
+    if (RC.err[which]) { wrap.append(el("div", { class: "notice" }, RC.err[which], " ", el("button", { type: "button", class: "link", onclick: () => rcLoad(which) }, "Try again"))); return true; }
+    if (!RC[which]) { wrap.append(el("div", { class: "empty" }, "Reading the spreadsheet…")); return true; }
+    return false;
+  }
+  // Baptisms: grouped by date, newest first
+  function bapView(wrap) {
+    if (rcEmpty(wrap, "baptism")) return;
+    const rows = RC.baptism, yes = (m) => /^y/i.test(m || "");
+    const groups = []; for (const r of rows) { let g = groups.find(g => g.date === r.date); if (!g) groups.push(g = { date: r.date, rows: [] }); g.rows.push(r); }
+    wrap.append(el("div", { class: "dir-stats" },
+      el("div", null, el("b", null, String(rows.length)), "baptized"), el("div", null, el("b", null, String(rows.filter(r => yes(r.member)).length)), "became members"), el("div", null, el("b", null, String(groups.length)), "baptism services")));
+    wrap.append(el("div", { style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap" },
+      el("button", { type: "button", class: "primary", onclick: () => openBaptismAdd() }, "+ Record a baptism"),
+      el("button", { type: "button", class: "link", onclick: () => rcLoad("baptism") }, RC.loading.baptism ? "Reading…" : "Re-read the spreadsheet")));
+    for (const g of groups.reverse()) {
+      wrap.append(el("section", { class: "card dir-fam" },
+        el("div", { class: "dir-fh" }, el("h3", null, g.date || "No date"), el("span", { class: "sub" }, `${g.rows.length} baptized`)),
+        el("ul", { class: "dir-list" }, g.rows.map(r => el("li", { class: "dir-p", tabindex: "0", role: "button", onclick: () => openBaptismEdit(r), onkeydown: (e) => { if (e.key === "Enter") openBaptismEdit(r); } },
+          el("span", { class: "nm" }, r.name, yes(r.member) ? el("span", { class: "badge" }, "Became a member") : null),
+          r.member && !yes(r.member) ? el("span", { class: "sub" }, `Became member? ${r.member}`) : null)))));
+    }
+  }
+  const memberSel = (id, cur) => el("select", { id }, ["", "Yes", "No"].concat(cur && !["", "Yes", "No"].includes(cur) ? [cur] : []).map(v => el("option", { value: v, selected: v === (cur || "") ? true : null }, v || "Not yet / don't know")));
+  function openBaptismAdd() {
+    openSheet("Record a baptism", (close) => {
+      const err = el("div", { class: "err", role: "alert" });
+      const date = el("input", { id: "bp-date", value: rcToday(), maxlength: "40" });
+      const names = el("textarea", { id: "bp-names", rows: "4", placeholder: "One name per line" });
+      const mem = memberSel("bp-mem", "");
+      return form(async () => {
+        const list = names.value.split(/\n/).map(x => x.trim()).filter(Boolean);
+        if (!list.length) { err.textContent = "Type at least one name."; return; }
+        try {
+          for (const n of list) await rcSave("baptism", { op: "add", values: { date: date.value.trim(), name: n, member: mem.value } });
+          close(); toast(list.length > 1 ? `${list.length} baptisms added` : "Baptism added"); rcLoad("baptism");
+        } catch (x) { err.textContent = x.message; rcLoad("baptism"); }
+      },
+        el("label", { for: "bp-date" }, "Date", date),
+        el("label", { for: "bp-names" }, "Who was baptized", names, el("span", { class: "count", style: "font-weight:400" }, "Several people baptized the same day? Put each on its own line.")),
+        el("label", { for: "bp-mem" }, "Became a member?", mem),
+        el("p", { class: "sub", style: "margin:0" }, "They're added at the bottom of the Baptism Records tab."),
+        err, el("div", { class: "btns" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, "Add")));
+    });
+  }
+  function openBaptismEdit(r) {
+    openSheet(r.name, (close) => {
+      const err = el("div", { class: "err", role: "alert" });
+      const date = el("input", { id: "bp-date", value: r.date, maxlength: "40" }), name = el("input", { id: "bp-name", value: r.name, maxlength: "200" }), mem = memberSel("bp-mem", r.member);
+      return form(async () => {
+        const changes = {}; for (const [k, inp] of [["date", date], ["name", name], ["member", mem]]) { const to = inp.value.trim(); if (to !== (r[k] || "")) changes[k] = { from: r[k] || "", to }; }
+        if (!Object.keys(changes).length) { close(); return; }
+        if (!name.value.trim()) { err.textContent = "Type the name."; return; }
+        try { await rcSave("baptism", { op: "edit", row: r.row, name: r.name, changes }); close(); toast("Saved"); rcLoad("baptism"); } catch (x) { err.textContent = x.message; }
+      },
+        el("label", { for: "bp-name" }, "Name", name), el("label", { for: "bp-date" }, "Date baptized", date), el("label", { for: "bp-mem" }, "Became a member?", mem), err,
+        el("div", { class: "btns", style: "justify-content:space-between" },
+          el("button", { type: "button", class: "danger", onclick: () => { close(); rcConfirmRemove("baptism", r); } }, "Remove"),
+          el("span", { style: "display:flex;gap:10px" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, "Save"))));
+    });
+  }
+  function rcConfirmRemove(which, r) {
+    openSheet(`Remove ${r.name}?`, (close) => {
+      const err = el("div", { class: "err", role: "alert" });
+      return el("div", { style: "display:flex;flex-direction:column;gap:14px" },
+        el("p", { style: "margin:0" }, `This deletes ${r.name}'s row from the ${which === "dedication" ? "Baby Dedication" : "Baptism"} Records tab. Use it only to fix a mistake. (The spreadsheet's version history still has it.)`),
+        err, el("div", { class: "btns" }, el("button", { type: "button", onclick: close }, "Go back"),
+          el("button", { type: "button", class: "danger", onclick: async () => { try { await rcSave(which, { op: "remove", row: r.row, name: r.name }); close(); toast("Removed"); rcLoad(which); } catch (x) { err.textContent = x.message; } } }, "Remove")));
+    });
+  }
+  // Dedications: babies waiting to be dedicated first, then each year
+  function dedView(wrap) {
+    if (rcEmpty(wrap, "dedication")) return;
+    const rows = RC.dedication, waiting = rows.filter(r => !r.dedicated);
+    const years = [...new Set(rows.map(r => r.year))].sort().reverse();
+    wrap.append(el("div", { class: "dir-stats" },
+      el("div", null, el("b", null, String(rows.length)), "babies"), el("div", null, el("b", null, String(waiting.length)), "waiting to be dedicated")));
+    wrap.append(el("div", { style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap" },
+      el("button", { type: "button", class: "primary", onclick: () => openBabySheet(null) }, "+ Add a baby"),
+      el("button", { type: "button", class: "link", onclick: () => rcLoad("dedication") }, RC.loading.dedication ? "Reading…" : "Re-read the spreadsheet")));
+    const line = (r, box) => el("li", { class: "dir-p", style: box ? "flex-direction:row;align-items:center;gap:10px" : null, tabindex: box ? null : "0", role: box ? null : "button",
+      onclick: box ? null : () => openBabySheet(r), onkeydown: box ? null : (e) => { if (e.key === "Enter") openBabySheet(r); } },
+      box || null,
+      el("span", { style: "display:flex;flex-direction:column;gap:2px" },
+        el("span", { class: "nm" }, r.name, r.dedicated ? el("span", { class: "badge" }, `Dedicated ${r.dedicated}`) : null),
+        el("span", { class: "sub" }, [r.parents, r.born ? (/\d/.test(r.born) ? `Born ${r.born}` : r.born) : ""].filter(Boolean).join(" · "))));
+    if (waiting.length) {
+      const boxes = [];
+      const sec = el("section", { class: "card dir-fam", style: "border-left:4px solid #4a8a5a" },
+        el("div", { class: "dir-fh" }, el("h3", null, "Waiting to be dedicated"), el("span", { class: "sub" }, "Tick the ones dedicated together, then record the date")),
+        el("ul", { class: "dir-list" }, waiting.map(r => { const b = el("input", { type: "checkbox", "aria-label": r.name, style: "width:20px;height:20px;flex:none;accent-color:var(--accent)" }); boxes.push([b, r]); return line(r, el("label", { style: "display:contents" }, b)); })),
+        el("button", { type: "button", class: "primary", style: "align-self:flex-start", onclick: () => { const picked = boxes.filter(([b]) => b.checked).map(([, r]) => r); if (!picked.length) { toast("Tick the babies that were dedicated."); return; } openDedicateSheet(picked); } }, "Record the dedication"));
+      wrap.append(sec);
+    }
+    for (const y of years) {
+      const list = rows.filter(r => r.year === y);
+      wrap.append(el("section", { class: "card dir-fam" }, el("div", { class: "dir-fh" }, el("h3", null, `${y} babies`), el("span", { class: "sub" }, `${list.length}`)),
+        el("ul", { class: "dir-list" }, list.map(r => line(r)))));
+    }
+  }
+  function openDedicateSheet(picked) {
+    openSheet("Record the dedication", (close) => {
+      const err = el("div", { class: "err", role: "alert" }), date = el("input", { id: "dd-date", value: rcToday(), maxlength: "40" });
+      return form(async () => {
+        if (!date.value.trim()) { err.textContent = "Type the date."; return; }
+        try { for (const r of picked) await rcSave("dedication", { op: "edit", row: r.row, name: r.name, changes: { dedicated: { from: "", to: date.value.trim() } } }); close(); toast("Dedication recorded"); rcLoad("dedication"); }
+        catch (x) { err.textContent = x.message; rcLoad("dedication"); }
+      },
+        el("p", { style: "margin:0" }, picked.map(r => r.name).join(", ")),
+        el("label", { for: "dd-date" }, "Dedication date", date), err,
+        el("div", { class: "btns" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, "Save")));
+    });
+  }
+  function openBabySheet(r) {
+    openSheet(r ? r.name : "Add a baby", (close) => {
+      const err = el("div", { class: "err", role: "alert" });
+      const f = {}; for (const [k, ph] of [["name", ""], ["parents", "e.g. Austin & Cherie"], ["born", "e.g. 3/2/2026"], ["dedicated", "Leave blank until dedicated"]]) f[k] = el("input", { id: "bb-" + k, value: r ? r[k] || "" : "", placeholder: ph, maxlength: "200" });
+      const year = el("input", { id: "bb-year", value: String(new Date().getFullYear()), inputmode: "numeric", maxlength: "4", style: "max-width:120px" });
+      if (!r) f.born.addEventListener("change", () => { const m = f.born.value.match(/\b(20\d\d)\b/) || f.born.value.match(/\/(\d\d)$/); if (m) year.value = m[1].length === 2 ? "20" + m[1] : m[1]; });
+      return form(async () => {
+        if (!f.name.value.trim()) { err.textContent = "Type the baby's name."; return; }
+        try {
+          if (r) {
+            const changes = {}; for (const k of ["name", "parents", "born", "dedicated"]) { const to = f[k].value.trim(); if (to !== (r[k] || "")) changes[k] = { from: r[k] || "", to }; }
+            if (!Object.keys(changes).length) { close(); return; }
+            await rcSave("dedication", { op: "edit", row: r.row, name: r.name, changes });
+          } else {
+            if (!/^\d{4}$/.test(year.value.trim())) { err.textContent = "Type the year (like 2026)."; return; }
+            await rcSave("dedication", { op: "add", year: year.value.trim(), values: { name: f.name.value.trim(), parents: f.parents.value.trim(), born: f.born.value.trim(), dedicated: f.dedicated.value.trim() } });
+          }
+          close(); toast("Saved"); rcLoad("dedication");
+        } catch (x) { err.textContent = x.message; }
+      },
+        el("label", { for: "bb-name" }, "Baby's name", f.name), el("label", { for: "bb-parents" }, "Parents", f.parents), el("label", { for: "bb-born" }, "Birth date", f.born),
+        r ? null : el("label", { for: "bb-year" }, "Goes under", el("span", { style: "display:flex;gap:8px;align-items:center" }, year, " Babies")),
+        el("label", { for: "bb-dedicated" }, "Dedication date", f.dedicated), err,
+        el("div", { class: "btns", style: "justify-content:space-between" },
+          r ? el("button", { type: "button", class: "danger", onclick: () => { close(); rcConfirmRemove("dedication", r); } }, "Remove") : el("span"),
+          el("span", { style: "display:flex;gap:10px" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, r ? "Save" : "Add"))));
+    });
+  }
+
   async function recSave(year, date, changes) {
     const r = await api("sched-set", { year, date, changes });
     if (r.conflict) {
@@ -1381,7 +1540,7 @@ details.fold:not([open]){gap:0}
     if (view === "docs" && S.signedIn) docsEnsure();
     if (view === "calendar" && S.signedIn) calEnsure();
     if (view === "org" && S.signedIn) { orgEnsure(); renderOrg(); }
-    if (view === "records" && S.signedIn) { if (R.rows && !R.loading) recLoad(R.year); else recEnsure(); if (R.tab === "people" && !PD.loading) dirLoad(); if ((R.tab === "reorg" || R.tab === "offices") && !RG.loading) rgLoad(); renderRecords(); }   // re-read each visit: meetings write here too
+    if (view === "records" && S.signedIn) { if (R.rows && !R.loading) recLoad(R.year); else recEnsure(); if (R.tab === "people" && !PD.loading) dirLoad(); if ((R.tab === "reorg" || R.tab === "offices") && !RG.loading) rgLoad(); if ((R.tab === "baptism" || R.tab === "dedication") && !RC.loading[R.tab]) rcLoad(R.tab); renderRecords(); }   // re-read each visit: meetings write here too
     document.body.classList.toggle("xwide", view === "org");
     renderFab();
   }

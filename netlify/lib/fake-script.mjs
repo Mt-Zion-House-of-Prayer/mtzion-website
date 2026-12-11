@@ -190,6 +190,7 @@ export async function fakeScript(req) {
   }
   if (k.startsWith("sched-")) return fakeSched(req);
   if (k.startsWith("dir-")) return fakeDir(req);
+  if (k === "recs-read" || k === "recs-save") return fakeRecs(req);
   if (k === "reorg-form") {   // keep what would have gone into the form, for checking
     await fs.writeFile(path.join(base(), "reorg-form.json"), JSON.stringify(req, null, 2));
     return { ok: true, url: "https://docs.google.com/forms/d/FAKE-DRAFT/edit", id: "FAKE-DRAFT" };
@@ -315,4 +316,40 @@ async function fakeDir(req) {
     await save(); return { ok: true };
   }
   return { ok: false, error: "unknown" };
+}
+
+// Baptism / Baby Dedication Records: runs the REAL functions from apps-script/Agenda.gs on a fake sheet
+// (a grid kept in fake-drive/recs-<which>.json), so what's tested here is the code that runs in Google.
+let RECS_FNS = null;
+async function recsFns() {
+  if (RECS_FNS) return RECS_FNS;
+  const src = await fs.readFile(new URL("../../apps-script/Agenda.gs", import.meta.url), "utf8");
+  RECS_FNS = new Function(src + "\nreturn { recsRead_, recsSave_ };")();
+  return RECS_FNS;
+}
+function fakeSheet(grid) {
+  const W = 6, pad = r => { while (r.length < W) r.push(""); return r; };
+  grid.forEach(pad);
+  return {
+    grid,
+    getDataRange: () => ({ getDisplayValues: () => grid.map(r => r.slice()) }),
+    getRange: (r, c) => ({ setValue: v => { while (grid.length < r) grid.push(pad([])); grid[r - 1][c - 1] = String(v).replace(/^'/, ""); }, setFontWeight: () => {} }),
+    insertRowAfter: r => grid.splice(r, 0, pad([])),
+    insertRowBefore: r => grid.splice(r - 1, 0, pad([])),
+    deleteRow: r => grid.splice(r - 1, 1),
+  };
+}
+async function fakeRecs(req) {
+  const which = req.which === "dedication" ? "dedication" : "baptism", file = path.join(base(), `recs-${which}.json`);
+  let grid; try { grid = JSON.parse(await fs.readFile(file, "utf8")); } catch { grid = null; }
+  if (!grid) grid = which === "baptism"
+    ? [["Baptism Date", "Name", "Became Member?"], ["8-2003", "Test Baptized One", "Yes"], ["8-2003", "Test Baptized Two", "Yes"], ["", "", ""],
+       ["9-2014", "Test Baptized Three", ""], ["8/18/2019", "Test Baptized Four", "No"], ["7-9-2023", "Test Baptized Five", ""], ["7-9-2023", "Test Baptized Six", ""]]
+    : [["", ""], ["2023 Babies", "Parents"], ["Test Baby Ann", "Test & Parent", "February 20, 2023", "March 19, 2023"], ["Test Baby Ben", "Test & Parent", "March 26, 2023", ""],
+       ["2025 Babies", "Parents"], ["Test Baby Cal", "Test & Parent", "January 9, 2025", "March 23, 2025"],
+       ["2026 Babies", "Parents"], ["Test Baby Dee", "Test & Parent", "3/2/2026", ""], ["Test Baby Eve", "Test and Parent", "11/27/26", ""]];
+  const f = await recsFns(), sh = fakeSheet(grid);
+  const r = req.kind === "recs-read" ? f.recsRead_(sh, which) : f.recsSave_(sh, req);
+  if (req.kind === "recs-save") await fs.writeFile(file, JSON.stringify(sh.grid));
+  return r;
 }

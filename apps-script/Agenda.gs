@@ -81,6 +81,14 @@ function doPost(e) {
     if (req.kind === 'dir-save') return out_(dirSave_(req));
     if (req.kind === 'reorg-form') return out_(reorgForm_(req));
     if (req.kind === 'offices-set') return out_(officesSet_(req));
+    if (req.kind === 'recs-read' || req.kind === 'recs-save') {
+      const tab = req.which === 'dedication' ? 'Baby Dedication Records' : 'Baptism Records';
+      const sh = schedBook_().getSheetByName(tab);
+      if (!sh) return out_({ ok: false, error: 'There is no "' + tab + '" tab.' });
+      if (req.kind === 'recs-read') return out_(recsRead_(sh, req.which));
+      const lock = LockService.getScriptLock(); lock.waitLock(20000);
+      try { return out_(recsSave_(sh, req)); } finally { lock.releaseLock(); }
+    }
     return out_({ ok: false, error: 'unknown kind' });
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message || err) });
@@ -908,4 +916,100 @@ function officesSet_(req) {
     }
     return { ok: false, conflict: true };
   } finally { lock.releaseLock(); }
+}
+
+// ---------- Baptism Records and Baby Dedication Records ----------
+// Both work on a plain sheet (only getDataRange().getDisplayValues, getRange(r,c).setValue / setFontWeight,
+// insertRowAfter, insertRowBefore, deleteRow), so the website's test stand-in runs this same code on a fake sheet.
+// Baptism Records: header "Baptism Date | Name | Became Member?", one person per row, oldest first.
+// Baby Dedication Records: "<year> Babies | Parents | (birth date) | Dedication" headings; under each, babies:
+// A name, B parents, C birth date (or a note), D dedication date.
+function recsGrid_(sh) { return sh.getDataRange().getDisplayValues().map(function (r) { return r.map(function (x) { return String(x == null ? '' : x).replace(/\s+/g, ' ').trim(); }); }); }
+function recsBapHead_(v) {
+  for (let r = 0; r < Math.min(10, v.length); r++) {
+    const low = v[r].map(function (x) { return x.toLowerCase(); });
+    const d = low.indexOf('baptism date'), n = low.indexOf('name');
+    if (d >= 0 && n >= 0) return { hr: r, date: d, name: n, member: low.findIndex(function (x) { return /member/.test(x); }) };
+  }
+  throw new Error('The Baptism Records tab has no "Baptism Date" / "Name" heading.');
+}
+function recsYear_(a) { const m = /^(\d{4})\s+babies$/i.exec(a || ''); return m ? m[1] : ''; }
+function recsRead_(sh, which) {
+  const v = recsGrid_(sh), rows = [];
+  if (which === 'dedication') {
+    let year = '';
+    for (let r = 0; r < v.length; r++) {
+      const y = recsYear_(v[r][0]); if (y) { year = y; continue; }
+      if (!year || !v[r][0]) continue;
+      rows.push({ row: r + 1, year: year, name: v[r][0], parents: v[r][1] || '', born: v[r][2] || '', dedicated: v[r][3] || '' });
+    }
+    return { ok: true, rows: rows };
+  }
+  const h = recsBapHead_(v);
+  for (let r = h.hr + 1; r < v.length; r++) {
+    if (!v[r][h.name]) continue;
+    rows.push({ row: r + 1, date: v[r][h.date] || '', name: v[r][h.name], member: h.member >= 0 ? v[r][h.member] || '' : '' });
+  }
+  return { ok: true, rows: rows };
+}
+function recsText_(t) { t = String(t == null ? '' : t).replace(/\s+/g, ' ').trim().slice(0, 300); return /^[=+\-@]/.test(t) || /^[\d\s\/.\-:,()]+$/.test(t) ? "'" + t : t; }
+// req: {which, op:'add'|'edit'|'remove', row, name (the name now on that row, to catch sheet edits),
+//       values / changes:{key:{from,to}}}. Returns {ok, conflict}.
+function recsSave_(sh, req) {
+  const v = recsGrid_(sh), clean = function (x) { return String(x == null ? '' : x).replace(/\s+/g, ' ').trim(); };
+  const ded = req.which === 'dedication';
+  const cols = ded ? { name: 0, parents: 1, born: 2, dedicated: 3 } : (function () { const h = recsBapHead_(v); return { date: h.date, name: h.name, member: h.member }; })();
+  const check = function () { const r = v[req.row - 1]; return !!(r && r[cols.name] === clean(req.name)); };
+  if (req.op === 'edit') {
+    if (!check()) return { ok: false, conflict: true };
+    const ch = req.changes || {}, changed = [];
+    for (const k in ch) {
+      if (!(k in cols) || cols[k] < 0) continue;
+      if (clean(v[req.row - 1][cols[k]]) !== clean(ch[k].from)) return { ok: false, conflict: true };
+    }
+    for (const k in ch) {
+      if (!(k in cols) || cols[k] < 0) continue;
+      sh.getRange(req.row, cols[k] + 1).setValue(recsText_(ch[k].to)); changed.push({ key: k, before: clean(ch[k].from), after: clean(ch[k].to) });
+    }
+    return { ok: true, changed: changed };
+  }
+  if (req.op === 'remove') {
+    if (!check()) return { ok: false, conflict: true };
+    sh.deleteRow(req.row);
+    return { ok: true };
+  }
+  if (req.op !== 'add') return { ok: false, error: 'Unknown change.' };
+  const vals = req.values || {};
+  const put = function (row) { for (const k in cols) if (cols[k] >= 0 && vals[k]) sh.getRange(row, cols[k] + 1).setValue(recsText_(vals[k])); };
+  let last = v.length; while (last > 0 && !v[last - 1].some(function (x) { return x; })) last--;   // last row with anything in it
+  if (!ded) {   // baptisms go at the bottom, after the last one
+    const at = Math.max(last, recsBapHead_(v).hr + 1);
+    sh.insertRowAfter(at); put(at + 1);
+    return { ok: true, row: at + 1 };
+  }
+  // dedications: under "<year> Babies", after that year's last baby; a new year heading goes in order
+  const year = String(req.year || '').match(/^\d{4}$/) ? String(req.year) : '';
+  if (!year) return { ok: false, error: 'Pick the year.' };
+  let head = -1, after = -1, nextYearRow = -1;
+  for (let r = 0; r < v.length; r++) {
+    const y = recsYear_(v[r][0]);
+    if (y === year) head = r;
+    else if (y && head >= 0 && after < 0) after = r;                 // the next heading ends our section
+    if (y && +y > +year && nextYearRow < 0) nextYearRow = r;
+  }
+  if (head >= 0) {
+    let end = (after >= 0 ? after : v.length) - 1;
+    while (end > head && !v[end][0]) end--;                            // skip blank rows at the end of the section
+    sh.insertRowAfter(end + 1); put(end + 2);
+    return { ok: true, row: end + 2 };
+  }
+  // no heading for that year yet: add "<year> Babies | Parents" before the next year's heading, or at the bottom
+  let at;
+  if (nextYearRow >= 0) { sh.insertRowBefore(nextYearRow + 1); sh.insertRowBefore(nextYearRow + 1); at = nextYearRow + 1; }
+  else { sh.insertRowAfter(Math.max(last, 1)); sh.insertRowAfter(Math.max(last, 1)); at = Math.max(last, 1) + 1; }
+  sh.getRange(at, 1).setValue(year + ' Babies'); sh.getRange(at, 2).setValue('Parents');
+  try { sh.getRange(at, 1, 1, 4).setFontWeight('bold'); } catch (e) {}
+  put(at + 1);
+  try { sh.getRange(at + 1, 1, 1, 4).setFontWeight('normal'); } catch (e) {}
+  return { ok: true, row: at + 1 };
 }

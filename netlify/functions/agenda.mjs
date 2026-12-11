@@ -283,6 +283,35 @@ export default async (req, context) => {
       throw new HttpError(400, "Unknown action.");
     }
 
+    // Baptism Records / Baby Dedication Records tabs
+    if (action === "recs-read" || action === "recs-save") {
+      need("records");
+      const which = body.which === "dedication" ? "dedication" : "baptism";
+      if (action === "recs-read") return reply(await script({ kind: "recs-read", which }));
+      const KEYS = which === "dedication" ? ["name", "parents", "born", "dedicated"] : ["date", "name", "member"];
+      const t = v => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+      const row = v => Number.isInteger(v) && v > 0 && v < 5000 ? v : 0;
+      const op = String(body.op || ""), req = { kind: "recs-save", which, op };
+      if (op === "edit") {
+        req.row = row(body.row); req.name = t(body.name); req.changes = {};
+        for (const k of KEYS) if (body.changes && body.changes[k]) req.changes[k] = { from: t(body.changes[k].from), to: t(body.changes[k].to) };
+        if (!req.row || !Object.keys(req.changes).length) return reply({ ok: true, changed: [] });
+      } else if (op === "add") {
+        req.values = Object.fromEntries(KEYS.map(k => [k, t(body.values && body.values[k])]));
+        if (!req.values.name) throw new HttpError(400, "Type the name.");
+        if (which === "dedication") { req.year = /^\d{4}$/.test(String(body.year)) ? String(body.year) : ""; if (!req.year) throw new HttpError(400, "Pick the year."); }
+      } else if (op === "remove") { req.row = row(body.row); req.name = t(body.name); if (!req.row) throw new HttpError(400, "Pick the record."); }
+      else throw new HttpError(400, "Unknown action.");
+      if (!scriptReady()) throw new HttpError(503, "The church Google connection isn't set up yet.");
+      const r = await callScript(req);
+      if (r && r.conflict) return reply({ ok: false, conflict: true });
+      if (!r || !r.ok) throw new HttpError(r?.error ? 400 : 502, r?.error || "Google didn't answer. Try again.");
+      const who = op === "add" ? req.values.name : req.name, tab = which === "dedication" ? "Baby Dedications" : "Baptisms";
+      const what = op === "add" ? "added" : op === "remove" ? "removed" : (r.changed || []).map(c => `${c.key}: ${c.before || "(blank)"} → ${c.after || "(blank)"}`).join("; ");
+      if (op !== "edit" || (r.changed || []).length) await logSchedule(me.name, tab, [{ dir: true, date: "", col: who, before: "", after: what }]);
+      return reply(r);
+    }
+
     // The people directory: the "Attendee/Member List" tab (families end at a thick border under the name).
     if (action === "dir-read" || action === "dir-save") {
       need("records");
