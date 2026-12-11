@@ -323,18 +323,20 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 
   // Pages a person can open (admins: all). The Team tab lives with Meetings.
   const can = (p) => S.isAdmin || S.pages.includes(p);
-  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents", calendar: "Calendar" };
+  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents", calendar: "Calendar events", birthdays: "Birthdays & anniversaries" };
+  const canCal = () => can("calendar") || can("birthdays");   // both live on the Calendar screen
 
   // ================= routing =================
   const VIEWS = ["home","docs","calendar","agenda","todos","meeting","minutes","team"];
   const MEET = ["agenda","todos","meeting","minutes","team"];
   const TITLES = { home: "Admin", docs: "Documents", calendar: "Calendar" };
   let view = "agenda";
-  const manyPages = () => S.isAdmin || Object.keys(PAGE_LABELS).filter(can).length > 1;
-  function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("meetings") ? "agenda" : Object.keys(PAGE_LABELS).find(can) || "agenda"; }
+  const manyPages = () => S.isAdmin || ["meetings", "docs", "cal"].filter(p => p === "cal" ? canCal() : can(p)).length > 1;
+  function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("meetings") ? "agenda" : can("docs") ? "docs" : canCal() ? "calendar" : "agenda"; }
   function allowed(v) {
     if (!S.signedIn || v === "home") return true;
     if (MEET.includes(v)) return can("meetings");
+    if (v === "calendar") return canCal();
     return can(v);
   }
   function route() {
@@ -443,7 +445,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       tiles.push(tile("#agenda", "Meetings", [nx ? `Next: ${shortDate(nx.date)} at ${niceTime(nx.time)}` : "Agenda, to-dos, and minutes", n ? ` · ${plural(n, "open item")}` : ""].join("")));
     }
     if (can("docs")) tiles.push(tile("#docs", "Documents", "Church files in Google Drive. Open, upload, and send them."));
-    if (can("calendar")) tiles.push(tile("#calendar", "Calendar", "Church events, birthdays for the bulletin, and how to add the calendar to a phone."));
+    if (canCal()) tiles.push(tile("#calendar", "Calendar", [can("calendar") ? "Church events, and how to add them to a phone" : null, can("birthdays") ? "birthdays for the bulletin" : null].filter(Boolean).join(", ").replace(/^b/, "B") + "."));
     if (S.isAdmin) tiles.push(tile("#team", "People & access", "Add people and choose which pages each one can open."));
     if (S.isAdmin) for (const [t, d] of [["Records", "Edit the spreadsheet tabs from here"], ["Special services", "Plan Easter, Christmas, Communion"], ["Org chart", "Who leads what"]])
       tiles.push(el("div", {class:"tile soon", "aria-disabled":"true"}, el("b", null, t), el("span", null, d + " · coming soon")));
@@ -593,7 +595,12 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     try { const r = await api("bday-list"); C.bdays = r.birthdays; C.misfiled = r.misfiled || []; } catch (x) { C.bErr = x.message; }
     C.bLoading = false; renderCalendar();
   }
+  function calFixTab() {
+    if (C.tab !== "birthdays" && !can("calendar")) C.tab = "birthdays";
+    if (C.tab === "birthdays" && !can("birthdays")) C.tab = "events";
+  }
   function calEnsure() {
+    calFixTab();
     if (C.tab === "events" && !C.events && !C.loading && !C.err) calLoad();
     if (C.tab === "birthdays" && !C.bdays && !C.bLoading && !C.bErr) bdayLoad();
   }
@@ -610,10 +617,12 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 
   function renderCalendar() {
     const box = $("view-calendar"); box.replaceChildren();
-    if (!S.signedIn || !can("calendar")) return;
+    if (!S.signedIn || !canCal()) return;
+    calFixTab();
     const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
-    const seg = el("div", {class:"chips seg", role:"group", "aria-label":"Calendar"},
-      [["events", "Events"], ["birthdays", "Birthdays"], ["phones", "On phones"]].map(([k, t]) =>
+    const tabs = [can("calendar") ? ["events", "Events"] : null, can("birthdays") ? ["birthdays", "Birthdays"] : null, can("calendar") ? ["phones", "On phones"] : null].filter(Boolean);
+    const seg = tabs.length < 2 ? el("span") : el("div", {class:"chips seg", role:"group", "aria-label":"Calendar"},
+      tabs.map(([k, t]) =>
         el("button", {type:"button", class:"chip", "aria-pressed": String(C.tab === k), onclick:() => { C.tab = k; calEnsure(); renderCalendar(); }}, t)));
     wrap.append(seg);
     if (C.tab === "events") calEventsView(wrap);
@@ -687,7 +696,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   }
 
   function calBdayView(wrap) {
-    wrap.append(el("p", {class:"lede"}, "The Mount Zion Birthdays and Anniversaries calendar. It stays private: it's only used to fill in the bulletin each week."),
+    wrap.append(el("p", {class:"lede"}, "The Mount Zion Birthdays and Anniversaries calendar. It's private: only people with the Birthdays page see it, and it's used to fill in the bulletin each week. It's never on the website or on phones."),
       el("button", {type:"button", class:"primary", style:"align-self:flex-start", onclick:() => openBdaySheet(null)}, "+ Add a birthday or anniversary"));
     if (C.bErr) { wrap.append(el("div", {class:"notice"}, C.bErr, " ", el("button", {type:"button", class:"link", onclick:bdayLoad}, "Try again"))); return; }
     if (!C.bdays) { wrap.append(el("div", {class:"empty"}, "Opening the birthdays calendar…")); return; }

@@ -131,11 +131,11 @@ Test locally without R2: `AGENDA_LOCAL_DIR=/tmp/agenda ADMIN_PASSWORD=x netlify 
 - After changing Agenda.gs: paste it into the "Mt Zion Agenda" project (mtzhop), then Deploy › Manage deployments › edit › New version. The URL stays the same. **The website uses the deployment listed as "Untitled"** (ID starts `AKfycbxfr8Wt`, matching `AGENDA_SCRIPT_URL`), not the one described "Admin portal…"; after making a new version, edit "Untitled" and pick that version too.
 
 ### Calendar page (round 2, Dec 2026)
-- `#calendar` page (page key `calendar`). Events = mtzhop's main calendar "Mt Zion Events" (public; ICS `calendar.google.com/calendar/ical/mtzhop%40gmail.com/public/basic.ics`). Birthdays = "Mount Zion Birthdays and Anniversaries" (owned by mtzhop, private, also shared read-only with two members), found by name in both scripts.
+- `#calendar` screen. Two separate page keys: `calendar` (events + phone help) and `birthdays` (the private birthdays tab; the server checks it on every `bday-*` action). Events = mtzhop's main calendar "Mt Zion Events" (public; ICS `calendar.google.com/calendar/ical/mtzhop%40gmail.com/public/basic.ics`). Birthdays = "Mount Zion Birthdays and Anniversaries" (owned by mtzhop, private, also shared read-only with two members), found by name in both scripts.
 - Birthday entries are all-day events repeating yearly, titled `Name | Month D, YYYY` (couples `A ♥ B Last | ...`). The app flags entries whose calendar day doesn't match the title, and all-day events on the PUBLIC events calendar that look like birthdays ("Name - Month D, YYYY"), with a Move button (`bday-move`).
 - Agenda.gs kinds: `cal-list`, `cal-save`, `cal-delete` (non-repeating events only), `bday-list`, `bday-save` (a new day of the year deletes and recreates the series), `bday-delete`, `bday-move`.
 - Bulletin.gs `fillBulletinFromSheet` also rewrites the lines under "BIRTHDAYS & ANNIVERSARIES" on the right side (♥ becomes &). Week = Sun-Sat BEFORE the bulletin's Sunday (Script property `BIRTHDAY_WEEK` = `after` flips it). `previewBirthdays()` shows the lines without touching the Doc.
-- Public page `/calendar` (calendar.html, not in the nav menu): subscribe buttons + an embedded Google agenda.
+- Public page `/calendar` (calendar.html, in the site menu after Bulletins): subscribe buttons + an embedded Google agenda.
 - Local testing: the stand-in keeps calendars in `<AGENDA_FAKE_DRIVE>/calendars.json`.
 
 ## Podcast

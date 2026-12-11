@@ -142,7 +142,7 @@ export default async (req, context) => {
 
     // ---------- Calendar (church events + the birthdays calendar, through the Apps Script) ----------
     if (action.startsWith("cal-") || action.startsWith("bday-")) {
-      need("calendar");
+      need(action.startsWith("bday-") ? "birthdays" : "calendar");   // birthdays are their own, private page
       const day = v => /^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : "";
       const time = v => /^\d{1,2}:\d{2}$/.test(v || "") ? v : "";
       const text = (v, n) => String(v || "").slice(0, n);
