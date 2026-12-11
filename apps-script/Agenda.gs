@@ -557,14 +557,20 @@ function orgDutiesSet_(req) {
       const d = clean(line).replace(/^[-*•]\s*/, '').replace(/^\d+[.)]\s*/, '');
       if (d) before.push(d);
     });
-    const used = Math.max(0, v.length - hr - 1);
-    const rows = Math.max(used, duties.length);
+    // Duties start where the tab's duties start (it leaves a blank row under the headers): the first
+    // row below the header with anything in it, in any column. Only rows this column uses are written.
+    let start = hr + 1;
+    while (start < v.length && !v[start].some(function (x) { return clean(x); })) start++;
+    if (start >= v.length) start = hr + 2;   // empty tab: keep one blank row under the header
+    let lastUsed = start - 1;
+    for (let r = start; r < v.length; r++) if (clean((v[r] || [])[col])) lastUsed = r;
+    const rows = Math.max(lastUsed - start + 1, duties.length);
     if (rows > 0) {
-      const need = hr + 1 + rows;
+      const need = start + rows;
       if (sh.getMaxRows() < need) sh.insertRowsAfter(sh.getMaxRows(), need - sh.getMaxRows());
       const vals = [];
       for (let i = 0; i < rows; i++) vals.push([i < duties.length ? '- ' + duties[i] : '']);
-      sh.getRange(hr + 2, col + 1, rows, 1).setValues(vals);
+      sh.getRange(start + 1, col + 1, rows, 1).setValues(vals);
     }
     return { ok: true, heading: heading, office: heading.split(/\s+-\s+/)[0], before: before, duties: duties };
   } finally { lock.releaseLock(); }
