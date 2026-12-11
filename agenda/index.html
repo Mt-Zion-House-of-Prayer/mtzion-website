@@ -249,6 +249,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .sgrid td{border:1px solid var(--line);padding:6px 8px;min-width:80px;max-width:260px;white-space:pre-wrap;vertical-align:top;cursor:pointer;color:var(--ink)}
 .sgrid td:hover,.sgrid td:focus{background:var(--accent-soft);outline:none}
 .sgrid tr.hdr td{font-weight:700}
+.sgrid tr.pre td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px;color:var(--muted);font-size:13px}
 .flag{font-size:13px;color:#8a4b00}
 .steps{margin:6px 0 0;padding-left:20px;font-size:15px}.steps li{margin:4px 0}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -848,7 +849,8 @@ details.fold:not([open]){gap:0}
   function recGridShape(cells) {
     let lastR = cells.length - 1; while (lastR > 0 && !(cells[lastR] || []).some(Boolean)) lastR--;
     let lastC = 0; cells.slice(0, lastR + 1).forEach(r => r.forEach((v, c) => { if (v) lastC = Math.max(lastC, c); }));
-    const hr = Math.max(0, cells.findIndex(r => (r || []).filter(Boolean).length >= 2));
+    let hr = 0, best = 0;   // the heading row: the fullest row near the top (notes and counts can sit above it)
+    cells.slice(0, 8).forEach((r, i) => { const n = (r || []).filter(Boolean).length; if (n > best) { best = n; hr = i; } });
     return { lastR, lastC, hr, colName: (c) => ((cells[hr] || [])[c] || "") || "Column " + colLetter(c) };
   }
   function recGridView(wrap) {
@@ -869,7 +871,7 @@ details.fold:not([open]){gap:0}
     for (let r = 0; r <= sh.lastR; r++) {
       const row = cells[r] || [];
       const text = row.join(" ").toLowerCase();
-      body.push(el("tr", { class: r === sh.hr ? "hdr" : null, "data-text": text, hidden: q && r !== sh.hr && !text.includes(q) ? true : null }, el("th", { class: "rn" }, String(r + 1)),
+      body.push(el("tr", { class: r === sh.hr ? "hdr" : r < sh.hr ? "pre" : null, "data-text": text, hidden: q && r !== sh.hr && !text.includes(q) ? true : null }, el("th", { class: "rn" }, String(r + 1)),
         Array.from({ length: sh.lastC + 1 }, (_, c) => el("td", { tabindex: "0", role: "button", "aria-label": `${colLetter(c)}${r + 1}: ${row[c] || "blank"}`,
           onclick: () => openCellSheet(tab, r, c), onkeydown: (e) => { if (e.key === "Enter") openCellSheet(tab, r, c); } }, row[c] || ""))));
     }
@@ -877,8 +879,10 @@ details.fold:not([open]){gap:0}
     none.hidden = !q || body.some(tr => !tr.hidden && !tr.classList.contains("hdr"));
     wrap.append(box, none);
   }
-  async function recGridSave(tab, changes, label) {
-    const r = await api("tab-set", { tab, changes, label });
+  async function recGridSave(tab, changes, label, insertAfter) {
+    const extra = insertAfter != null ? { insertAfter, anchor: (R.grid.cells[insertAfter] || []).join("\t") } : {};
+    const r = await api("tab-set", { tab, changes, label, ...extra });
+    if (!r.conflict && insertAfter != null && R.grid && R.grid.tab === tab) R.grid.cells.splice(insertAfter + 1, 0, []);
     if (r.conflict) { recGridLoad(tab); throw new Error("Someone changed this in the spreadsheet since it was opened here. Nothing was saved; it's been reloaded, so try again."); }
     if (R.grid && R.grid.tab === tab) for (const ch of r.changed || []) { const g = R.grid.cells; while (g.length <= ch.r) g.push([]); g[ch.r][ch.c] = ch.after; }
     if (R.log) recLoadLog();
@@ -898,21 +902,24 @@ details.fold:not([open]){gap:0}
         catch (x) { err.textContent = x.message; }
       },
         el("p", { class: "count", style: "margin:0" }, r === sh.hr ? "This is the heading row." : [sh.colName(c), who ? `row of ${who}` : `row ${r + 1}`].join(" · ")),
-        el("label", { for: "rc-val" }, "Cell", inp), err, btns(close, "Save"));
+        el("label", { for: "rc-val" }, "Cell", inp), err,
+        el("div", { class: "btns", style: "justify-content:space-between" },
+          r >= sh.hr ? el("button", { type: "button", onclick: () => { close(); openRowSheet(tab, r); } }, "Add a row below") : el("span"),
+          el("span", { style: "display:flex;gap:10px" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, "Save"))));
     });
   }
-  function openRowSheet(tab) {
-    const cells = R.grid.cells, sh = recGridShape(cells), at = sh.lastR + 1;
-    openSheet(`Add a row to ${tab}`, (close) => {
+  function openRowSheet(tab, below) {
+    const cells = R.grid.cells, sh = recGridShape(cells), at = below != null ? below + 1 : sh.lastR + 1;
+    openSheet(below != null ? `Add a row below row ${below + 1}` : `Add a row to ${tab}`, (close) => {
       const err = el("div", { class: "err", role: "alert" });
       const ins = Array.from({ length: sh.lastC + 1 }, (_, c) => el("input", { id: "rr-" + c, maxlength: "1000", autocomplete: "off" }));
       return form(async () => {
         const changes = ins.map((i, c) => ({ r: at, c, from: "", to: i.value.trim() })).filter(x => x.to);
         if (!changes.length) { err.textContent = "Fill in at least one box."; return; }
-        try { await recGridSave(tab, changes, "new row"); close(); toast(`Added as row ${at + 1}`); renderRecords(); }
+        try { await recGridSave(tab, changes, "new row", below != null ? below : undefined); close(); toast(`Added as row ${at + 1}`); renderRecords(); }
         catch (x) { err.textContent = x.message; }
       },
-        el("p", { class: "count", style: "margin:0" }, `It goes in row ${at + 1}, after the last row that has anything in it.`),
+        el("p", { class: "count", style: "margin:0" }, below != null ? `A new row is put in right below row ${below + 1}${(cells[below] || []).find(Boolean) ? ` (${(cells[below] || []).find(Boolean)})` : ""}, with the same borders. The rows under it move down one.` : `It goes in row ${at + 1}, after the last row that has anything in it. To put someone with their family, tap a box in the row above where they go and choose “Add a row below”.`),
         ...ins.map((i, c) => el("label", { for: "rr-" + c }, sh.colName(c), i)), err, btns(close, "Add"));
     });
   }

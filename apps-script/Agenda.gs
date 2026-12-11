@@ -730,11 +730,20 @@ function tabRead_(req) {
   return { ok: true, tab: req.tab, cells: cells };
 }
 // changes: [{r, c (0-based), from: what the app showed, to}]. Written only if every cell still holds `from`.
+// insertAfter (0-based row) + anchor (that row's text, as the app showed it): first adds a blank row right
+// below that row (same formatting and borders), so a new person can go in with their family.
 function tabSet_(req) {
   const sh = recordTab_(req.tab);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
+    if (req.insertAfter != null) {
+      const at = Math.floor(+req.insertAfter);
+      if (!(at >= 0 && at < sh.getMaxRows())) return { ok: false, error: 'bad row' };
+      const here = sh.getRange(at + 1, 1, 1, Math.max(1, sh.getLastColumn())).getDisplayValues()[0].map(function (v) { return String(v).trim(); }).join('\t').replace(/\t+$/, '');
+      if (here !== String(req.anchor || '').replace(/\t+$/, '')) return { ok: false, conflict: true, conflicts: [{ r: at, c: 0, now: here }] };
+      sh.insertRowAfter(at + 1);
+    }
     const changes = (req.changes || []).slice(0, 40).filter(function (ch) { return ch.r >= 0 && ch.c >= 0 && ch.r < 5000 && ch.c < 60; });
     const maxR = Math.max.apply(null, [1].concat(changes.map(function (ch) { return ch.r + 1; })));
     const maxC = Math.max.apply(null, [1].concat(changes.map(function (ch) { return ch.c + 1; })));

@@ -203,7 +203,8 @@ export default async (req, context) => {
         .filter(c => c.r >= 0 && c.c >= 0 && c.r < 5000 && c.c < 60);
       if (!changes.length) return reply({ ok: true, changed: [] });
       if (!scriptReady()) throw new HttpError(503, "The church Google connection isn't set up yet.");
-      const r = await callScript({ kind: "tab-set", tab, changes });
+      const ins = Number.isInteger(body.insertAfter) && body.insertAfter >= 0 && body.insertAfter < 5000 ? { insertAfter: body.insertAfter, anchor: String(body.anchor || "").slice(0, 5000) } : {};
+      const r = await callScript({ kind: "tab-set", tab, changes, ...ins });
       if (r && r.conflict) return reply({ ok: false, conflict: true, conflicts: r.conflicts });
       if (!r || !r.ok) throw new HttpError(502, `Google said: ${r?.error || "no answer"}. Try again.`);
       const A1 = (rr, cc) => { let s = "", n = cc + 1; while (n) { s = String.fromCharCode(65 + (n - 1) % 26) + s; n = Math.floor((n - 1) / 26); } return s + (rr + 1); };
