@@ -241,6 +241,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .sched-facts dd{margin:2px 0 0;font-weight:600;color:var(--ink);font-size:15px;overflow-wrap:anywhere}
 .sched-facts dd.struck{text-decoration:line-through;color:var(--muted);font-weight:500}
 .evt.sched .when{grid-row:span 2}
+.off-o{color:var(--muted);font-weight:600}
+.off-o::after{content:" ·"}
 .rec-tabs{display:flex;flex-wrap:wrap;gap:8px}
 .rec-tabs .chip{flex:none}
 .rg-h{font:400 22px/1.2 var(--display);margin:6px 0 0}
@@ -1244,25 +1246,24 @@ details.fold:not([open]){gap:0}
         oninput: (e) => { const t = e.target.value.toLowerCase(); for (const n of results.querySelectorAll("[data-text]")) n.hidden = !!t && !n.dataset.text.includes(t); } }),
       el("button", { type: "button", class: "link", onclick: () => rgLoad(true) }, RG.loading ? "Reading…" : "Re-read the spreadsheet")));
     const now = new Date(), nowN = now.getFullYear() * 100 + now.getMonth() + 1;
-    const seatLine = (s, showOffice) => {
+    // one compact line per seat: office, then who holds it; term info underneath
+    const seatLine = (s) => {
       const open = rgVacant(s.occupant), w = rgWhen(s.expires), past = w && w < nowN;
       return el("li", { class: "dir-p", tabindex: "0", role: "button", "data-text": (s.office + " " + s.occupant).toLowerCase(), onclick: () => openOfficeSheet(s), onkeydown: (e) => { if (e.key === "Enter") openOfficeSheet(s); } },
-        el("span", { class: "nm", style: open ? "color:var(--muted);font-weight:400" : null }, open ? (s.occupant || "Empty") : s.occupant,
+        el("span", { class: "nm" }, el("span", { class: "off-o" }, s.office),
+          el("span", { style: open ? "color:var(--muted);font-weight:400" : null }, open ? (s.occupant || "Empty") : s.occupant),
           past ? el("span", { class: "badge" }, "Term ended") : null),
-        el("span", { class: "sub" }, [showOffice ? s.office : "", offEnds(s), s.term && !offIndef(s.term) ? `${s.term} term` : ""].filter(Boolean).join(" · ")));
+        el("span", { class: "sub" }, [offEnds(s), s.term && !offIndef(s.term) ? `${s.term} term` : ""].filter(Boolean).join(" · ")));
     };
     wrap.append(el("div", { class: "chips", role: "group", "aria-label": "Sort" }, [["office", "By office"], ["ending", "Ending soonest"], ["term", "Shortest term"]].map(([k, t]) =>
       el("button", { type: "button", class: "chip", "aria-pressed": String(OFF_SORT.by === k), onclick: () => { OFF_SORT.by = k; renderRecords(); } }, t))));
-    if (OFF_SORT.by === "office") {
-      for (const g of groups) results.append(el("section", { class: "card dir-fam", "data-text": (g.office + " " + g.seats.map(s => s.occupant).join(" ")).toLowerCase() },
-        el("div", { class: "dir-fh" }, el("h3", null, g.office), g.seats[0].term ? el("span", { class: "sub" }, offIndef(g.seats[0].term) ? "Indefinite term" : `${g.seats[0].term} term`) : null),
-        el("ul", { class: "dir-list" }, g.seats.map(s => seatLine(s, false)))));
-    } else {
-      // seats with nobody in them go last; indefinite / no end date after the dated ones
+    // By office keeps the spreadsheet's order; the others put empty seats last and indefinite after dated ones
+    let list = offices.slice();
+    if (OFF_SORT.by !== "office") {
       const key = OFF_SORT.by === "ending" ? (s) => rgWhen(s.expires) || 1e9 : (s) => offMonths(s.term);
-      const list = offices.slice().sort((a, b) => rgVacant(a.occupant) - rgVacant(b.occupant) || key(a) - key(b) || (rgWhen(a.expires) || 1e9) - (rgWhen(b.expires) || 1e9) || a.office.localeCompare(b.office));
-      results.append(el("ul", { class: "dir-list card" }, list.map(s => seatLine(s, true))));
+      list.sort((a, b) => rgVacant(a.occupant) - rgVacant(b.occupant) || key(a) - key(b) || (rgWhen(a.expires) || 1e9) - (rgWhen(b.expires) || 1e9) || a.office.localeCompare(b.office));
     }
+    results.append(el("ul", { class: "dir-list card" }, list.map(seatLine)));
     wrap.append(results);
   }
   function openOfficeSheet(s) {
