@@ -840,7 +840,7 @@ details.fold:not([open]){gap:0}
 
   // ----- the people directory: "Attendee/Member List", by family (a family ends at a thick border) -----
   const PD = { people: null, err: "", loading: false, how: "", view: "families", q: "" };
-  const DIR_FIELDS = [["name", "Name"], ["joined", "Member since", "The date they joined. Leave it blank if they're not a member."], ["cell", "Cell phone"], ["home", "Home phone"], ["email", "Email"], ["address", "Home address"], ["birth", "Birthday"], ["anniv", "Anniversary"]];
+  const DIR_FIELDS = [["name", "Name"], ["joined", "Date joined (if known)"], ["cell", "Cell phone"], ["home", "Home phone"], ["email", "Email"], ["address", "Home address"], ["birth", "Birthday"], ["anniv", "Anniversary"]];
   async function dirLoad() {
     PD.loading = true; PD.err = ""; renderRecords();
     try { const r = await api("dir-read"); PD.people = r.people || []; PD.how = r.families || ""; }
@@ -874,7 +874,7 @@ details.fold:not([open]){gap:0}
     const personLine = (p, showFamily) => {
       const bits = [p.cell || p.home, p.email, p.birth ? `Birthday ${p.birth}` : null, p.anniv ? `Anniversary ${p.anniv}` : null].filter(Boolean);
       return el("li", { class: "dir-p", tabindex: "0", role: "button", onclick: () => openPersonSheet(p), onkeydown: (e) => { if (e.key === "Enter") openPersonSheet(p); } },
-        el("span", { class: "nm" }, p.name || "(no name)", isMember(p) ? el("span", { class: "badge" }, `Member${p.joined ? " · " + p.joined : ""}`) : null),
+        el("span", { class: "nm" }, p.name || "(no name)", isMember(p) ? el("span", { class: "badge" }, `Member${/\d/.test(p.joined) ? " · " + p.joined : ""}`) : null),
         showFamily ? el("span", { class: "sub" }, `${lastName(showFamily[0].name)} family`) : null,
         bits.length ? el("span", { class: "sub" }, bits.join(" · ")) : null);
     };
@@ -914,6 +914,13 @@ details.fold:not([open]){gap:0}
         ins[k] = el("input", { id: "dp-" + k, value: p ? p[k] || "" : "", maxlength: "300", autocomplete: "off", type: k === "email" ? "email" : "text" });
         return el("label", { for: "dp-" + k }, label, ins[k], help ? el("span", { class: "count", style: "font-weight:400" }, help) : null);
       });
+      // Member: anything in "Member - Joined" counts; a member with no known date gets "-" (the sheet's habit)
+      const memBox = el("input", { type: "checkbox", id: "dp-member", checked: p ? isMember(p) : false, style: "width:22px;height:22px;accent-color:var(--accent)" });
+      const joinedRow = fields[1]; joinedRow.hidden = !memBox.checked;
+      if (p && p.joined && !/\d/.test(p.joined)) ins.joined.value = "";
+      memBox.addEventListener("change", () => { joinedRow.hidden = !memBox.checked; });
+      fields.splice(1, 0, el("label", { for: "dp-member", style: "flex-direction:row;align-items:center;gap:10px" }, memBox, "Member of Mt Zion"));
+      const joinedOut = () => memBox.checked ? (ins.joined.value.trim() || (p && p.joined && !/\d/.test(p.joined) ? p.joined : "-")) : "";
       let famSel = null;
       if (!p && !fam) famSel = el("select", { id: "dp-fam" }, el("option", { value: "" }, "A new family"), fams.map((f, i) => el("option", { value: String(i) }, `${lastName(f[0].name)} family (${f.map(x => x.name.split(" ")[0]).join(", ")})`)));
       return form(async () => {
@@ -921,13 +928,13 @@ details.fold:not([open]){gap:0}
         try {
           if (p) {
             const changes = {};
-            for (const [k] of DIR_FIELDS) { const to = ins[k].value.trim(), was = p[k] || ""; if (to !== was) changes[k] = { from: was, to }; }
+            for (const [k] of DIR_FIELDS) { const to = k === "joined" ? joinedOut() : ins[k].value.trim(), was = p[k] || ""; if (to !== was) changes[k] = { from: was, to }; }
             if (!Object.keys(changes).length) { close(); return; }
             await dirSave({ op: "edit", row: p.row, name: p.name, changes });
             toast("Saved to the member list");
           } else {
             const f = fam || (famSel && famSel.value !== "" ? fams[+famSel.value] : null), lastP = f ? f[f.length - 1] : null;
-            await dirSave({ op: "add", values: Object.fromEntries(DIR_FIELDS.map(([k]) => [k, ins[k].value.trim()])), ...(lastP ? { after: { row: lastP.row, name: lastP.name } } : {}) });
+            await dirSave({ op: "add", values: Object.fromEntries(DIR_FIELDS.map(([k]) => [k, k === "joined" ? joinedOut() : ins[k].value.trim()])), ...(lastP ? { after: { row: lastP.row, name: lastP.name } } : {}) });
             toast(f ? `Added to the ${lastName(f[0].name)} family` : "Added as a new family");
           }
           close(); dirLoad();
