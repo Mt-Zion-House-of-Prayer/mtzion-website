@@ -826,14 +826,14 @@ details.fold:not([open]){gap:0}
     const st = FOLD[R.tab] = FOLD[R.tab] || {}, items = [];
     for (const c of box.querySelectorAll(".dir-fam, .rg-seat")) { const h = c.querySelector(".dir-fh"); if (h) items.push({ key: h.querySelector("h3").textContent, head: h, body: [...c.children].filter(x => x !== h), card: c }); }
     for (const m of box.querySelectorAll(".cal-month")) { const n = m.nextElementSibling; if (n && n.matches("ul.evts")) items.push({ key: m.textContent, head: m, body: [n], card: m }); }
-    if (items.length < 2) return;
+    if (!items.length) return;
     const set = (it, folded) => { st[it.key] = folded; it.card.classList.toggle("folded", folded); it.head.setAttribute("aria-expanded", String(!folded)); for (const b of it.body) b.hidden = folded; };
     for (const it of items) {
       it.head.classList.add("fold-head"); it.head.tabIndex = 0; it.head.setAttribute("role", "button");
       const go = () => set(it, !st[it.key]);
       it.head.addEventListener("click", (e) => { if (!e.target.closest("button, a, input, select")) go(); });
       it.head.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
-      set(it, !!st[it.key]);
+      set(it, st[it.key] ?? it.card.dataset.folded === "1");
     }
     const bar = el("div", { class: "fold-bar" },
       el("button", { type: "button", class: "link", onclick: () => items.forEach(it => set(it, false)) }, "Expand all"),
@@ -873,17 +873,15 @@ details.fold:not([open]){gap:0}
       +next <= thisYear + 1 ? el("button", { type: "button", class: "link", onclick: () => openNewYearSheet(next) }, `+ Start ${next}`) : null,
       R.loading ? el("span", { class: "count" }, "Loading…") : null));
     if (!R.head.length) { wrap.append(el("div", { class: "empty" }, `There's no "${R.year}" tab yet.`)); return; }
-    const from = addDays(todayISO(), -6);
-    const past = R.rows.filter(r => r.date < from), shown = R.showPast ? R.rows : R.rows.filter(r => r.date >= from);
-    if (past.length && !R.showPast && shown.length) wrap.append(el("button", { type: "button", class: "link", style: "align-self:flex-start", onclick: () => { R.showPast = true; renderRecords(); } }, `Show the ${plural(past.length, "earlier Sunday")}`));
-    if (!shown.length) wrap.append(el("div", { class: "empty" }, `Every Sunday in ${R.year} is past. `, el("button", { type: "button", class: "link", onclick: () => { R.showPast = true; renderRecords(); } }, "Show them")));
+    // every month of the year as a card; months already over start folded
+    const shown = R.rows, thisMonth = todayISO().slice(0, 7);
     let lastMonth = "", list = null;
     for (const r of shown) {
       const d = parseISO(r.date), mk = r.date.slice(0, 7);
       if (mk !== lastMonth) {   // one card per month, like the other Records pages
         lastMonth = mk; const n = shown.filter(x => x.date.slice(0, 7) === mk).length;
         list = el("ul", { class: "dir-list" });
-        wrap.append(el("section", { class: "card dir-fam" }, el("div", { class: "dir-fh" }, el("h3", null, `${MONTHS[d.getMonth()]} ${d.getFullYear()}`), el("span", { class: "sub" }, plural(n, "Sunday"))), list));
+        wrap.append(el("section", { class: "card dir-fam", "data-folded": mk < thisMonth ? "1" : null }, el("div", { class: "dir-fh" }, el("h3", null, `${MONTHS[d.getMonth()]} ${d.getFullYear()}`), el("span", { class: "sub" }, plural(n, "Sunday"))), list));
       }
       const facts = R.head.map((h, i) => [h, r.cells[i], r.strike[i]]).filter(([, v]) => v);
       list.append(el("li", { class: "evt sched" },
