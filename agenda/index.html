@@ -251,6 +251,11 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .switch:focus-visible .track{outline:2px solid var(--accent);outline-offset:2px}
 .off-o{color:var(--muted);font-weight:600}
 .off-o::after{content:" ·"}
+.fold-head{cursor:pointer;user-select:none}
+.dir-fh.fold-head h3::before,.cal-month.fold-head::before{content:"▾";display:inline-block;width:1em;color:var(--muted);font-size:.8em;transition:transform .15s}
+.folded .dir-fh.fold-head h3::before,.cal-month.fold-head.folded::before{transform:rotate(-90deg)}
+.fold-head:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fold-bar{display:flex;gap:8px;align-items:center;justify-content:flex-end;color:var(--muted);font-size:13px}
 .rec-tabs{display:flex;flex-wrap:wrap;gap:8px}
 .rec-tabs .chip{flex:none}
 .rg-h{font:400 22px/1.2 var(--display);margin:6px 0 0}
@@ -491,7 +496,7 @@ details.fold:not([open]){gap:0}
 
   // Pages a person can open (admins: all). The Team tab lives with Meetings.
   const can = (p) => S.isAdmin || S.pages.includes(p);
-  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents", calendar: "Calendar events", birthdays: "Birthdays & anniversaries", services: "Special services", org: "Org chart", records: "Records (Sunday schedule)" };
+  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents", calendar: "Calendar events", birthdays: "Birthdays & anniversaries", services: "Special services", org: "Org chart", records: "Records (schedule, members, offices, reorganization, baptisms, dedications)" };
   const canCal = () => can("calendar") || can("birthdays");   // both live on the Calendar screen
 
   // ================= org chart =================
@@ -812,7 +817,30 @@ details.fold:not([open]){gap:0}
   const recCol = (name) => R.head.findIndex(h => h.toLowerCase() === name.toLowerCase());
   function recLoadLog() { api("sched-log").then(r => { R.log = r.entries || []; renderRecords(); }).catch(x => { R.log = []; toast(x.message); }); }
 
-  function renderRecords() {
+  // ----- Expand all / Collapse all: every card on a Records page folds to its heading -----
+  const FOLD = {};   // tab -> { heading text: true when folded }
+  function recFolds() {
+    const box = $("view-records"); if (!box) return;
+    const st = FOLD[R.tab] = FOLD[R.tab] || {}, items = [];
+    for (const c of box.querySelectorAll(".dir-fam, .rg-seat")) { const h = c.querySelector(".dir-fh"); if (h) items.push({ key: h.querySelector("h3").textContent, head: h, body: [...c.children].filter(x => x !== h), card: c }); }
+    for (const m of box.querySelectorAll(".cal-month")) { const n = m.nextElementSibling; if (n && n.matches("ul.evts")) items.push({ key: m.textContent, head: m, body: [n], card: m }); }
+    if (items.length < 2) return;
+    const set = (it, folded) => { st[it.key] = folded; it.card.classList.toggle("folded", folded); it.head.setAttribute("aria-expanded", String(!folded)); for (const b of it.body) b.hidden = folded; };
+    for (const it of items) {
+      it.head.classList.add("fold-head"); it.head.tabIndex = 0; it.head.setAttribute("role", "button");
+      const go = () => set(it, !st[it.key]);
+      it.head.addEventListener("click", (e) => { if (!e.target.closest("button, a, input, select")) go(); });
+      it.head.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+      set(it, !!st[it.key]);
+    }
+    const bar = el("div", { class: "fold-bar" },
+      el("button", { type: "button", class: "link", onclick: () => items.forEach(it => set(it, false)) }, "Expand all"),
+      el("span", { "aria-hidden": "true" }, "·"),
+      el("button", { type: "button", class: "link", onclick: () => items.forEach(it => set(it, true)) }, "Collapse all"));
+    const first = items[0].card; first.parentNode.insertBefore(bar, first);
+  }
+  function renderRecords() { renderRecords0(); try { recFolds(); } catch (e) { console.error(e); } }
+  function renderRecords0() {
     const box = $("view-records"); if (!box) return; box.replaceChildren();
     if (!S.signedIn || !can("records")) return;
     const wrap = el("div", { style: "display:flex;flex-direction:column;gap:14px" });
@@ -922,7 +950,9 @@ details.fold:not([open]){gap:0}
         results.append(el("section", { class: "card dir-fam", "data-text": text, hidden: q && !text.includes(q) ? true : null },
           el("div", { class: "dir-fh" }, el("h3", null, `${lastName(f[0].name)} family`), addr ? el("span", { class: "sub" }, addr) : null),
           el("ul", { class: "dir-list" }, f.map(p => personLine(p))),
-          el("button", { type: "button", class: "link", style: "align-self:flex-start", onclick: () => openPersonSheet(null, f) }, `+ Add to the ${lastName(f[0].name)} family`)));
+          el("div", { style: "display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap" },
+            el("button", { type: "button", class: "link", onclick: () => openPersonSheet(null, f) }, `+ Add to the ${lastName(f[0].name)} family`),
+            el("button", { type: "button", class: "link", style: "color:var(--muted)", onclick: () => confirmRemoveFamily(f) }, `Remove the whole family`))));
       }
     } else {
       const list = (PD.view === "members" ? members : others).slice().sort((a, b) => lastName(a.name).localeCompare(lastName(b.name)) || a.name.localeCompare(b.name));
@@ -982,6 +1012,23 @@ details.fold:not([open]){gap:0}
         el("div", { class: "btns", style: "justify-content:space-between" },
           p ? el("button", { type: "button", class: "danger", onclick: () => { close(); confirmRemovePerson(p); } }, "Remove") : el("span"),
           el("span", { style: "display:flex;gap:10px" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, p ? "Save" : "Add"))));
+    });
+  }
+  function confirmRemoveFamily(f) {
+    const fam = `${lastName(f[0].name)} family`;
+    openSheet(`Remove the ${fam}?`, (close) => {
+      const err = el("div", { class: "err", role: "alert" });
+      return el("div", { style: "display:flex;flex-direction:column;gap:14px" },
+        el("p", { style: "margin:0" }, `All ${f.length} ${f.length > 1 ? "people" : "person"} come off the member list:`),
+        el("ul", { style: "margin:0;padding-left:18px" }, f.map(p => el("li", null, p.name, isMember(p) ? " (member)" : ""))),
+        el("p", { class: "sub", style: "margin:0" }, 'Their rows are kept on the "Former Attendees" tab with today\'s date, so nothing is lost.'),
+        err,
+        el("div", { class: "btns" }, el("button", { type: "button", onclick: close }, "Go back"),
+          el("button", { type: "button", class: "danger", onclick: async (e) => {
+            e.target.disabled = true;
+            try { await dirSave({ op: "remove-family", people: f.map(p => ({ row: p.row, name: p.name })) }); close(); toast(`The ${fam} was removed`); dirLoad(); }
+            catch (x) { err.textContent = x.message; e.target.disabled = false; }
+          } }, `Remove all ${f.length}`)));
     });
   }
   function confirmRemovePerson(p) {
@@ -1955,17 +2002,6 @@ details.fold:not([open]){gap:0}
         el("div", { class: "k" }, R.err ? R.err : !R.rows ? "Opening the schedule…" : !r ? `No row for ${shortDate(w.sun)} in the ${w.sun.slice(0, 4)} tab.` : pick.length ? "From the Sunday schedule." : "Nothing filled in for this Sunday yet."),
         pick.length ? el("ul", { class: "blist" }, pick.map(([n, i]) => el("li", null, el("span", { style: "color:var(--ink)" }, r.cells[i]), el("span", { class: "r" }, n)))) : null,
         r ? el("div", null, el("button", { type: "button", class: "link", onclick: () => openSundaySheet(r) }, "Edit this Sunday")) : null));
-    }
-
-    if (can("services")) {
-      const soon = svcList().filter(x => x.date && x.date >= today && x.date <= addDays(today, 60)).slice(0, 4);
-      cards.push(card("Special services", "#services", "All",
-        el("div", {class:"k"}, soon.length ? "Planned in the next two months." : "Nothing planned in the next two months."),
-        soon.length ? el("ul", {class:"blist"}, soon.map(x => el("li", null,
-          el("a", {href:"#services", style:"color:var(--ink);overflow-wrap:anywhere", onclick:() => { SV.open = x.id; }}, x.name),
-          el("span", {class:"r"}, `${DAYS[parseISO(x.date).getDay()].slice(0, 3)} ${shortDate(x.date)}`),
-          el("span", {class:"s"}, [x.time ? niceTime(x.time) : null, x.moderator ? `Moderator: ${x.moderator}` : null, x.food && x.food !== "None" ? x.food : null].filter(Boolean).join(" · ") || "Still being planned")))) : null,
-        el("div", null, el("button", {type:"button", class:"link", onclick:() => { location.hash = "#services"; openNewService(); }}, "+ Plan a special service"))));
     }
 
     if (can("birthdays")) {

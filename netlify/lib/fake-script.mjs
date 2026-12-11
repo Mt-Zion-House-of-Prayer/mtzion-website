@@ -315,6 +315,13 @@ async function fakeDir(req) {
     db.former.push({ removed: new Date().toISOString().slice(0, 10), ...p }); ppl.splice(i, 1);
     await save(); return { ok: true };
   }
+  if (req.op === "remove-family") {
+    const ps = (req.people || []).slice().sort((a, b) => a.row - b.row);
+    for (let k = 0; k < ps.length; k++) if (!check(ps[k].row, ps[k].name) || (k && ps[k].row !== ps[k - 1].row + 1)) return { ok: false, conflict: true };
+    const i = idx(ps[0].row);
+    for (const p of ppl.splice(i, ps.length)) db.former.push({ removed: new Date().toISOString().slice(0, 10), ...p });
+    await save(); return { ok: true, removed: ps.length };
+  }
   return { ok: false, error: "unknown" };
 }
 

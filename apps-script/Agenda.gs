@@ -858,6 +858,18 @@ function dirSave_(req) {
       d.sh.deleteRow(req.row);
       return { ok: true };
     }
+    // a whole family at once: req.people = [{row, name}] in order, rows next to each other
+    if (req.op === 'remove-family') {
+      const ps = (req.people || []).slice().sort(function (a, b) { return a.row - b.row; });
+      if (!ps.length) return { ok: false, error: 'Nobody to remove.' };
+      for (let i = 0; i < ps.length; i++) { dirCheck_(d, ps[i].row, ps[i].name); if (i && ps[i].row !== ps[i - 1].row + 1) throw new Error('CONFLICT'); }
+      let f = d.ss.getSheetByName(FORMER_TAB_);
+      if (!f) { f = d.ss.insertSheet(FORMER_TAB_, d.ss.getSheets().length); f.appendRow(['Removed'].concat(d.v[d.hr])); f.getRange(1, 1, 1, d.v[d.hr].length + 1).setFontWeight('bold'); }
+      const when = Utilities.formatDate(new Date(), TZ_, 'M/d/yyyy');
+      ps.forEach(function (p) { f.appendRow([when].concat(d.v[p.row - 1].map(function (x) { return dirText_(x); }))); });
+      d.sh.deleteRows(ps[0].row, ps.length);
+      return { ok: true, removed: ps.length };
+    }
     return { ok: false, error: 'unknown' };
   } catch (x) {
     if (x.message === 'CONFLICT') return { ok: false, conflict: true };

@@ -329,13 +329,18 @@ export default async (req, context) => {
         if (!req.values.name) throw new HttpError(400, "Type their name.");
         if (body.after) { req.after = { row: row(body.after.row), name: t(body.after.name) }; if (!req.after.row) throw new HttpError(400, "Pick the family."); }
       } else if (op === "remove") { req.row = row(body.row); req.name = t(body.name); if (!req.row) throw new HttpError(400, "Pick the person."); }
+      else if (op === "remove-family") {
+        req.people = (Array.isArray(body.people) ? body.people : []).slice(0, 40).map(p => ({ row: row(p && p.row), name: t(p && p.name) }));
+        if (!req.people.length || req.people.some(p => !p.row)) throw new HttpError(400, "Pick the family.");
+      }
       else throw new HttpError(400, "Unknown action.");
       if (!scriptReady()) throw new HttpError(503, "The church Google connection isn't set up yet.");
       const r = await callScript(req);
       if (r && r.conflict) return reply({ ok: false, conflict: true });
       if (!r || !r.ok) throw new HttpError(r?.error ? 400 : 502, r?.error || "Google didn't answer. Try again.");
-      const name = op === "edit" ? req.name : op === "add" ? req.values.name : req.name;
+      const name = op === "edit" ? req.name : op === "add" ? req.values.name : op === "remove-family" ? req.people.map(p => p.name).join(", ") : req.name;
       const what = op === "add" ? (req.after ? `added to the family of ${req.after.name}` : "added as a new family")
+        : op === "remove-family" ? "family removed (moved to the Former Attendees tab)"
         : op === "remove" ? "removed (moved to the Former Attendees tab)" : (r.changed || []).map(c => `${c.key}: ${c.before || "(blank)"} → ${c.after || "(blank)"}`).join("; ");
       if (op !== "edit" || (r.changed || []).length) await logSchedule(me.name, "Members", [{ dir: true, date: "", col: name, before: "", after: what }]);
       return reply(r);
