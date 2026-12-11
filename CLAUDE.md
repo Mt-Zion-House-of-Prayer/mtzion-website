@@ -134,7 +134,7 @@ Test locally without R2: `AGENDA_LOCAL_DIR=/tmp/agenda ADMIN_PASSWORD=x netlify 
 
 ### Leadership calendar (Dec 2026)
 - Not a Google calendar: the site serves its own private iCalendar feed, `/api/leadership-calendar?u=<id>&k=<key>` (netlify/functions/leadership-calendar.mjs + netlify/lib/leadership-ics.mjs). The key is an HMAC of the person's id and `ver` (`calToken` in netlify/lib/agenda.mjs), so it dies when they're removed, taken off leadership, or their sign-ins are reset. Leaders get their link in `state` (`me.calFeed`) and on Calendar › Leadership.
-- Built from config/meeting: the 1st Wednesday schedule (`regularTime`, `overrides`, `extras`), plus `tuesday` {on, time, title, location} and `tueOverrides` for the 3rd Tuesday 6 AM meeting (no agenda), plus `levents` for one-off leadership events. Feed covers 2 months back to ~13 ahead.
+- Built from config/meeting: the 1st Wednesday schedule (`regularTime`, `overrides`, `extras`), plus `tuesday` {on, time, title, location} and `tueOverrides` {date, time, location, skip} for the 3rd Tuesday 6 AM meeting (no agenda), plus `levents` for one-off leadership events. Feed covers 2 months back to ~13 ahead.
 
 ### Special services (round 3, Dec 2026)
 - Page key `services` (its own checkbox for staff). Docs live in state as `services/<id>`; `services/template` is the one editable template new services copy from (BASE_TEMPLATE in agenda/index.html when it doesn't exist yet). A service also has `foodContact`: who on leadership passes the food plans on. People with only `services` get just the `services/*` docs from `state` and can write only those.

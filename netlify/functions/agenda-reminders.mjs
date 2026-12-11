@@ -25,7 +25,7 @@ export default async (req, context) => {
     .filter(([p, t]) => p.startsWith("todos/") && !t.done && !t.archived && t.owner).map(([, t]) => t);
   const users = (await readUsers()).users;
   const [h, mi] = (next.time || "19:00").split(":").map(Number);
-  const when = `${new Date(next.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" })} at ${(h % 12) || 12}:${String(mi).padStart(2, "0")} ${h >= 12 ? "pm" : "am"}`;
+  const when = `${new Date(next.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" })} at ${(h % 12) || 12}:${String(mi).padStart(2, "0")} ${h >= 12 ? "pm" : "am"}${next.location && next.location !== "Church" ? `, at ${next.location}` : ""}`;
   let sent = 0;
   for (const u of users) {
     const mine = todos.filter(t => t.owner === u.name);

@@ -1155,7 +1155,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   function thirdTuesday(ym) { const [y, m] = ym.split("-").map(Number); const d = new Date(y, m - 1, 1); d.setDate(1 + ((2 - d.getDay() + 7) % 7) + 14); return iso(d); }
   function tueOcc(ym) {
     const t = tueCfg(), o = ((S.meeting && S.meeting.tueOverrides) || {})[ym] || {};
-    return { kind: "tue", key: "tue-" + ym, ym, title: t.title, date: o.date || thirdTuesday(ym), time: o.time || t.time, location: t.location, skip: !!o.skip, changed: !!(o.date || o.time) };
+    return { kind: "tue", key: "tue-" + ym, ym, title: t.title, date: o.date || thirdTuesday(ym), time: o.time || t.time, location: o.location || t.location, skip: !!o.skip, changed: !!(o.date || o.time || o.location) };
   }
   function leadershipList(months) {
     const today = todayISO(), start = ymOf(new Date()), last = ymAdd(start, months) + "-01", out = [];
@@ -1183,7 +1183,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       list.append(el("li", { class: "evt" + (o.skip ? " skipped" : "") },
         el("span", { class: "when" }, `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()}`, el("br"), el("span", { style: "font-weight:500;color:var(--muted)" }, o.time ? niceTime(o.time) : "All day")),
         el("span", { class: "ttl", style: o.skip ? "text-decoration:line-through;color:var(--muted)" : null }, o.title),
-        el("span", { class: "sub" }, [o.location, o.skip ? "Skipped this month" : null, o.changed ? "Moved this month" : null, o.kind === "extra" ? "Meeting with an agenda" : null].filter(Boolean).join(" · ")),
+        el("span", { class: "sub" }, [o.location, o.skip ? "Skipped this month" : null, o.changed ? "Changed this month" : null, o.kind === "extra" ? "Meeting with an agenda" : null].filter(Boolean).join(" · ")),
         el("div", { class: "actions" }, el("button", { type: "button", onclick: change }, o.kind === "event" ? "Edit" : "Change"))));
     }
     const m = S.meeting || {}, t = tueCfg();
@@ -1215,15 +1215,15 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       const on = el("input", { id: "t-on", type: "checkbox", checked: t.on !== false, style: "width:22px;height:22px;accent-color:var(--accent)" });
       const title = el("input", { id: "t-title", value: t.title, maxlength: "80" });
       const time = el("input", { id: "t-time", type: "time", value: t.time });
-      const loc = el("input", { id: "t-loc", value: t.location, maxlength: "120" });
+      const loc = placeField("t-loc", t.location);
       const err = el("div", { class: "err", role: "alert" });
       return form(async () => {
         if (!time.value) { err.textContent = "Pick a time."; return; }
-        try { await saveTue({ on: on.checked, title: title.value.trim() || TUE_DEFAULT.title, time: time.value, location: loc.value.trim() || "Church" }); close(); toast("Saved"); } catch (x) { err.textContent = writeError(x); }
+        try { await saveTue({ on: on.checked, title: title.value.trim() || TUE_DEFAULT.title, time: time.value, location: loc.value() }); close(); toast("Saved"); } catch (x) { err.textContent = writeError(x); }
       },
         el("label", { for: "t-on", style: "flex-direction:row;align-items:center;gap:10px" }, on, "Meet on the 3rd Tuesday of every month"),
         el("label", { for: "t-title" }, "Name on the calendar", title),
-        el("div", { class: "row2" }, el("label", { for: "t-time" }, "Time", time), el("label", { for: "t-loc" }, "Where", loc)),
+        el("div", { class: "row2" }, el("label", { for: "t-time" }, "Time", time), el("label", { for: "t-loc" }, "Usually at", loc.node)),
         err, btns(close, "Save"));
     });
   }
@@ -1232,6 +1232,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     openSheet(`${MONTHS[d.getMonth()]} Tuesday meeting`, (close) => {
       const t = tueCfg();
       const date = el("input", { id: "to-date", type: "date", value: o.date }), time = el("input", { id: "to-time", type: "time", value: o.time });
+      const place = placeField("to-loc", o.location);
       const skip = el("input", { id: "to-skip", type: "checkbox", checked: o.skip, style: "width:22px;height:22px;accent-color:var(--accent)" });
       const err = el("div", { class: "err", role: "alert" });
       const put = async (ov) => { const all = { ...((S.meeting && S.meeting.tueOverrides) || {}) }; if (ov) all[o.ym] = ov; else delete all[o.ym]; await saveMeetingConfig({ tueOverrides: all }); };
@@ -1239,11 +1240,13 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
         const ov = {};
         if (date.value && date.value !== thirdTuesday(o.ym)) ov.date = date.value;
         if (time.value && time.value !== t.time) ov.time = time.value;
+        if (place.value() !== t.location) ov.location = place.value();
         if (skip.checked) ov.skip = true;
         try { await put(Object.keys(ov).length ? ov : null); close(); toast("Saved"); } catch (x) { err.textContent = writeError(x); }
       },
         el("p", { class: "lede" }, "Change just this month. Every other month stays on the regular schedule."),
         el("div", { class: "row2" }, el("label", { for: "to-date" }, "Date", date), el("label", { for: "to-time" }, "Time", time)),
+        el("label", { for: "to-loc" }, "Where", place.node),
         el("label", { for: "to-skip", style: "flex-direction:row;align-items:center;gap:10px" }, skip, "Skip this month"),
         err,
         el("div", { class: "btns", style: "justify-content:space-between" },
@@ -1428,6 +1431,17 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   const typeOf = (x) => TYPES[x] ? x : "leadership";
   const openFor = (t) => open().filter(i => typeOf(i.meeting) === t);
 
+  // Where a meeting is: Church, a leader's house, or anything typed in. Used in the meeting sheets.
+  // Returns the <select> (plus an "Other" box) and a value() to read on save.
+  function placeField(id, current) {
+    const opts = ["Church", ...leaders().map(n => `${n}'s house`)];
+    const cur = current || "Church", custom = !opts.includes(cur);
+    const sel = el("select", {id}, opts.map(o => el("option", {value:o, selected: o === cur}, o)), el("option", {value:"__other", selected: custom}, "Other…"));
+    const other = el("input", {id: id + "-other", value: custom ? cur : "", placeholder: "e.g. the Troyers' house, or an address", maxlength:"200", hidden: !custom, "aria-label":"Where"});
+    sel.addEventListener("change", () => { other.hidden = sel.value !== "__other"; if (!other.hidden) other.focus(); });
+    return { node: el("div", {style:"display:flex;flex-direction:column;gap:6px"}, sel, other), value: () => (sel.value === "__other" ? other.value.trim() : sel.value) || "Church" };
+  }
+
   // ----- recurring leadership meetings: first Wednesday of every month -----
   // config/meeting: regularTime, location, chairman, minutes, leaders,
   //   overrides["YYYY-MM"] = one month's changes (date/time/roles/skip),
@@ -1439,8 +1453,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
   }
   function occurrence(ym) {
     const m = S.meeting || {}, o = (m.overrides && m.overrides[ym]) || {};
-    return { key:"reg-" + ym, ym, type:"leadership", date: o.date || firstWednesday(ym), time: o.time || m.regularTime || "19:00", location: m.location || "Church",
-      chairman: o.chairman || m.chairman || "", minutes: o.minutes || m.minutes || "", skip: !!o.skip, changed: !!(o.date || o.time || o.chairman || o.minutes) };
+    return { key:"reg-" + ym, ym, type:"leadership", date: o.date || firstWednesday(ym), time: o.time || m.regularTime || "19:00", location: o.location || m.location || "Church",
+      chairman: o.chairman || m.chairman || "", minutes: o.minutes || m.minutes || "", skip: !!o.skip, changed: !!(o.date || o.time || o.location || o.chairman || o.minutes) };
   }
   function upcoming(n) {
     const today = todayISO(), out = [];
@@ -1511,7 +1525,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const d = parseISO(o.date);
     openSheet(`${MONTHS[d.getMonth()]} leadership meeting`, (close) => {
       const f = { date: el("input", {id:"o-date", type:"date", value:o.date}), time: el("input", {id:"o-time", type:"time", value:o.time}),
-        chairman: nameField("o-chair", o.chairman, "Choose"), minutes: nameField("o-min", o.minutes, "Choose") };
+        chairman: nameField("o-chair", o.chairman, "Choose"), minutes: nameField("o-min", o.minutes, "Choose"), place: placeField("o-loc", o.location) };
       const skip = el("input", {id:"o-skip", type:"checkbox", checked: o.skip, style:"width:22px;height:22px;accent-color:var(--accent)"});
       const err = el("div", {class:"err", role:"alert"});
       const saveOverride = async (ov) => {
@@ -1523,6 +1537,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
         const m = S.meeting || {}, ov = {};
         if (f.date.value && f.date.value !== firstWednesday(o.ym)) ov.date = f.date.value;
         if (f.time.value && f.time.value !== (m.regularTime || "19:00")) ov.time = f.time.value;
+        if (f.place.value() !== (m.location || "Church")) ov.location = f.place.value();
         if (f.chairman.value && f.chairman.value !== m.chairman) ov.chairman = f.chairman.value;
         if (f.minutes.value && f.minutes.value !== m.minutes) ov.minutes = f.minutes.value;
         if (skip.checked) ov.skip = true;
@@ -1530,6 +1545,7 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       },
         el("p", {class:"lede"}, "Change just this month. Every other month stays on the regular schedule."),
         el("div", {class:"row2"}, el("label", {for:"o-date"}, "Date", f.date), el("label", {for:"o-time"}, "Time", f.time)),
+        el("label", {for:"o-loc"}, "Where", f.place.node),
         el("div", {class:"row2"}, el("label", {for:"o-chair"}, "Chairman", f.chairman), el("label", {for:"o-min"}, "Minutes", f.minutes)),
         el("label", {for:"o-skip", style:"flex-direction:row;align-items:center;gap:10px"}, skip, "Skip this month (no meeting)"),
         err,
@@ -1547,19 +1563,19 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
       const title = el("input", {id:"x-title", value:x.title || "", placeholder:"Optional, e.g. Annual members meeting"});
       const date = el("input", {id:"x-date", type:"date", value:x.date || ""});
       const time = el("input", {id:"x-time", type:"time", value:x.time || "19:00"});
-      const loc = el("input", {id:"x-loc", value:x.location || "Church"});
+      const loc = placeField("x-loc", x.location);
       const err = el("div", {class:"err", role:"alert"});
       const extras = () => ((S.meeting && S.meeting.extras) || []).slice();
       return form(async () => {
         if (!date.value) { err.textContent = "Pick a date."; return; }
-        const rec = { id: x.id || Date.now().toString(36), type:type.value, title:title.value.trim(), date:date.value, time:time.value, location:loc.value.trim() };
+        const rec = { id: x.id || Date.now().toString(36), type:type.value, title:title.value.trim(), date:date.value, time:time.value, location:loc.value() };
         try { await saveMeetingConfig({ extras: [...extras().filter(e => e.id !== rec.id), rec] }); close(); toast(x.id ? "Saved" : `${TYPES[rec.type].label} scheduled`); }
         catch (e) { err.textContent = writeError(e); }
       },
         el("label", {for:"x-type"}, "Kind of meeting", type),
         el("label", {for:"x-title"}, el("span", null, "Name ", el("small", null, "(optional)")), title),
         el("div", {class:"row2"}, el("label", {for:"x-date"}, "Date", date), el("label", {for:"x-time"}, "Time", time)),
-        el("label", {for:"x-loc"}, "Location", loc),
+        el("label", {for:"x-loc"}, "Where", loc.node),
         err,
         el("div", {class:"btns", style:"justify-content:space-between"},
           x.id ? el("button", {type:"button", class:"link", style:"color:var(--danger)", onclick: async () => { try { await saveMeetingConfig({ extras: extras().filter(e => e.id !== x.id) }); close(); toast("Meeting removed"); } catch (e) { err.textContent = writeError(e); } }}, "Remove meeting") : el("span"),
@@ -2073,15 +2089,15 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
     const m = S.meeting || {};
     openSheet("Leadership meeting schedule", (close) => {
       const f = { time: el("input", {id:"m-time", type:"time", value:m.regularTime || "19:00"}),
-        location: el("input", {id:"m-loc", value:m.location || "Church"}),
+        location: placeField("m-loc", m.location),
         chairman: nameField("m-chair", m.chairman, "Choose"), minutes: nameField("m-min", m.minutes, "Choose") };
       const err = el("div", {class:"err", role:"alert"});
       return form(async () => {
-        try { await saveMeetingConfig({ regularTime:f.time.value || "19:00", location:f.location.value.trim(), chairman:f.chairman.value, minutes:f.minutes.value }); close(); toast("Regular schedule saved"); }
+        try { await saveMeetingConfig({ regularTime:f.time.value || "19:00", location:f.location.value(), chairman:f.chairman.value, minutes:f.minutes.value }); close(); toast("Regular schedule saved"); }
         catch (x) { err.textContent = writeError(x); }
       },
         el("p", {class:"lede"}, "The leadership meeting is on the first Wednesday of every month. To move or skip one month, use the ••• button beside it."),
-        el("div", {class:"row2"}, el("label", {for:"m-time"}, "Time", f.time), el("label", {for:"m-loc"}, "Location", f.location)),
+        el("div", {class:"row2"}, el("label", {for:"m-time"}, "Time", f.time), el("label", {for:"m-loc"}, "Usually at", f.location.node)),
         el("div", {class:"row2"}, el("label", {for:"m-chair"}, "Chairman", f.chairman), el("label", {for:"m-min"}, "Minutes", f.minutes)),
         err, btns(close, "Save"));
     });

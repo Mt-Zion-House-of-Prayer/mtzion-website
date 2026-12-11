@@ -1,8 +1,8 @@
 // The leadership calendar as an iCalendar feed (what phones subscribe to).
 // Built from config/meeting, the same settings the app uses:
-//   1st Wednesday leadership meeting: regularTime, location, overrides["YYYY-MM"] {date, time, skip}
+//   1st Wednesday leadership meeting: regularTime, location, overrides["YYYY-MM"] {date, time, location, skip}
 //   extras: one-off meetings [{id, type, date, time, location, title}]
-//   tuesday: {on, time, title, location}; tueOverrides["YYYY-MM"] {date, time, skip}   (3rd Tuesday, no agenda)
+//   tuesday: {on, time, title, location}; tueOverrides["YYYY-MM"] {date, time, location, skip}   (3rd Tuesday, no agenda)
 //   levents: other leadership events [{id, title, date, time, endTime, location, notes}]
 import { firstWednesday, thirdTuesday } from "./agenda.mjs";
 
@@ -18,9 +18,9 @@ export function leadershipEvents(m, fromYm, months) {
   for (let i = 0; i < months; i++) {
     const ym = ymAdd(fromYm, i);
     const o = (m.overrides || {})[ym] || {};
-    if (!o.skip) { const time = o.time || m.regularTime || "19:00"; out.push({ uid: `wed-${ym}`, title: "Leadership meeting", date: o.date || firstWednesday(ym), time, endTime: addMin(time, 90), location: m.location || "Church" }); }
+    if (!o.skip) { const time = o.time || m.regularTime || "19:00"; out.push({ uid: `wed-${ym}`, title: "Leadership meeting", date: o.date || firstWednesday(ym), time, endTime: addMin(time, 90), location: o.location || m.location || "Church" }); }
     const t = (m.tueOverrides || {})[ym] || {};
-    if (tue.on !== false && !t.skip) { const time = t.time || tue.time || "06:00"; out.push({ uid: `tue-${ym}`, title: tue.title || TUE_DEFAULT.title, date: t.date || thirdTuesday(ym), time, endTime: addMin(time, 60), location: tue.location || "Church" }); }
+    if (tue.on !== false && !t.skip) { const time = t.time || tue.time || "06:00"; out.push({ uid: `tue-${ym}`, title: tue.title || TUE_DEFAULT.title, date: t.date || thirdTuesday(ym), time, endTime: addMin(time, 60), location: t.location || tue.location || "Church" }); }
   }
   const first = `${fromYm}-01`, last = `${ymAdd(fromYm, months)}-01`;
   for (const x of m.extras || []) if (x.date >= first && x.date < last) {

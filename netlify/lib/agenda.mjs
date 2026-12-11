@@ -212,7 +212,7 @@ export function leadershipMeetings(meeting, fromIso, months = 3) {
     const ym = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
     const o = (meeting.overrides || {})[ym] || {};
     const date = o.date || firstWednesday(ym);
-    if (!o.skip && date >= fromIso) out.push({ ym, date, time: o.time || meeting.regularTime || "19:00" });
+    if (!o.skip && date >= fromIso) out.push({ ym, date, time: o.time || meeting.regularTime || "19:00", location: o.location || meeting.location || "Church" });
   }
   return out;
 }
