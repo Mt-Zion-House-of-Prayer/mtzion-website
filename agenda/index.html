@@ -247,6 +247,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .rg-seat.rg-stay{border-left-color:#4a6fa5}
 .rg-seat.rg-skip{opacity:.65}
 .rg-seat .chips .chip{font-size:12px}
+label.rg-star{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:8px;font-weight:400;font-size:13px;color:var(--muted);cursor:pointer;width:auto;align-self:flex-start}
+label.rg-star input{width:18px;height:18px;min-height:0;margin:0;padding:0;flex:none;accent-color:var(--accent)}
 .dir-stats{display:flex;gap:10px;flex-wrap:wrap}
 .dir-stats div{flex:1;min-width:90px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--muted);font-size:13px}
 .dir-stats b{display:block;font:400 28px/1.1 var(--display);color:var(--ink)}
@@ -1040,7 +1042,7 @@ details.fold:not([open]){gap:0}
       const m = rgSeatMark(s.key), st = status(s);
       const duties = rgDuties(s.office);
       const pick = (v, t) => el("button", { type: "button", class: "chip", "aria-pressed": String(st === v), onclick: () => rgSave({ seat: { key: s.key, status: st === v ? "" : v } }) }, t);
-      const note = el("input", { value: m.note || "", placeholder: s.vacant ? "Note for the form (optional)" : st === "stay" ? `Note for the form (instead of "${s.occupant} is willing to remain")` : `Note for the form (instead of "Replacing ${s.occupant}")`, maxlength: "300", "aria-label": "Note for the form",
+      const note = el("input", { value: m.note || "", placeholder: s.vacant ? "Note for the form (optional)" : st === "stay" ? `Note for the form (instead of "${s.occupant} ${/&| and /.test(s.occupant) ? "are" : "is"} willing to remain")` : `Note for the form (instead of "Replacing ${s.occupant}")`, maxlength: "300", "aria-label": "Note for the form",
         onchange: (e) => rgSave({ seat: { key: s.key, note: e.target.value } }) });
       return el("section", { class: "card rg-seat" + (st ? " rg-" + st : "") },
         el("div", { class: "dir-fh" }, el("h3", null, s.office, star[s.office] ? " *" : ""),
@@ -1048,7 +1050,7 @@ details.fold:not([open]){gap:0}
         s.overdue ? el("div", { class: "sub", style: "color:var(--accent)" }, "This term already ended. If it was filled, update Current Offices so it drops off.") : null,
         el("div", { class: "chips" }, pick("open", s.vacant ? "Fill it this round" : "Open for nominations"), s.vacant ? null : pick("stay", "Staying another term"), pick("skip", "Not this round")),
         st && st !== "skip" ? note : null,
-        el("label", { style: "flex-direction:row;align-items:center;gap:8px;font-weight:400;font-size:13px;color:var(--muted)" },
+        el("label", { class: "rg-star" },
           el("input", { type: "checkbox", checked: !!star[s.office], onchange: (e) => rgSave({ star: { office: s.office, on: e.target.checked } }) }), "Non-members can fill this (marked *)"),
         duties.length ? el("details", { class: "fold" }, el("summary", null, `Duties (${duties.length})`), el("ul", { class: "sub", style: "margin:6px 0 0;padding-left:18px" }, duties.map(d => el("li", null, d)))) : null);
     };
