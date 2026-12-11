@@ -937,13 +937,16 @@ function recsYear_(a) { const m = /^(\d{4})\s+babies$/i.exec(a || ''); return m 
 function recsRead_(sh, which) {
   const v = recsGrid_(sh), rows = [];
   if (which === 'dedication') {
-    let year = '';
+    // a year's heading row can carry the group's dedication, e.g. "2020 Babies | Parents | | Dedication February 7, 2021"
+    let year = '', note = '';
+    const groups = {};
     for (let r = 0; r < v.length; r++) {
-      const y = recsYear_(v[r][0]); if (y) { year = y; continue; }
+      const y = recsYear_(v[r][0]);
+      if (y) { year = y; note = [v[r][2], v[r][3]].filter(function (x) { return /dedicat/i.test(x || '') && !/^dedication$/i.test(x); }).join(' '); groups[y] = note; continue; }
       if (!year || !v[r][0]) continue;
-      rows.push({ row: r + 1, year: year, name: v[r][0], parents: v[r][1] || '', born: v[r][2] || '', dedicated: v[r][3] || '' });
+      rows.push({ row: r + 1, year: year, name: v[r][0], parents: v[r][1] || '', born: v[r][2] || '', dedicated: v[r][3] || '', groupNote: note });
     }
-    return { ok: true, rows: rows };
+    return { ok: true, rows: rows, groups: groups };
   }
   const h = recsBapHead_(v);
   for (let r = h.hr + 1; r < v.length; r++) {

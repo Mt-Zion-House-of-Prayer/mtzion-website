@@ -1310,7 +1310,7 @@ details.fold:not([open]){gap:0}
   const RC = { baptism: null, dedication: null, err: {}, loading: {} };
   async function rcLoad(which) {
     RC.loading[which] = true; RC.err[which] = ""; renderRecords();
-    try { const r = await api("recs-read", { which }); RC[which] = r.rows || []; } catch (x) { RC.err[which] = x.message; }
+    try { const r = await api("recs-read", { which }); RC[which] = r.rows || []; RC[which + "Groups"] = r.groups || {}; } catch (x) { RC.err[which] = x.message; }
     RC.loading[which] = false; renderRecords();
   }
   async function rcSave(which, data) {
@@ -1392,7 +1392,8 @@ details.fold:not([open]){gap:0}
   // Dedications: babies waiting to be dedicated first, then each year
   function dedView(wrap) {
     if (rcEmpty(wrap, "dedication")) return;
-    const rows = RC.dedication, waiting = rows.filter(r => !r.dedicated);
+    // dedicated = its own date in column D, or the year's heading says when that group was dedicated
+    const rows = RC.dedication, groups = RC.dedicationGroups || {}, waiting = rows.filter(r => !r.dedicated && !r.groupNote);
     const years = [...new Set(rows.map(r => r.year))].sort().reverse();
     wrap.append(el("div", { class: "dir-stats" },
       el("div", null, el("b", null, String(rows.length)), "babies"), el("div", null, el("b", null, String(waiting.length)), "waiting to be dedicated")));
@@ -1415,7 +1416,7 @@ details.fold:not([open]){gap:0}
     }
     for (const y of years) {
       const list = rows.filter(r => r.year === y);
-      wrap.append(el("section", { class: "card dir-fam" }, el("div", { class: "dir-fh" }, el("h3", null, `${y} babies`), el("span", { class: "sub" }, `${list.length}`)),
+      wrap.append(el("section", { class: "card dir-fam" }, el("div", { class: "dir-fh" }, el("h3", null, `${y} babies`), el("span", { class: "sub" }, groups[y] || `${list.length}`)),
         el("ul", { class: "dir-list" }, list.map(r => line(r)))));
     }
   }
