@@ -158,7 +158,6 @@ button.mzo-head{cursor:pointer}
     // lines, once the cards have a place on the page (and redrawn if the box was hidden at first)
     const lines = () => {
       if (!grid.isConnected || !grid.offsetWidth) return false;
-      const z = grid.style.zoom; grid.style.zoom = 1;
       svg.setAttribute("width", grid.scrollWidth); svg.setAttribute("height", grid.scrollHeight);
       svg.replaceChildren();
       for (const o of all) {
@@ -176,7 +175,6 @@ button.mzo-head{cursor:pointer}
         a.setAttribute("fill", "none"); a.setAttribute("stroke", "#6f6f6f"); a.setAttribute("stroke-width", "1.3");
         svg.append(a);
       }
-      grid.style.zoom = z;
       return true;
     };
     grid.mzoLines = lines;
@@ -186,9 +184,16 @@ button.mzo-head{cursor:pointer}
 
   // Zoom with − / + / Fit and two-finger pinch; drag (scroll) to move. `state` keeps zoom and place across redraws.
   function zoomer(scroller, chart, label, state = {}) {
-    const natural = () => { const p = chart.style.zoom; chart.style.zoom = 1; const w = chart.scrollWidth; chart.style.zoom = p; return w; };
+    // Scaled with a transform (CSS zoom shrinks the boxes but not the text on iPhones). The chart's parent
+    // is sized to the scaled chart so the scroll box scrolls the right amount.
+    const sizer = chart.parentNode;
+    const natural = () => chart.offsetWidth;
     const fit = () => Math.max(0.15, Math.min(1, (scroller.clientWidth - 20) / natural()));
-    const show = z => { chart.style.zoom = z; if (label) label.textContent = Math.round(z * 100) + "%"; };
+    const show = z => {
+      chart.style.transformOrigin = "0 0"; chart.style.transform = z === 1 ? "" : `scale(${z})`;
+      sizer.style.width = Math.ceil(chart.offsetWidth * z) + "px"; sizer.style.height = Math.ceil(chart.offsetHeight * z) + "px"; sizer.style.overflow = "hidden";
+      if (label) label.textContent = Math.round(z * 100) + "%";
+    };
     const apply = (z, cx, cy) => {
       const old = state.zoom || 1; z = Math.max(0.15, Math.min(2, z)); state.zoom = z;
       cx = cx ?? scroller.clientWidth / 2; cy = cy ?? scroller.clientHeight / 2;
@@ -198,8 +203,8 @@ button.mzo-head{cursor:pointer}
     const start = () => {
       if (!scroller.clientWidth) return;   // hidden: drawn again when the page is shown
       chart.mzoLines && chart.mzoLines();
-      // computers start readable (scroll sideways for the rest); phones start with the whole chart
-      const z = state.zoom ?? (matchMedia("(min-width: 900px)").matches ? Math.max(fit(), 0.8) : fit()); state.zoom = z; show(z);
+      // start readable and centered on the top; Fit shows the whole chart
+      const z = state.zoom ?? (matchMedia("(min-width: 900px)").matches ? Math.max(fit(), 0.8) : Math.max(fit(), 0.5)); state.zoom = z; show(z);
       scroller.scrollLeft = state.sl ?? Math.max(0, (scroller.scrollWidth - scroller.clientWidth) / 2); scroller.scrollTop = state.st || 0;
     };
     requestAnimationFrame(start);
