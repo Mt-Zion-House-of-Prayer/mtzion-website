@@ -30,8 +30,8 @@
  *   ADMIN_PASSWORD    the website's Admin page password (from the church 1Password)
  *   ANNOUNCE_CONTACT  who to send announcements to, e.g. "Becky at 740-555-1234"
  *                     (printed on the bulletin's right side; kept out of this code)
- *   BIRTHDAY_WEEK     optional: "before" (default) = the Sunday-Saturday week BEFORE the bulletin's
- *                     Sunday; "after" = that Sunday through the next Saturday.
+ *   BIRTHDAY_WEEK     optional: "after" (default) = the bulletin's Sunday through the next Saturday
+ *                     (the upcoming week); "before" = the Sunday-Saturday week before it.
  *   BIRTHDAYS_CAL_ID  optional: the birthdays calendar's ID, if it's ever renamed.
  *   EVENTS_CAL_ID     optional: the church events calendar's ID (default: this account's main calendar).
  *   AUTO_DATES        kept by the script: the Dates to Remember entries it added, so it can take them off later.
@@ -279,7 +279,7 @@ function birthdayLines_(sundayIso) {
   const cal = id ? CalendarApp.getCalendarById(id) : CalendarApp.getCalendarsByName(BDAY_CAL_NAME_)[0];
   if (!cal) throw new Error('the "' + BDAY_CAL_NAME_ + '" calendar was not found');
   const sun = Utilities.parseDate(sundayIso, 'America/New_York', 'yyyy-MM-dd');
-  const start = (p.getProperty('BIRTHDAY_WEEK') || 'before') === 'after' ? sun : new Date(sun.getTime() - 7 * 864e5);
+  const start = (p.getProperty('BIRTHDAY_WEEK') || 'after') === 'after' ? sun : new Date(sun.getTime() - 7 * 864e5);
   const end = new Date(start.getTime() + 7 * 864e5);
   return cal.getEvents(start, end)
     .map(e => ({ t: (e.isAllDayEvent() ? e.getAllDayStartDate() : e.getStartTime()).getTime(),
