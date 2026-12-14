@@ -778,11 +778,13 @@ function classSpans_(t) {   // [{label, value, start, end}] for "Men - Matt | Wo
 }
 // The left side as editable fields, in order. i = position among its non-blank lines.
 function leftFields_(doc) {
-  const out = []; let section = 'today';
+  // Nothing above the TODAY'S SERVICE heading is a field (the church address | website line).
+  const out = []; let section = '';
   leftColumnParas_(doc).forEach(function (it, i) {
     const t = it.para.getText(), bar = t.indexOf('|'), key = norm_(bar >= 0 ? t.slice(0, bar) : t);
     if (!it.inBox && key.startsWith('next sunday')) { section = 'next'; return; }
-    if (key.startsWith("today's service") || key.startsWith('todays service')) return;
+    if (key.startsWith("today's service") || key.startsWith('todays service')) { section = 'today'; return; }
+    if (!section) return;
     if (key.startsWith('last sunday')) { const d = t.indexOf('-'); out.push({ i: i, kind: 'offering', section: 'offering', label: 'Last Sunday offering', value: d >= 0 ? t.slice(d + 1).trim() : '' }); return; }
     const cls = classSpans_(t);
     if (key.startsWith('sunday school') || (bar < 0 && cls.length)) {
