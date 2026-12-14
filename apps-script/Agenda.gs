@@ -86,6 +86,7 @@ function doPost(e) {
     if (req.kind === 'bul-fill') { Bulletin.fillBulletinFromSheet(); return out_({ ok: true }); }
     if (req.kind === 'bul-send') return out_(bulSend_(req));
     if (req.kind === 'bul-sub') return out_(bulSub_(req));
+    if (req.kind === 'bul-save') return out_(bulSave_(req));
     if (req.kind === 'offices-set') return out_(officesSet_(req));
     if (req.kind === 'recs-read' || req.kind === 'recs-save') {
       const tab = req.which === 'dedication' ? 'Baby Dedication Records' : 'Baptism Records';
@@ -1182,7 +1183,10 @@ function bulRead_() {
   let parsed = null, parseError = '';
   try { parsed = Bulletin.previewBulletin(); } catch (e) { parseError = e.message; }
   const pp = bulPeople_();
-  return { ok: true, doc: { url: f.getUrl(), name: f.getName(), updated: f.getLastUpdated().getTime() }, parsed: parsed, parseError: parseError,
+  let edit = null, editError = '', html = '';
+  try { edit = Bulletin.bulletinEditable(); } catch (e) { editError = e.message; }
+  try { html = Bulletin.bulletinHtml(); } catch (e) {}
+  return { ok: true, edit: edit, editError: editError, html: html, doc: { url: f.getUrl(), name: f.getName(), updated: f.getLastUpdated().getTime() }, parsed: parsed, parseError: parseError,
     subs: pp.subs, printer: pp.printer, quota: MailApp.getRemainingDailyQuota() };
 }
 function bulPdfBlob_(date) {
@@ -1218,6 +1222,16 @@ function bulSend_(req) {
     catch (e) { out.website = { ok: false, error: e.message }; }
   }
   return out;
+}
+// req: {edits} -> saves into the Doc, then returns what's there now (and the new read-only view)
+function bulSave_(req) {
+  let edit;
+  try { edit = Bulletin.saveBulletinEdits(req.edits || {}); }
+  catch (e) { const m = String(e.message || e); return { ok: false, stale: m.indexOf('STALE: ') === 0, error: m.replace(/^STALE: /, '') }; }
+  let parsed = null, html = '';
+  try { parsed = Bulletin.previewBulletin(); } catch (e) {}
+  try { html = Bulletin.bulletinHtml(); } catch (e) {}
+  return { ok: true, edit: edit, parsed: parsed, html: html, updated: DriveApp.getFileById(bulDocId_()).getLastUpdated().getTime() };
 }
 // req: {op: 'add', name, email} | {op: 'remove', id}
 function bulSub_(req) {

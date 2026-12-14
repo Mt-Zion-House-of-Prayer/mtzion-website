@@ -371,6 +371,19 @@ details.fold:not([open]){gap:0}
 .bcard.live{background:var(--accent);border-color:transparent}
 .bcard.live, .bcard.live *{color:var(--accent-ink)}
 #me-line{margin-top:28px}
+.bu-grid{display:grid;gap:14px;align-items:start}.bu-col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.bu-live-frame{width:100%;overflow:hidden;border:1px solid var(--line);border-radius:4px;background:#fff;cursor:zoom-in}
+.bu-live-frame.big{overflow:auto;max-height:75vh;cursor:zoom-out;-webkit-overflow-scrolling:touch}
+.bu-live-sz{position:relative;overflow:hidden}
+.bu-live-frame iframe{border:0;transform-origin:0 0;position:absolute;left:0;top:0;background:#fff;pointer-events:none}
+@media (max-width:819px){.bu-live{order:-1}}
+.bu-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.bu-row .x{color:var(--muted);padding:10px 6px}
+.bu-ed label{display:flex;flex-direction:column;gap:4px;font:700 11px/1.2 var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.bu-ed label input,.bu-ed label textarea{font:500 16px/1.35 var(--body);letter-spacing:0;text-transform:none;color:var(--ink)}
+.bu-ed .chg{box-shadow:inset 3px 0 0 var(--accent)}
+.bu-two{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px 14px}
+@media (min-width:820px){.bu-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr)}.bu-live{position:sticky;top:10px}}
 @media (min-width:820px){body.wide .wrap{max-width:980px}body.wide .board{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
 </style>
 </head>
@@ -1075,9 +1088,6 @@ details.fold:not([open]){gap:0}
     BU.loading = false; renderBulletin();
   }
   function buEnsure() { if (!BU.data && !BU.loading) buLoad(); else renderBulletin(); }
-  const BU_CHECKS = ["The date at the top is this Sunday", "Today's Service names are right (moderator, message, offering…)", "Sunday School classes and teachers are filled in",
-    "Next Sunday's names are right", "Dates to Remember are up to date", "Announcements are current; old ones are taken off", "Birthdays & anniversaries look right", "Last Sunday's offering is filled in", "Spelling and spacing look good on the PDF"];
-  const buKey = (d) => "mz-bul-checks-" + d;
   const buLong = (iso) => { const d = parseISO(iso); return `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`; };
   async function buPdf(btn) {
     const w = window.open("", "_blank");   // opened right away so phones don't block it
@@ -1088,12 +1098,89 @@ details.fold:not([open]){gap:0}
       if (w) w.location.href = url; else { const l = el("a", { href: url, download: r.name }); document.body.append(l); l.click(); l.remove(); }
     } catch (x) { if (w) w.close(); toast(x.message); }
   }
+  // The read-only view: Google's own web copy of the Doc, in a sandboxed frame (no scripts), scaled to fit.
+  function buLiveCard(D) {
+    const card = el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, "The bulletin now"),
+      el("p", { class: "sub", style: "margin:0" }, "Read only. It updates each time you save a change below. Tap Preview for the exact printed copy."));
+    if (!D.html) { card.append(el("div", { class: "empty" }, "The view couldn't be made right now. Tap Preview to see the PDF.")); return card; }
+    const frame = el("div", { class: "bu-live-frame", title: "Tap to make it bigger" }), sz = el("div", { class: "bu-live-sz" }), ifr = el("iframe", { title: "The bulletin (read only)", sandbox: "allow-same-origin", tabindex: "-1" });
+    const W = 1056;   // 11 in landscape at 96 dpi
+    ifr.srcdoc = D.html.replace(/<head>/i, '<head><base target="_blank"><style>html,body{margin:0!important}body{pointer-events:none;max-width:none!important;padding:24px 40px!important;width:' + (W - 80) + 'px!important}</style>');
+    const fit = () => {
+      const w = frame.clientWidth || 300, big = frame.classList.contains("big"), z = big ? Math.max(w / W, 0.7) : w / W, h = (ifr.contentDocument?.documentElement?.scrollHeight || 816);
+      ifr.style.width = W + "px"; ifr.style.height = h + "px"; ifr.style.transform = `scale(${z})`;
+      sz.style.width = Math.ceil(W * z) + "px"; sz.style.height = Math.ceil(h * z) + "px";
+    };
+    frame.onclick = () => { frame.classList.toggle("big"); fit(); hint.textContent = frame.classList.contains("big") ? "Scroll around to read it. Tap again to make it small." : "Tap it to make it bigger."; };
+    const hint = el("p", { class: "sub", style: "margin:0" }, "Tap it to make it bigger.");
+    ifr.onload = fit; sz.append(ifr); frame.append(sz); card.append(frame, hint);
+    requestAnimationFrame(fit); if (window.ResizeObserver) new ResizeObserver(fit).observe(frame);
+    return card;
+  }
+  // Edit boxes for each part of the Doc. Each card saves only its own part, straight into the Doc.
+  function buEditors(col, E) {
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const card = (title, sub) => el("section", { class: "card svc-card bu-ed" }, el("h2", { class: "svc-h" }, title), sub ? el("p", { class: "sub", style: "margin:0" }, sub) : null);
+    const saveRow = (btn, err) => el("div", { style: "display:flex;flex-direction:column;gap:6px" }, err, el("div", { class: "btns", style: "justify-content:flex-start" }, btn));
+    async function save(edits, btn, err) {
+      err.textContent = "";
+      try {
+        const r = await api("bul-save", { edits });
+        Object.assign(BU.data, { edit: r.edit, html: r.html || BU.data.html }); if (r.parsed) BU.data.parsed = r.parsed; if (r.updated) BU.data.doc.updated = r.updated;
+        toast("Saved to the bulletin"); renderBulletin();
+      } catch (x) { err.textContent = x.message; }
+    }
+    // ---- names (left side): one card per section
+    const sections = [["today", "Today's service", "Names inside the Today's Service box."], ["next", "Next Sunday", ""], ["offering", "Last Sunday's offering", "Printed on the bulletin only; never on the website."]];
+    for (const [sec, title, sub] of sections) {
+      const fields = E.left.filter(f => f.section === sec); if (!fields.length) continue;
+      const c = card(title, sub), body = el("div", { class: "bu-two" }), inputs = [];
+      for (const f of fields) {
+        if (f.kind === "classes") f.classes.forEach((cl, k) => { const inp = el("input", { value: cl.value, autocomplete: "off", placeholder: "(blank)" }); inputs.push({ f, k, inp }); body.append(el("label", null, `Sunday School · ${cl.label}`, inp)); });
+        else { const inp = el("input", { value: f.value, autocomplete: "off", placeholder: "(blank)", inputmode: f.kind === "offering" ? "decimal" : null }); inputs.push({ f, inp }); body.append(el("label", null, f.label, inp)); }
+      }
+      const err = el("div", { class: "err", role: "alert" }), btn = el("button", { type: "button", class: "primary", disabled: true }, "Save");
+      const changed = () => fields.filter(f => inputs.some(x => x.f === f && (f.kind === "classes" ? x.inp.value.trim() !== f.classes[x.k].value : x.inp.value.trim() !== f.value)));
+      body.addEventListener("input", () => { inputs.forEach(x => x.inp.classList.toggle("chg", f0(x))); btn.disabled = !changed().length; });
+      const f0 = (x) => x.f.kind === "classes" ? x.inp.value.trim() !== x.f.classes[x.k].value : x.inp.value.trim() !== x.f.value;
+      btn.onclick = () => save({ left: changed().map(f => f.kind === "classes"
+        ? { i: f.i, label: f.label, was: f.classes.map(c => c.value), value: f.classes.map((c, k) => inputs.find(x => x.f === f && x.k === k).inp.value) }
+        : { i: f.i, label: f.label, was: f.value, value: inputs.find(x => x.f === f).inp.value }) }, btn, err);
+      c.append(body, saveRow(btn, err)); col.append(c);
+    }
+    // ---- lists: Dates to Remember (two lines each), Announcements, Birthdays
+    const listCard = (key, title, sub, was, cols, addLabel) => {
+      if (!Array.isArray(was)) { col.append(el("div", { class: "notice" }, `${title} couldn't be read: ${E[key + "Error"] || "not found"}. Edit it in Google Docs.`)); return; }
+      let rows = was.map(v => cols.length > 1 ? cols.map(k => v[k]) : [v]);
+      const c = card(title, sub), list = el("div", { style: "display:flex;flex-direction:column;gap:12px" });
+      const err = el("div", { class: "err", role: "alert" }), btn = el("button", { type: "button", class: "primary", disabled: true }, "Save");
+      const value = () => rows.filter(r => r.some(v => v.trim())).map(r => cols.length > 1 ? Object.fromEntries(cols.map((k, j) => [k, r[j].trim()])) : r[0].trim());
+      const dirty = () => { btn.disabled = same(value(), was); };
+      const draw = () => {
+        list.replaceChildren(...rows.map((r, i) => el("div", { class: "bu-row" },
+          el("div", { style: "display:flex;flex-direction:column;gap:6px" }, cols.map((k, j) => {
+            const inp = key === "announce" ? el("textarea", { rows: "3", maxlength: "2000" }) : el("input", { autocomplete: "off", maxlength: "200" });
+            inp.value = r[j]; inp.oninput = () => { r[j] = inp.value; dirty(); };
+            return el("label", null, cols.length > 1 ? (k === "what" ? "What" : "When") : (key === "announce" ? `Announcement ${i + 1}` : "Name | date"), inp);
+          })),
+          el("button", { type: "button", class: "link x", "aria-label": "Remove", onclick: () => { rows.splice(i, 1); draw(); dirty(); } }, "✕"))));
+        if (!rows.length) list.append(el("p", { class: "sub", style: "margin:0" }, "(none)"));
+      };
+      draw();
+      btn.onclick = () => save({ [key]: { was, value: value() } }, btn, err);
+      c.append(list, el("button", { type: "button", class: "link", style: "align-self:flex-start", onclick: () => { rows.push(cols.map(() => "")); draw(); list.lastChild?.querySelector("input,textarea")?.focus(); } }, addLabel), saveRow(btn, err));
+      col.append(c);
+    };
+    listCard("dates", "Dates to Remember", "New ones go at the bottom, looking like the one above them.", E.dates, ["what", "when"], "+ Add a date");
+    listCard("announce", "Announcements", "", E.announce, ["text"], "+ Add an announcement");
+    listCard("birthdays", "Birthdays & anniversaries", "Filled in from the birthdays calendar every Saturday morning. Printed only, never on the website.", E.birthdays, ["line"], "+ Add a line");
+  }
   function renderBulletin() {
     const box = $("view-bulletin"); if (!box) return; box.replaceChildren();
     if (!S.signedIn || !can("bulletin")) return;
     const wrap = el("div", { style: "display:flex;flex-direction:column;gap:14px" });
     box.append(wrap);
-    wrap.append(el("p", { class: "lede" }, "This Sunday's bulletin. Early Saturday morning it's filled in from the Sunday schedule. Look it over, fix anything in Google Docs, then send it: it's emailed to the bulletin list, sent to the printer, and the order of service goes on the website."));
+    wrap.append(el("p", { class: "lede" }, "This Sunday's bulletin. Early Saturday morning it's filled in from the Sunday schedule. Make any changes here, check the preview, then send it: it's emailed to the bulletin list, sent to the printer, and the order of service goes on the website."));
     if (BU.err) { wrap.append(el("div", { class: "notice" }, BU.err, " ", el("button", { type: "button", class: "link", onclick: buLoad }, "Try again"))); return; }
     if (!BU.data) { wrap.append(el("div", { class: "empty" }, "Opening the bulletin…")); return; }
     const D = BU.data, B = D.parsed && D.parsed.bulletin, date = B ? B.date : "";
@@ -1101,7 +1188,7 @@ details.fold:not([open]){gap:0}
     const sentThis = (D.sends || []).filter(x => x.date === date);
     const top = el("section", { class: "card svc-card" },
       el("h2", { class: "svc-h" }, date ? buLong(date) : "This week's bulletin"),
-      el("p", { class: "sub", style: "margin:0" }, "Preview shows the bulletin exactly as it will be emailed and printed. After a change in Google Docs, tap Preview again to see it."),
+      el("p", { class: "sub", style: "margin:0" }, "Change anything below and tap Save: it goes straight into the bulletin Google Doc. Preview shows the exact copy that's emailed and printed."),
       el("p", { class: "sub", style: "margin:0" }, `Last changed ${new Date(D.doc.updated).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`,
         sentThis.length ? ` · Sent ${new Date(sentThis[0].at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })} by ${sentThis[0].by}` : " · Not sent yet"),
       el("div", { class: "svc-actions" },
@@ -1111,25 +1198,22 @@ details.fold:not([open]){gap:0}
         el("button", { type: "button", class: "link", onclick: buLoad }, BU.loading ? "Reading…" : "Re-read")));
     wrap.append(top);
     if (D.parseError) wrap.append(el("div", { class: "notice" }, `The order of service couldn't be read: ${D.parseError} Fix it in Google Docs, then tap Re-read.`));
+    const grid = el("div", { class: "bu-grid" }), col = el("div", { class: "bu-col" }), side = el("div", { class: "bu-col bu-live" });
+    grid.append(col, side); wrap.append(grid);
+    side.append(buLiveCard(D));
+    if (D.editError) col.append(el("div", { class: "notice" }, `The bulletin couldn't be opened for editing here: ${D.editError} You can still edit it in Google Docs.`));
+    if (D.edit) buEditors(col, D.edit);
     if (B) {
       const list = (pairs) => el("dl", { class: "sched-facts", style: "grid-column:auto" }, pairs.map(([k, v]) => el("div", null, el("dt", null, k || "Class"), el("dd", { style: v ? null : "color:var(--accent);font-weight:500" }, v || "(blank)"))));
-      const os = el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, "Order of service"),
-        el("p", { class: "sub", style: "margin:0" }, "This is what goes on the website. Blanks are shown in red; blanks are left off the website."),
+      col.append(el("details", { class: "card svc-card fold" }, el("summary", null, el("h2", { class: "svc-h" }, "What goes on the website")),
+        el("p", { class: "sub", style: "margin:0" }, "Only the order of service, read from the left side. Blanks (in red) are left off."),
         list(B.service), B.sunday_school.length ? el("h3", { style: "margin:4px 0 0;font:700 15px/1.3 var(--body)" }, "Sunday School") : null, B.sunday_school.length ? list(B.sunday_school) : null,
         B.next && B.next.service.length ? el("h3", { style: "margin:4px 0 0;font:700 15px/1.3 var(--body)" }, `Next Sunday${B.next.date ? ", " + shortDate(B.next.date) : ""}`) : null,
         B.next && B.next.service.length ? list(B.next.service) : null,
-        (D.parsed.warnings || []).length ? el("ul", { class: "sub", style: "margin:0;padding-left:18px" }, D.parsed.warnings.map(w => el("li", null, w))) : null);
-      wrap.append(os);
+        (D.parsed.warnings || []).length ? el("ul", { class: "sub", style: "margin:0;padding-left:18px" }, D.parsed.warnings.map(w => el("li", null, w))) : null));
     }
-    // ---- checklist (kept on this phone, per Sunday)
-    let ticks = {}; try { ticks = JSON.parse(localStorage.getItem(buKey(date)) || "{}"); } catch {}
-    const done = BU_CHECKS.filter(c => ticks[c]).length;
-    wrap.append(el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, `Look it over (${done} of ${BU_CHECKS.length})`),
-      el("p", { class: "sub", style: "margin:0" }, "Tick each one as you check it. Tap Preview to see it the way it prints."),
-      el("div", { style: "display:flex;flex-direction:column;gap:8px" }, BU_CHECKS.map(c => el("label", { class: "rg-star" },
-        el("input", { type: "checkbox", checked: !!ticks[c], onchange: (e) => { ticks[c] = e.target.checked; localStorage.setItem(buKey(date), JSON.stringify(ticks)); renderBulletin(); } }), c)))));
     // ---- send
-    wrap.append(el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, "Send it"),
+    col.append(el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, "Send it"),
       el("p", { class: "sub", style: "margin:0" }, `Emails the PDF to the ${D.subs.length} ${D.subs.length === 1 ? "person" : "people"} on the bulletin list (they can't see each other's addresses), sends it to the church printer${D.printer ? "" : " (no printer contact found)"}, and puts the order of service on the website. If it isn't sent by Saturday 8 PM, the order of service still goes on the website by itself.`),
       el("button", { type: "button", class: "primary", style: "align-self:flex-start", disabled: !date, onclick: () => buConfirmSend(date, sentThis) }, sentThis.length ? "Send again…" : "Send the bulletin…")));
     // ---- the list
@@ -1140,9 +1224,9 @@ details.fold:not([open]){gap:0}
         el("button", { type: "button", class: "link", style: "color:var(--muted)", onclick: () => buConfirmRemove(p) }, "Remove")))),
       el("button", { type: "button", class: "primary", style: "align-self:flex-start", onclick: buAddSheet }, "+ Add someone"),
       D.printer ? el("p", { class: "sub", style: "margin:0" }, `Printer: the "Mt Zion Printer" contact (${D.printer}).`) : null);
-    wrap.append(subs);
+    col.append(subs);
     // ---- history
-    if ((D.sends || []).length) wrap.append(el("details", { class: "card svc-card fold" }, el("summary", null, el("h2", { class: "svc-h" }, "Sent before")),
+    if ((D.sends || []).length) col.append(el("details", { class: "card svc-card fold" }, el("summary", null, el("h2", { class: "svc-h" }, "Sent before")),
       el("ul", { class: "blist" }, D.sends.map(x => el("li", null,
         el("span", { style: "color:var(--ink)" }, `${shortDate(x.date)}: ${[x.subscribers ? `emailed to ${x.subscribers}` : "", x.printer ? "printed" : "", x.website ? `website ${x.website}` : ""].filter(Boolean).join(", ")}`),
         el("span", { class: "s" }, `${x.by} · ${new Date(x.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`))))));
@@ -2196,7 +2280,7 @@ details.fold:not([open]){gap:0}
   }
   function renderHome() {
     const box = $("view-home"); box.replaceChildren();
-    document.body.classList.toggle("wide", view === "home");
+    document.body.classList.toggle("wide", view === "home" || view === "bulletin");
     if (!S.signedIn) return;
     const today = todayISO();
     const card = (title, href, linkText, ...kids) => el("section", {class:"bcard"}, el("h2", null, title, href ? el("a", {href}, linkText + " →") : null), ...kids.flat().filter(Boolean));

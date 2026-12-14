@@ -298,6 +298,13 @@ function previewBirthdays() {
 // the first blank line or the "To have announcements..." line, so nothing else is touched.
 function fillBirthdays_(doc, sundayIso) {
   const lines = birthdayLines_(sundayIso);
+  writeBirthdayLines_(doc, lines);
+  return lines.length;
+}
+
+// The BIRTHDAYS & ANNIVERSARIES heading and the lines under it (stops at the first blank line
+// or the "To have announcements..." line). blankOnly: the one blank line an empty week leaves.
+function birthdayParas_(doc) {
   const tables = doc.getBody().getTables();
   if (!tables.length || tables[0].getRow(0).getNumCells() < 2) throw new Error('the right side of the page was not found');
   const paras = [];
@@ -315,15 +322,22 @@ function fillBirthdays_(doc, sundayIso) {
   if (h < 0) throw new Error('the BIRTHDAYS & ANNIVERSARIES heading was not found');
   const old = [];
   const first = paras[h + 1];   // an empty week leaves one blank line: reuse it
-  if (first && !first.asText().getText().trim() && first.getParent() === paras[h].getParent()) old.push(first);
+  let blankOnly = false;
+  if (first && !first.asText().getText().trim() && first.getParent() === paras[h].getParent()) { old.push(first); blankOnly = true; }
   else for (let i = h + 1; i < paras.length; i++) {
     const t = paras[i].asText().getText().trim();
     if (!t || /^to have announcements/i.test(t) || paras[i].getParent() !== paras[h].getParent()) break;
     old.push(paras[i]);
   }
-  const parent = paras[h].getParent();
+  return { head: paras[h], old: old, blankOnly: blankOnly };
+}
+
+// Rewrites the lines under the heading, keeping their look: the existing lines are reused
+// (extra ones copied from the last, leftovers removed).
+function writeBirthdayLines_(doc, lines) {
+  const b = birthdayParas_(doc), old = b.old, parent = b.head.getParent();
   if (!old.length) {   // nothing there yet: add a line under the heading, styled like a plain line
-    const p = parent.insertParagraph(parent.getChildIndex(paras[h]) + 1, ' ');
+    const p = parent.insertParagraph(parent.getChildIndex(b.head) + 1, ' ');
     p.editAsText().setUnderline(false).setBold(false);
     old.push(p);
   }
@@ -331,12 +345,18 @@ function fillBirthdays_(doc, sundayIso) {
   for (let i = 0; i < want.length; i++) {
     let p = old[i];
     if (!p) { p = old[old.length - 1].copy(); parent.insertParagraph(parent.getChildIndex(old[i - 1] || old[old.length - 1]) + 1, p); old.push(p); }
-    const t = p.editAsText(), len = t.getText().length;
-    t.insertText(len, want[i]);            // new text takes the line's existing style...
-    if (len) t.deleteText(0, len - 1);     // ...then the old text goes
+    retext_(p, want[i]);
   }
   for (let i = old.length - 1; i >= want.length; i--) old[i].removeFromParent();
-  return lines.length;
+}
+
+// New text takes the line's existing style, then the old text goes.
+function retext_(p, value) {
+  const t = p.editAsText(), len = t.getText().length, v = String(value);
+  if (t.getText() === v) return;
+  if (!v) { if (len) t.deleteText(0, len - 1); return; }
+  t.insertText(len, v);
+  if (len) t.deleteText(0, len - 1);
 }
 
 // ---------------------------------------------------------------- special services -> Dates to Remember
@@ -626,6 +646,171 @@ function postBulletin() {
       'then run postBulletin again from script.google.com - or post it from the website Admin page.');
     throw e;
   }
+}
+
+// ---------------------------------------------------------------- editing from the admin app (Bulletin page)
+// The Agenda script (admin app) adds this project as a library named "Bulletin" and calls
+// bulletinEditable() / saveBulletinEdits() / bulletinHtml(). Every change is made IN PLACE, the
+// same way the Saturday fill does it, so hand-set fonts and spacing in the Doc are kept.
+
+function bulletinDoc_() {
+  const id = PropertiesService.getScriptProperties().getProperty('BULLETIN_DOC_ID');
+  if (!id) throw new Error('BULLETIN_DOC_ID is not set.');
+  return DocumentApp.openById(id);
+}
+const CLASS_RE_ = /([A-Za-z’']+)\s*-\s*([^\\\/|]*)/g;
+function classSpans_(t) {   // [{label, value, start, end}] for "Men - Matt | Women - Hannah"
+  const out = []; let m; CLASS_RE_.lastIndex = 0;
+  while ((m = CLASS_RE_.exec(t))) {
+    const cls = CLASS_LABELS[norm_(m[1])];
+    if (!cls) continue;
+    const v = m[2].replace(/\s+$/, ''), start = m.index + m[0].length - m[2].length;
+    out.push({ label: cls, value: v.trim(), start: start, end: start + v.length - 1 });
+  }
+  return out;
+}
+// The left side as editable fields, in order. i = position among its non-blank lines.
+function leftFields_(doc) {
+  const out = []; let section = 'today';
+  leftColumnParas_(doc).forEach(function (it, i) {
+    const t = it.para.getText(), bar = t.indexOf('|'), key = norm_(bar >= 0 ? t.slice(0, bar) : t);
+    if (!it.inBox && key.startsWith('next sunday')) { section = 'next'; return; }
+    if (key.startsWith("today's service") || key.startsWith('todays service')) return;
+    if (key.startsWith('last sunday')) { const d = t.indexOf('-'); out.push({ i: i, kind: 'offering', section: 'offering', label: 'Last Sunday offering', value: d >= 0 ? t.slice(d + 1).trim() : '' }); return; }
+    const cls = classSpans_(t);
+    if (key.startsWith('sunday school') || (bar < 0 && cls.length)) {
+      if (cls.length) out.push({ i: i, kind: 'classes', section: section, label: 'Sunday School', classes: cls.map(function (c) { return { label: c.label, value: c.value }; }) });
+      return;
+    }
+    if (bar >= 0) out.push({ i: i, kind: 'bar', section: section, label: t.slice(0, bar).trim(), value: t.slice(bar + 1).trim() });
+  });
+  return out;
+}
+function groupsIn_(cell, fromIdx) {   // runs of non-blank paragraphs, with the blank ones after each
+  const groups = []; let cur = null;
+  for (let k = fromIdx; k < cell.getNumChildren(); k++) {
+    const c = cell.getChild(k);
+    if (c.getType() !== DocumentApp.ElementType.PARAGRAPH) { cur = null; continue; }
+    const p = c.asParagraph();
+    if (p.getText().trim()) { if (!cur) { cur = { paras: [], blanks: [] }; groups.push(cur); } if (cur.blanks.length) { cur = { paras: [p], blanks: [] }; groups.push(cur); } else cur.paras.push(p); }
+    else if (cur) cur.blanks.push(p);
+  }
+  return groups;
+}
+function announceCell_(doc) {
+  const tables = doc.getBody().getTables();
+  let found = null;
+  (function walk(el) {
+    for (let i = 0; i < el.getNumChildren() && !found; i++) {
+      const c = el.getChild(i), type = c.getType();
+      if (type === DocumentApp.ElementType.PARAGRAPH && /^announcements$/i.test(c.asParagraph().getText().trim())) { found = { cell: el, head: c.asParagraph(), at: i }; return; }
+      if (type === DocumentApp.ElementType.TABLE) { const tb = c.asTable(); for (let r = 0; r < tb.getNumRows(); r++) for (let k = 0; k < tb.getRow(r).getNumCells(); k++) walk(tb.getRow(r).getCell(k)); }
+    }
+  })(tables[0].getCell(0, 1));
+  if (!found) throw new Error('the Announcements heading was not found');
+  return found;
+}
+function datesNow_(doc) {
+  return groupsIn_(datesBox_(doc), 0).map(function (g) { return { what: g.paras[0].getText().trim(), when: g.paras.slice(1).map(function (p) { return p.getText().trim(); }).join(' ') }; });
+}
+function announceNow_(doc) {
+  const a = announceCell_(doc);
+  const out = [];
+  groupsIn_(a.cell, a.at + 1).forEach(function (g) { g.paras.forEach(function (p) { out.push(p.getText().trim()); }); });
+  return out;
+}
+function birthdaysNow_(doc) { const b = birthdayParas_(doc); return b.blankOnly ? [] : b.old.map(function (p) { return p.getText().trim(); }); }
+
+function bulletinEditable() {
+  const doc = bulletinDoc_(), out = { left: leftFields_(doc) };
+  try { out.dates = datesNow_(doc); } catch (e) { out.datesError = e.message; }
+  try { out.announce = announceNow_(doc); } catch (e) { out.announceError = e.message; }
+  try { out.birthdays = birthdaysNow_(doc); } catch (e) { out.birthdaysError = e.message; }
+  return out;
+}
+
+// edits: {left: [{i, label, was, value} | {i, label, was: [..], value: [..]}], dates: {was, value: [{what, when}]},
+//         announce: {was: [..], value: [..]}, birthdays: {was: [..], value: [..]}}
+// "was" is what the app showed; if the Doc changed since, nothing is saved and the app is told to reload.
+function saveBulletinEdits(edits) {
+  const doc = bulletinDoc_(), same = function (a, b) { return JSON.stringify(a) === JSON.stringify(b); };
+  const stale = function (what) { throw new Error('STALE: ' + what + ' was changed in the Doc since you opened this page.'); };
+  const paras = leftColumnParas_(doc), fields = leftFields_(doc);
+  const L = (edits.left || []).map(function (e) {
+    const f = fields.filter(function (x) { return x.i === e.i; })[0];
+    if (!f || f.label !== e.label) stale(e.label || 'A line');
+    if (f.kind === 'classes') { if (!same(f.classes.map(function (c) { return c.value; }), e.was)) stale('Sunday School'); }
+    else if (f.value !== e.was) stale(f.label);
+    return { f: f, e: e };
+  });
+  if (edits.dates && !same(datesNow_(doc), edits.dates.was)) stale('Dates to Remember');
+  if (edits.announce && !same(announceNow_(doc), edits.announce.was)) stale('Announcements');
+  if (edits.birthdays && !same(birthdaysNow_(doc), edits.birthdays.was)) stale('Birthdays');
+
+  L.forEach(function (x) {
+    const p = paras[x.f.i].para, t = p.getText();
+    if (x.f.kind === 'bar') setAfter_(p, t.indexOf('|'), String(x.e.value).trim());
+    else if (x.f.kind === 'offering') setAfter_(p, t.indexOf('-'), String(x.e.value).trim());
+    else {
+      const text = p.editAsText(), spans = classSpans_(t);
+      spans.map(function (sp, k) { return [sp, String(x.e.value[k] == null ? sp.value : x.e.value[k]).trim()]; }).reverse().forEach(function (z) {
+        const sp = z[0], v = z[1];
+        if (v === sp.value) return;
+        if (sp.end >= sp.start) text.deleteText(sp.start, sp.end);
+        if (v) text.insertText(sp.start, v);
+      });
+    }
+  });
+  if (edits.dates) writeGroups_(datesBox_(doc), 0, edits.dates.value.map(function (d) { return [String(d.what).trim(), String(d.when).trim()]; }));
+  if (edits.announce) { const a = announceCell_(doc); writeGroups_(a.cell, a.at + 1, edits.announce.value.map(function (t) { return [String(t).trim()]; }), true); }
+  if (edits.birthdays) writeBirthdayLines_(doc, edits.birthdays.value.map(function (t) { return String(t).trim(); }).filter(String));
+  doc.saveAndClose();
+  return bulletinEditable();
+}
+
+// Rewrites groups of lines in a box (Dates: [what, when]; Announcements: [text]) in place:
+// existing entries keep their own look, new ones copy the last entry's look, removed ones go.
+// lines: true = Announcements, where each line is its own entry (entries may sit next to each other).
+function writeGroups_(cell, fromIdx, want, lines) {
+  let groups = groupsIn_(cell, fromIdx);
+  if (lines) groups = [].concat.apply([], groups.map(function (g) { return g.paras.map(function (p, k) { return { paras: [p], blanks: k === g.paras.length - 1 ? g.blanks : [] }; }); }));
+  const firstBlank = function () {   // an empty box/area: the blank line where text goes
+    for (let k = fromIdx; k < cell.getNumChildren(); k++) { const c = cell.getChild(k); if (c.getType() === DocumentApp.ElementType.PARAGRAPH && !c.asParagraph().getText().trim()) return c.asParagraph(); }
+    return cell.appendParagraph('');
+  };
+  if (!groups.length && want.length) groups = [{ paras: [firstBlank()], blanks: [], fresh: true }];
+  const tpl = groups[groups.length - 1];
+  let last = null;
+  want.forEach(function (w, i) {
+    let g = groups[i];
+    if (!g) {   // copy the last entry's look (and a blank line before it, if entries are spaced out)
+      const gap = tpl.blanks.length ? tpl.blanks[0] : (groups[groups.length - 2] && groups[groups.length - 2].blanks[0]);
+      let at = cell.getChildIndex(last.paras[last.paras.length - 1]) + 1 + last.blanks.length;
+      g = { paras: [], blanks: [] };
+      if (gap && !lines) { const b = gap.copy(); cell.insertParagraph(at++, b); last.blanks.push(b); }
+      for (let k = 0; k < w.length; k++) { const src = tpl.paras[Math.min(k, tpl.paras.length - 1)].copy(); cell.insertParagraph(at++, src); g.paras.push(src); }
+      groups.splice(i, 0, g);
+    }
+    while (g.paras.length < w.length) { const c = g.paras[g.paras.length - 1].copy(); cell.insertParagraph(cell.getChildIndex(g.paras[g.paras.length - 1]) + 1, c); g.paras.push(c); }
+    while (g.paras.length > w.length) g.paras.pop().removeFromParent();
+    g.paras.forEach(function (p, k) { retext_(p, w[k] || ' '); });
+    last = g;
+  });
+  for (let i = groups.length - 1; i >= want.length; i--) {
+    const g = groups[i], go = g.paras.concat(g.blanks);
+    if (i === 0 || cell.getNumChildren() - go.length < 1) {   // keep one blank line so the box keeps its look
+      go.slice(1).forEach(function (p) { p.removeFromParent(); }); retext_(g.paras[0], ' ');
+    } else go.forEach(function (p) { p.removeFromParent(); });
+  }
+}
+
+// The Doc as Google's own web page (for the read-only view in the admin app).
+function bulletinHtml() {
+  const id = PropertiesService.getScriptProperties().getProperty('BULLETIN_DOC_ID');
+  const r = UrlFetchApp.fetch('https://docs.google.com/document/d/' + id + '/export?format=html',
+    { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('Google could not make the preview (' + r.getResponseCode() + ')');
+  return r.getContentText();
 }
 
 function installTrigger() {

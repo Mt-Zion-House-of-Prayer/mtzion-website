@@ -180,6 +180,24 @@ export default async (req, context) => {
         await logSchedule(me.name, "Bulletin", [{ dir: true, date: "", col: `Bulletin for ${date}`, before: "", after: [rec.subscribers ? `emailed to ${rec.subscribers}` : "", rec.printer ? "sent to the printer" : "", rec.website ? `website ${rec.website}` : ""].filter(Boolean).join(", ") }]);
         return reply({ ok: true, result: r, sends: (await bulletinData()).sends.slice(0, 12) });
       }
+      if (action === "bul-save") {
+        const E = body.edits && typeof body.edits === "object" ? body.edits : {};
+        const str = (v, n) => String(v ?? "").slice(0, n);
+        const arr = (v, n) => (Array.isArray(v) ? v : []).slice(0, n);
+        const edits = {};
+        if (Array.isArray(E.left)) edits.left = arr(E.left, 40).map(x => Array.isArray(x.value)
+          ? { i: +x.i, label: str(x.label, 120), was: arr(x.was, 8).map(v => str(v, 200)), value: arr(x.value, 8).map(v => str(v, 200)) }
+          : { i: +x.i, label: str(x.label, 120), was: str(x.was, 300), value: str(x.value, 300) });
+        if (E.dates) edits.dates = { was: arr(E.dates.was, 40).map(d => ({ what: str(d.what, 200), when: str(d.when, 200) })), value: arr(E.dates.value, 30).map(d => ({ what: str(d.what, 200), when: str(d.when, 200) })) };
+        for (const k of ["announce", "birthdays"]) if (E[k]) edits[k] = { was: arr(E[k].was, 60).map(v => str(v, 2000)), value: arr(E[k].value, 40).map(v => str(v, 2000)) };
+        if (!Object.keys(edits).length) throw new HttpError(400, "Nothing to save.");
+        if (!scriptReady()) throw new HttpError(503, "The church Google connection isn't set up yet.");
+        const r = await callScript({ kind: "bul-save", edits });
+        if (!r || !r.ok) throw new HttpError(r?.stale ? 409 : 400, r?.stale ? `${r.error} Tap Re-read to get the newest copy, then make your change again.` : `Google said: ${r?.error || "no answer"}. Try again.`);
+        const what = [edits.left ? "names" : "", edits.dates ? "Dates to Remember" : "", edits.announce ? "announcements" : "", edits.birthdays ? "birthdays" : ""].filter(Boolean).join(", ");
+        await logSchedule(me.name, "Bulletin", [{ dir: true, date: "", col: "Bulletin", before: "", after: `changed ${what}` }]);
+        return reply(r);
+      }
       if (action === "bul-sub") {
         const op = body.op === "remove" ? "remove" : "add";
         const req = op === "remove" ? { kind: "bul-sub", op, id: String(body.id || "").slice(0, 200) } : { kind: "bul-sub", op, name: String(body.name || "").trim().slice(0, 120), email: String(body.email || "").trim().slice(0, 200) };
