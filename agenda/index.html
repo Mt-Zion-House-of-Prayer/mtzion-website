@@ -337,6 +337,8 @@ details.fold:not([open]){gap:0}
 .pages a{flex:none;font:700 14px/1 var(--body);letter-spacing:.03em;text-transform:uppercase;color:var(--text);text-decoration:none;padding:10px 0 12px;border-bottom:3px solid transparent;margin-bottom:-1px}
 .pages a[aria-current="page"]{color:var(--accent);border-bottom-color:var(--accent)}
 .pages .sm{display:none}
+/* wide screens: the tabs span 980px (the Home/Bulletin width), centered on the page, so every tab shows on every page */
+@media (min-width:901px){.pages{--nw:min(980px,calc(100vw - 32px));width:var(--nw);margin-left:calc(50% - var(--nw) / 2);gap:0;justify-content:space-between}}
 .svc-card{display:flex;flex-direction:column;gap:12px;border-top-width:1px}
 .svc-h{font:400 20px/1.2 var(--display);color:var(--ink);margin:0}
 .svc-field{display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
