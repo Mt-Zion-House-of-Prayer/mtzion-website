@@ -394,7 +394,7 @@ details.fold:not([open]){gap:0}
     <a href="#services" id="pg-services">Services</a>
     <a href="#org" id="pg-org"><span class="lg">Org chart</span><span class="sm">Org</span></a>
     <a href="#records" id="pg-records">Records</a>
-    <a href="#team" id="pg-team">People</a>
+    <a href="#team" id="pg-team">Access</a>
   </nav>
   <header>
     <h1 id="page-title">Meetings &amp; Agenda</h1>
@@ -1689,7 +1689,7 @@ details.fold:not([open]){gap:0}
   // ================= routing =================
   const VIEWS = ["home","docs","calendar","services","org","records","team","agenda","todos","meeting","minutes","setup"];
   const MEET = ["agenda","todos","meeting","minutes","setup"];
-  const TITLES = { home: "Home", docs: "Documents", calendar: "Calendar", services: "Special services", org: "Org chart", records: "Records", team: "People & access" };
+  const TITLES = { home: "Home", docs: "Documents", calendar: "Calendar", services: "Special services", org: "Org chart", records: "Records", team: "Access" };
   let view = "agenda";
   const manyPages = () => S.isAdmin || ["meetings", "docs", "cal", "services", "org", "records"].filter(p => p === "cal" ? canCal() : can(p)).length > 1;
   function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("meetings") ? "agenda" : can("docs") ? "docs" : canCal() ? "calendar" : can("services") ? "services" : can("org") ? "org" : can("records") ? "records" : "agenda"; }
@@ -3112,7 +3112,7 @@ details.fold:not([open]){gap:0}
         el("div", {class:"row2"}, el("label", {for:"g-chair"}, el("span", null, "Chairman", lead ? null : el("small", null, " (set by leadership)")), chair), el("label", {for:"g-min"}, "Minutes", mins)),
         el("fieldset", {style:"border:0;margin:0;padding:0"},
           el("legend", {style:"font-weight:700;color:var(--ink);margin-bottom:8px"}, "Members"),
-          el("p", {class:"count", style:"margin:0 0 8px"}, "They can see this group's agenda, to-dos and minutes, and add agenda items. Leaders see every group. Someone missing? A leader adds them under People first."),
+          el("p", {class:"count", style:"margin:0 0 8px"}, "They can see this group's agenda, to-dos and minutes, and add agenda items. Leaders see every group. Someone missing? A leader adds them under Access first."),
           el("div", {style:"display:flex;flex-wrap:wrap;gap:8px 18px"}, boxes.map(({n, cb}) => el("label", {for:cb.id, style:"flex-direction:row;align-items:center;gap:8px"}, cb, n)))),
         el("label", {for:"g-att"}, "Attendance", att),
         el("label", {for:"g-on", style:"flex-direction:row;align-items:center;gap:10px"}, on, "Meets on a regular schedule"),
@@ -3768,6 +3768,24 @@ details.fold:not([open]){gap:0}
   // Everyone gets names; admins also get email + invite status.
   const member = (n) => (S.teamList || []).find(u => u.name === n) || {};
   function initials(n) { return n.split(/\s+/).filter(Boolean).map(w => w[0]).slice(0,2).join("").toUpperCase(); }
+  // How to put the admin app on a phone's home screen (also handy to read out to someone new)
+  function homeScreenHelp() {
+    const url = location.origin + "/agenda/";
+    const steps = (items) => el("ol", { style: "margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px" }, items.map(t => el("li", null, t)));
+    const box = el("details", { class: "card svc-card fold", open: true },
+      el("summary", null, el("h2", { class: "svc-h" }, "Put the app on your home screen")),
+      el("div", { style: "display:flex;flex-direction:column;gap:10px;margin-top:8px" },
+      el("p", { style: "margin:0" }, "Then the admin app opens like any other app, with one tap. Do this on each phone."),
+      el("div", { style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap" },
+        el("code", { style: "font-size:14px;overflow-wrap:anywhere" }, url),
+        el("button", { type: "button", class: "link", onclick: async () => { try { await navigator.clipboard.writeText(url); toast("Link copied"); } catch { prompt("Copy this link:", url); } } }, "Copy the link")),
+      el("h3", { style: "margin:8px 0 0;font:700 15px/1.3 var(--body)" }, "iPhone (Safari)"),
+      steps(["Open the link above in Safari (not Chrome or Facebook).", "Tap the Share button: the square with an arrow pointing up, at the bottom of the screen (or the top on an iPad).", "Scroll down and tap “Add to Home Screen.”", "Leave the name as “Mt Zion” and tap Add."]),
+      el("h3", { style: "margin:8px 0 0;font:700 15px/1.3 var(--body)" }, "Android (Chrome)"),
+      steps(["Open the link above in Chrome.", "Tap the three dots ⋮ in the top right corner.", "Tap “Add to Home screen” (on some phones it says “Install app”).", "Tap Add (or Install). It shows up with your other apps."]),
+      el("p", { class: "sub", style: "margin:0" }, "Don't see the option? Make sure the page is open in Safari on an iPhone or Chrome on Android, not inside another app's browser.")));
+    return box;
+  }
   function renderTeam() {
     const box = $("view-team"); box.replaceChildren();
     const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
@@ -3794,6 +3812,7 @@ details.fold:not([open]){gap:0}
       wrap.append(row);
     });
     if (S.isAdmin) wrap.append(el("button", {type:"button", class:"primary", style:"align-self:flex-start", onclick:() => openMemberSheet(null)}, "+ Add a person"));
+    wrap.append(homeScreenHelp());
     box.append(wrap);
   }
 
@@ -3807,7 +3826,7 @@ details.fold:not([open]){gap:0}
         : canManage(gid) ? "You're the chairman, so you can change the members and the schedule. The leadership team picks the chairman." : "Only the chairman or the leadership team can change the group."), groupFacts(gid));
       box.append(wrap); return;
     }
-    wrap.append(el("p", {class:"lede"}, "The leadership team is everyone marked Leadership under ", el("a", {href:"#team"}, "People"), ". Everything else about the meeting is set here."), leadershipFacts());
+    wrap.append(el("p", {class:"lede"}, "The leadership team is everyone marked Leadership under ", el("a", {href:"#team"}, "Access"), ". Everything else about the meeting is set here."), leadershipFacts());
     box.append(wrap);
   }
   // Leadership's summary card, laid out like the other groups'
@@ -3827,7 +3846,7 @@ details.fold:not([open]){gap:0}
         el("div", null, el("dt", null, "Minutes email"), el("dd", null, !S.emailReady ? "Email isn't set up" : m.emailMinutes ? "Sent to the team after each meeting" : "Off"))));
     if (S.isAdmin && S.canWrite) box.append(el("div", {style:"margin-top:12px;display:flex;gap:20px;flex-wrap:wrap"},
       el("button", {class:"link", type:"button", onclick: openLeadershipSheet}, "Change the group"),
-      el("a", {href:"#team", style:"font-weight:600;font-size:15px;text-decoration:none;padding:4px 0"}, "People & access")));
+      el("a", {href:"#team", style:"font-weight:600;font-size:15px;text-decoration:none;padding:4px 0"}, "Access")));
     return box;
   }
   // Every leadership default in one sheet: schedule, roles, the second meeting, the Sunday rotation, email.
