@@ -1127,12 +1127,35 @@ details.fold:not([open]){gap:0}
     requestAnimationFrame(fit); if (window.ResizeObserver) new ResizeObserver(fit).observe(frame);
     return card;
   }
+  // Same date reading as the bulletin script (whenDate_ in Bulletin.gs): the last date in a line, as yyyy-mm-dd.
+const BU_MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+function buWhenDate(text, sundayIso) {
+  const t = String(text || ''), hits = [];
+  const re1 = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s*[-\u2013]\s*(\d{1,2})(?:st|nd|rd|th)?)?(?:,?\s+(\d{4}))?/gi;
+  const re2 = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/g;
+  let m;
+  while ((m = re1.exec(t))) hits.push({ at: m.index, mo: BU_MONTHS[m[1].toLowerCase()], d: +(m[3] || m[2]), y: m[4] ? +m[4] : 0 });
+  while ((m = re2.exec(t))) hits.push({ at: m.index, mo: +m[1], d: +m[2], y: m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : 0 });
+  if (!hits.length) return '';
+  const h = hits.sort(function (a, b) { return a.at - b.at; })[hits.length - 1];
+  if (h.mo < 1 || h.mo > 12 || h.d < 1 || h.d > 31) return '';
+  const pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  const sy = +sundayIso.slice(0, 4), sun = new Date(sundayIso + 'T12:00:00').getTime();
+  const years = h.y ? [h.y] : [sy - 1, sy, sy + 1];
+  let best = '', gap = Infinity;
+  years.forEach(function (y) {
+    const iso = y + '-' + pad(h.mo) + '-' + pad(h.d), g = Math.abs(new Date(iso + 'T12:00:00').getTime() - sun);
+    if (g < gap) { gap = g; best = iso; }
+  });
+  return best;
+}
+
   // ---- The bulletin flow: one step at a time, then preview, then send.
   const BU_STEPS = [
     { key: "today", short: "Today", title: "Today's service", src: "Filled in from the Sunday schedule (Records › Sunday schedule) on Saturday morning." },
     { key: "next", short: "Next Sunday", title: "Next Sunday", src: "Also from the Sunday schedule." },
     { key: "offering", short: "Offering", title: "Last Sunday's offering", src: "Not in the schedule: type the amount. It's printed only, never put on the website." },
-    { key: "dates", short: "Dates", title: "Dates to Remember", src: "Special services planned on the Services page are added here automatically. New ones go at the bottom, looking like the one above them." },
+    { key: "dates", short: "Dates", title: "Dates to Remember", src: "Special services planned on the Services page are added here automatically. Every Saturday, dates that have passed are taken off; the rest stay until their day. New ones go at the bottom, looking like the one above them." },
     { key: "announce", short: "Announcements", title: "Announcements", src: "Not in the schedule: type them in." },
     { key: "birthdays", short: "Birthdays", title: "Birthdays & anniversaries", src: "Filled in from the birthdays calendar on Saturday morning. Printed only, never on the website." },
     { key: "preview", short: "Preview", title: "Look at the bulletin" },
@@ -1182,9 +1205,20 @@ details.fold:not([open]){gap:0}
     const field = (r, j, k, lbl) => { const inp = key === "announce" ? el("textarea", { rows: "3", maxlength: "2000" }) : el("input", { autocomplete: "off", maxlength: "200", placeholder: k === "when" ? "e.g. Sunday, January 3rd" : "" }); inp.value = r[j]; inp.oninput = () => { r[j] = inp.value; }; return el("label", null, lbl, inp); };
     const draw = () => {
       if (cols.length > 1) {   // Dates to Remember: each date is one box with its What and When together
-        list.replaceChildren(...rows.map((r, i) => el("div", { class: "bu-entry" },
-          el("div", { class: "bu-entry-h" }, el("span", null, `Date ${i + 1}`), el("button", { type: "button", class: "link", onclick: () => { rows.splice(i, 1); draw(); } }, "Remove")),
-          el("div", { class: "bu-pair" }, field(r, 0, "what", "What"), field(r, 1, "when", "When")))));
+        const sun = BU.data?.parsed?.bulletin?.date || "";
+        list.replaceChildren(...rows.map((r, i) => {
+          const note = el("p", { class: "sub", style: "margin:0;font-size:13px" });
+          const check = () => {
+            const d = sun && buWhenDate(r.join(" "), sun);
+            note.textContent = !r.join("").trim() ? "" : !d ? "No date found, so this one stays until it's removed by hand." : d < sun ? `${shortDate(d)} is before this Sunday, so it has passed. Tap Remove (it would come off by itself next Saturday).` : `Stays on until ${shortDate(d)}.`;
+            note.style.color = d && d < sun ? "var(--accent)" : "";
+          };
+          const box = el("div", { class: "bu-entry" },
+            el("div", { class: "bu-entry-h" }, el("span", null, `Date ${i + 1}`), el("button", { type: "button", class: "link", onclick: () => { rows.splice(i, 1); draw(); } }, "Remove")),
+            el("div", { class: "bu-pair" }, field(r, 0, "what", "What"), field(r, 1, "when", "When")), note);
+          box.addEventListener("input", check); check();
+          return box;
+        }));
         if (!rows.length) list.append(el("p", { class: "sub", style: "margin:0" }, "(none)"));
         return;
       }

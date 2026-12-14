@@ -15,7 +15,8 @@
  *                             "Master Information Lists" spreadsheet (year tab only), fills the
  *                             BIRTHDAYS & ANNIVERSARIES lines on the right side from the
  *                             "Mount Zion Birthdays and Anniversaries" calendar, adds special services
- *                             (from the admin page) in the next 6 weeks to Dates to Remember, and emails
+ *                             (from the admin page) in the next 6 weeks to Dates to Remember, takes
+ *                             off any Dates to Remember whose date is before that Sunday, and emails
  *                             mtzhop@gmail.com to review it. Nothing else on the right side is touched.
  *   previewBirthdays()        shows which birthday lines WOULD go in (View -> Logs), without changing the Doc.
  *   previewDates()            shows what WOULD be added to / taken off Dates to Remember, without changing it.
@@ -251,7 +252,7 @@ function fillBulletinFromSheet() {
     let datesNote = '';
     try {
       const r = fillDates_(doc, date);
-      datesNote = r.added.length || r.removed.length ? '\n\nDates to Remember: ' + [r.added.length ? 'added ' + r.added.join(', ') : '', r.removed.length ? 'took off ' + r.removed.join(', ') : ''].filter(String).join('; ') + ' (special services from the admin page).' : '';
+      datesNote = r.added.length || r.removed.length ? '\n\nDates to Remember: ' + [r.added.length ? 'added ' + r.added.join(', ') : '', r.removed.length ? 'took off ' + r.removed.join(', ') : ''].filter(String).join('; ') + '.' : '';
     } catch (e) { datesNote = '\n\nSpecial services were NOT added to Dates to Remember (' + e.message + ').'; }
     doc.saveAndClose();
     const blanks = ORDER_.filter(k => !today.service[k]);
@@ -408,6 +409,18 @@ function fillDates_(doc, sundayIso, dryRun) {
   const paras = () => { const out = []; for (let i = 0; i < box.getNumChildren(); i++) { const c = box.getChild(i); if (c.getType() === DocumentApp.ElementType.PARAGRAPH) out.push(c.asParagraph()); } return out; };
   const key = x => x.what + '|' + x.when;
   const removed = [], added = [];
+  // 0. take off ANY entry (hand-typed too) whose date is before this bulletin's Sunday.
+  //    Entries with no readable date ("Every Wednesday", "TBA") are left alone.
+  groupsIn_(box, 0).forEach(function (g) {
+    const when = g.paras.map(function (p) { return p.getText(); }).join(' ');
+    const d = whenDate_(when, sundayIso);
+    if (!d || d >= sundayIso) return;
+    removed.push(g.paras[0].getText().trim());
+    if (dryRun) return;
+    const go = g.paras.concat(g.blanks);
+    if (box.getNumChildren() - go.length < 1) { go.slice(1).forEach(function (p) { p.removeFromParent(); }); retext_(g.paras[0], ' '); }
+    else go.forEach(function (p) { p.removeFromParent(); });
+  });
   // 1. take off what this script added before and no longer belongs (past, moved, renamed, deleted)
   const keep = [];
   for (const a of auto) {
@@ -444,6 +457,32 @@ function fillDates_(doc, sundayIso, dryRun) {
   }
   if (!dryRun) props.setProperty('AUTO_DATES', JSON.stringify(keep.map(x => ({ what: x.what, when: x.when }))));
   return { added, removed, want: want.map(w => w.what + ' - ' + w.when) };
+}
+
+// The (last) date in a Dates to Remember line, as yyyy-mm-dd, or '' if there isn't one.
+// "Wednesday, December 23rd @ 7pm", "Dec 20-22", "January 3", "12/31", "June 5, 2027".
+// With no year, the year that puts it closest to the bulletin's Sunday is used (so in
+// December, "January 3rd" means next January). A range counts by its last day.
+const MONTHS_ = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+function whenDate_(text, sundayIso) {
+  const t = String(text || ''), hits = [];
+  const re1 = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s*[-\u2013]\s*(\d{1,2})(?:st|nd|rd|th)?)?(?:,?\s+(\d{4}))?/gi;
+  const re2 = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/g;
+  let m;
+  while ((m = re1.exec(t))) hits.push({ at: m.index, mo: MONTHS_[m[1].toLowerCase()], d: +(m[3] || m[2]), y: m[4] ? +m[4] : 0 });
+  while ((m = re2.exec(t))) hits.push({ at: m.index, mo: +m[1], d: +m[2], y: m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : 0 });
+  if (!hits.length) return '';
+  const h = hits.sort(function (a, b) { return a.at - b.at; })[hits.length - 1];
+  if (h.mo < 1 || h.mo > 12 || h.d < 1 || h.d > 31) return '';
+  const pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  const sy = +sundayIso.slice(0, 4), sun = new Date(sundayIso + 'T12:00:00').getTime();
+  const years = h.y ? [h.y] : [sy - 1, sy, sy + 1];
+  let best = '', gap = Infinity;
+  years.forEach(function (y) {
+    const iso = y + '-' + pad(h.mo) + '-' + pad(h.d), g = Math.abs(new Date(iso + 'T12:00:00').getTime() - sun);
+    if (g < gap) { gap = g; best = iso; }
+  });
+  return best;
 }
 
 // Shows what the Saturday fill would do to Dates to Remember, without changing the bulletin.
