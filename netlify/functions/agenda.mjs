@@ -162,10 +162,11 @@ export default async (req, context) => {
     // "Share an idea" (the light bulb): emails the idea to the church Gmail for whoever works on the app
     if (action === "idea-send") {
       const idea = String(body.idea || "").trim().slice(0, 4000);
-      if (idea.length < 3) throw new HttpError(400, "Type your idea first.");
+      if (idea.length < 3) throw new HttpError(400, body.kind === "bug" ? "Tell us what went wrong first." : "Type your idea first.");
       const where = String(body.page || "").replace(/[^\w -]/g, "").slice(0, 40);
       const when = new Date().toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" });
-      const r = await sendEmail("mtzhop@gmail.com", `App idea from ${me.name}`,
+      const bug = body.kind === "bug";
+      const r = await sendEmail("mtzhop@gmail.com", `${bug ? "App problem" : "App idea"} from ${me.name}`,
         `${idea}\n\n—\nFrom: ${me.name}${where ? `\nPage they were on: ${where}` : ""}\nSent: ${when}\n(Sent with the light bulb in the Mt Zion admin app.)`);
       if (r && r.ok === false) throw new HttpError(502, "The idea didn't send. Try again in a minute.");
       return reply({ ok: true });

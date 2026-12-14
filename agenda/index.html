@@ -379,7 +379,7 @@ details.fold:not([open]){gap:0}
 <header class="site-header"><div class="in">
   <a href="/" title="Go to the church website" style="display:contents"><img class="logo on-light" src="/images/logo.png" alt="Mt Zion House of Prayer, Mennonite Church — go to the website" width="440" height="200">
   <img class="logo on-dark" src="/images/logo-white.png" alt="Mt Zion House of Prayer, Mennonite Church — go to the website" width="440" height="200"></a>
-  <button type="button" id="idea-btn" class="idea-btn" aria-label="Share an idea for the app" title="Share an idea for the app" hidden>
+  <button type="button" id="idea-btn" class="idea-btn" aria-label="Share an idea or report a problem" title="Share an idea or report a problem" hidden>
     <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/></svg>
   </button>
 </div></header>
@@ -4288,17 +4288,25 @@ details.fold:not([open]){gap:0}
   // ================= sign in =================
   // ----- the light bulb: send an idea for the app to the church Gmail -----
   function openIdeaSheet() {
-    openSheet("Share an idea", (close) => {
-      const idea = el("textarea", { id: "idea-text", rows: "6", maxlength: "4000", placeholder: "What would make the app better? Something that's hard to do, a page you wish it had, or anything that looks wrong." });
+    openSheet("Idea or problem?", (close) => {
+      let kind = "idea";
+      const tips = { idea: "What would make the app better? Something that's hard to do, or a page you wish it had.", bug: "What went wrong? What were you doing, and what did you expect to happen?" };
+      const idea = el("textarea", { id: "idea-text", rows: "6", maxlength: "4000", placeholder: tips.idea });
+      const lbl = el("span", null, "Your idea");
       const err = el("div", { class: "err", role: "alert" });
+      const chip = (k, t) => el("button", { type: "button", class: "chip", "aria-pressed": String(k === kind), onclick: (e) => {
+        kind = k; [...e.currentTarget.parentNode.children].forEach(b => b.setAttribute("aria-pressed", String(b === e.currentTarget)));
+        idea.placeholder = tips[k]; lbl.textContent = k === "bug" ? "What's wrong" : "Your idea"; idea.focus();
+      } }, t);
       return form(async () => {
-        if (idea.value.trim().length < 3) { err.textContent = "Type your idea first."; return; }
+        if (idea.value.trim().length < 3) { err.textContent = kind === "bug" ? "Tell us what went wrong first." : "Type your idea first."; return; }
         err.textContent = "";
-        try { await api("idea-send", { idea: idea.value, page: (location.hash || "#home").slice(1) }); close(); toast("Thanks! Your idea was sent."); }
+        try { await api("idea-send", { kind, idea: idea.value, page: (location.hash || "#home").slice(1) }); close(); toast(kind === "bug" ? "Thanks! The problem was reported." : "Thanks! Your idea was sent."); }
         catch (x) { err.textContent = x.message; }
       },
-        el("p", { class: "sub", style: "margin:0" }, "It's emailed to the church Gmail (mtzhop@gmail.com) with your name, so whoever works on the app can see it."),
-        el("label", { for: "idea-text" }, "Your idea", idea), err,
+        el("div", { class: "chips", role: "group", "aria-label": "Idea or problem" }, chip("idea", "💡 An idea"), chip("bug", "🐞 Something's broken")),
+        el("label", { for: "idea-text" }, lbl, idea),
+        el("p", { class: "sub", style: "margin:0" }, "It's emailed to the church Gmail (mtzhop@gmail.com) with your name, so whoever works on the app can see it."), err,
         el("div", { class: "btns" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, "Send")));
     });
     setTimeout(() => { const t = $("idea-text"); t && t.focus(); }, 50);
