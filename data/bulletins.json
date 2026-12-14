@@ -21,10 +21,6 @@
    [
     "Message",
     "Brandon Yoder"
-   ],
-   [
-    "Host Family",
-    "Larry & Marlene Troyer"
    ]
   ],
   "sunday_school": [
@@ -59,10 +55,6 @@
     [
      "Message",
      "Austin Miller"
-    ],
-    [
-     "Host Family",
-     "Potluck"
     ]
    ],
    "sunday_school": [
@@ -99,10 +91,6 @@
    [
     "Message",
     "Cris Geiser"
-   ],
-   [
-    "Host Family",
-    "Jensen & Jolene Troyer"
    ]
   ],
   "sunday_school": [
@@ -133,10 +121,6 @@
     [
      "Message",
      "Brandon Yoder"
-    ],
-    [
-     "Host Family",
-     "Larry & Marlene Troyer"
     ]
    ],
    "sunday_school": [
@@ -173,10 +157,6 @@
    [
     "Message",
     "Brendan Miller"
-   ],
-   [
-    "Host Family",
-    "Becky Otto"
    ]
   ],
   "sunday_school": [
@@ -211,10 +191,6 @@
     [
      "Message",
      "Cris Geiser"
-    ],
-    [
-     "Host Family",
-     "Jensen & Jolene Troyer"
     ]
    ],
    "sunday_school": []
@@ -242,10 +218,6 @@
    [
     "Message",
     "Zach Barkman"
-   ],
-   [
-    "Host Family",
-    "Rebecca Mullett"
    ]
   ],
   "sunday_school": [
@@ -280,10 +252,6 @@
     [
      "Message",
      "Brendan Miller"
-    ],
-    [
-     "Host Family",
-     "Becky Otto"
     ]
    ],
    "sunday_school": [
@@ -320,10 +288,6 @@
    [
     "Message",
     "Cris Geiser"
-   ],
-   [
-    "Host Family",
-    ""
    ]
   ],
   "sunday_school": [
@@ -358,10 +322,6 @@
     [
      "Message",
      "Zach Barkman"
-    ],
-    [
-     "Host Family",
-     "Rebecca Mullett"
     ]
    ],
    "sunday_school": [
@@ -398,10 +358,6 @@
    [
     "Message",
     "Austin Miller"
-   ],
-   [
-    "Host Family",
-    "Matt & Yalonda Miller"
    ]
   ],
   "sunday_school": [
@@ -436,10 +392,6 @@
     [
      "Message",
      "Cris Geiser"
-    ],
-    [
-     "Host Family",
-     "Potluck"
     ]
    ],
    "sunday_school": [
@@ -476,10 +428,6 @@
    [
     "Message",
     "Brendan Miller"
-   ],
-   [
-    "Host Family",
-    "Kenlyn & Mary Sue Miller"
    ]
   ],
   "sunday_school": [
@@ -514,10 +462,6 @@
     [
      "Message",
      "Austin Miller"
-    ],
-    [
-     "Host Family",
-     "Matt & Yalonda Miller"
     ]
    ],
    "sunday_school": [
@@ -554,10 +498,6 @@
    [
     "Message",
     "Brendan Miller"
-   ],
-   [
-    "Host Family",
-    "Joe & Elsie Miller"
    ]
   ],
   "sunday_school": [
@@ -592,10 +532,6 @@
     [
      "Message",
      "Brendan Miller"
-    ],
-    [
-     "Host Family",
-     "Kenlyn & Mary Sue Miller"
     ]
    ],
    "sunday_school": [
@@ -630,10 +566,6 @@
     "General Fund"
    ],
    [
-    "Host Family",
-    ""
-   ],
-   [
     "Kingdom Family Prayer Focus",
     "Kenlyn & Mary Sue Miller"
    ]
@@ -666,10 +598,6 @@
     [
      "Offering",
      "Building Fund"
-    ],
-    [
-     "Host Family",
-     "Joe & Elsie Miller"
     ],
     [
      "Kingdom Family Prayer Focus",
@@ -708,10 +636,6 @@
     "Pastor Offering"
    ],
    [
-    "Host Family",
-    "Brendon & Rose Miller"
-   ],
-   [
     "Kingdom Family Prayer Focus",
     "Ben & Katrina Miller"
    ]
@@ -728,16 +652,6 @@
   ],
   "next": {
    "date": "2026-10-18",
-   "sunday_school": [
-    [
-     "Men's",
-     "Chris"
-    ],
-    [
-     "Women's",
-     "Cheri"
-    ]
-   ],
    "service": [
     [
      "Moderator",
@@ -756,12 +670,18 @@
      "General Fund"
     ],
     [
-     "Host Family",
-     "Potluck"
-    ],
-    [
      "Kingdom Family Prayer Focus",
      ""
+    ]
+   ],
+   "sunday_school": [
+    [
+     "Men's",
+     "Chris"
+    ],
+    [
+     "Women's",
+     "Cheri"
     ]
    ]
   }
@@ -786,10 +706,6 @@
     "Mission Fund"
    ],
    [
-    "Host Family",
-    "Ben & Katrina Miller"
-   ],
-   [
     "Kingdom Family Prayer Focus",
     "Skip"
    ]
@@ -802,16 +718,6 @@
   ],
   "next": {
    "date": "2026-10-11",
-   "sunday_school": [
-    [
-     "",
-     "Lavern Eash"
-    ],
-    [
-     "",
-     "Rebecca Mullet"
-    ]
-   ],
    "service": [
     [
      "Moderator",
@@ -830,12 +736,18 @@
      "Pastor's Offering"
     ],
     [
-     "Host Family",
-     "Brendan & Rose Miller"
-    ],
-    [
      "Kingdom Family Prayer Focus",
      "Ben & Katrina Miller"
+    ]
+   ],
+   "sunday_school": [
+    [
+     "",
+     "Lavern Eash"
+    ],
+    [
+     "",
+     "Rebecca Mullet"
     ]
    ]
   }
