@@ -1536,7 +1536,7 @@ details.fold:not([open]){gap:0}
       onclick: box ? null : () => openBabySheet(r), onkeydown: box ? null : (e) => { if (e.key === "Enter") openBabySheet(r); } },
       box || null,
       el("span", { style: "display:flex;flex-direction:column;gap:2px" },
-        el("span", { class: "nm" }, r.name, r.dedicated ? el("span", { class: "badge" }, `Dedicated ${r.dedicated}`) : null),
+        el("span", { class: "nm" }, r.name, r.dedicated ? el("span", { class: "badge" }, /^dedicat/i.test(r.dedicated) ? r.dedicated.replace(/^dedication/i, "Dedicated") : `Dedicated ${r.dedicated}`) : null),
         el("span", { class: "sub" }, [r.parents, r.born ? (/\d/.test(r.born) ? `Born ${r.born}` : r.born) : ""].filter(Boolean).join(" · "))));
     if (waiting.length) {
       const boxes = [];
