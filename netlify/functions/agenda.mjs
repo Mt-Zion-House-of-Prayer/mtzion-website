@@ -418,7 +418,34 @@ export default async (req, context) => {
       const who = op === "add" ? req.values.name : req.name, tab = which === "dedication" ? "Baby Dedications" : "Baptisms";
       const what = op === "add" ? "added" : op === "remove" ? "removed" : (r.changed || []).map(c => `${c.key}: ${c.before || "(blank)"} → ${c.after || "(blank)"}`).join("; ");
       if (op !== "edit" || (r.changed || []).length) await logSchedule(me.name, tab, [{ dir: true, date: "", col: who, before: "", after: what }]);
+      // A baptism marked "Became a member? Yes" also marks them a member on Members & attendees (joined = baptism date)
+      if (which === "baptism" && op !== "remove") {
+        const ch = req.changes || {}, vals = req.values || {};
+        const memberNow = op === "add" ? vals.member : ch.member ? ch.member.to : "";
+        if (/^y/i.test(memberNow || "")) {
+          const name = op === "add" ? vals.name : (ch.name ? ch.name.to : req.name);
+          const date = op === "add" ? vals.date : (ch.date ? ch.date.to : t(body.current && body.current.date));
+          r.member = await markMember(name, date).catch(x => ({ done: false, note: `They weren't marked as a member on Members & attendees (${x.message}).` }));
+        }
+      }
       return reply(r);
+    }
+
+    // Finds `name` on Members & attendees and fills in "Member - Joined" with `date` (as M-D-YYYY, the sheet's style)
+    // if it's empty or just "-". Never overwrites a real joined date. Returns {done, note} for the toast.
+    async function markMember(name, date) {
+      const norm = v => String(v || "").toLowerCase().replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim();
+      const d = await script({ kind: "dir-read" });
+      const hits = (d.people || []).filter(p => norm(p.name) === norm(name));
+      if (hits.length !== 1) return { done: false, note: hits.length ? `There's more than one ${name} on Members & attendees, so mark the right one as a member there.` : `${name} isn't on Members & attendees yet. Add them there and tick "Member of Mt Zion".` };
+      const p = hits[0], was = String(p.joined || "").trim();
+      if (/\d/.test(was)) return { done: false, note: `${name} was already a member (joined ${was}).` };
+      const m = String(date || "").match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+      const joined = m ? `${+m[1]}-${+m[2]}-${m[3].length === 2 ? "20" + m[3] : m[3]}` : (String(date || "").trim() || "-");
+      const r = await callScript({ kind: "dir-save", op: "edit", row: p.row, name: p.name, changes: { joined: { from: was, to: joined } } });
+      if (!r || !r.ok) return { done: false, note: `${name} wasn't marked as a member on Members & attendees (${r?.conflict ? "the list was being changed" : r?.error || "no answer"}).` };
+      await logSchedule(me.name, "Members", [{ dir: true, date: "", col: p.name, before: "", after: `joined: ${was || "(blank)"} → ${joined} (from their baptism)` }]);
+      return { done: true, note: `${name} is now marked as a member on Members & attendees (joined ${joined}).` };
     }
 
     // The people directory: the "Attendee/Member List" tab (families end at a thick border under the name).

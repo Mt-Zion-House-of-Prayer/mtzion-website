@@ -516,7 +516,15 @@ details.fold:not([open]){gap:0}
   const gLabel = (gid) => gInfo(gid).name || "Meeting";
   const gShort = (gid) => gInfo(gid).short || gLabel(gid);
   // the people in a group: for leadership the leadership team; otherwise chairman, minutes and members
-  const roster = (gid) => gid === "leadership" ? leaders() : [...new Set([gInfo(gid).chairman, gInfo(gid).minutes, ...(gInfo(gid).members || [])].filter(Boolean))];
+  const roster = (gid) => gid === "leadership" ? leaders() : [...new Set([gInfo(gid).chairman, gInfo(gid).minutes, ...(gInfo(gid).officeMembers || []), ...(gInfo(gid).members || [])].filter(Boolean))];
+  // A seat in Current Offices -> people ("Joe & Elsie Miller" -> Joe Miller, Elsie Miller). Same rule as the server.
+  const seatNames = (occ) => {
+    if (!String(occ || "").trim() || /\b(emp?ty|emtpy|vacant)\b|till needed/i.test(occ)) return [];
+    const parts = String(occ).split(/\s*(?:&|\band\b|,|\/)\s*/i).map(x => x.replace(/\s+/g, " ").trim()).filter(Boolean);
+    const last = parts.length > 1 && /\s/.test(parts[parts.length - 1]) ? parts[parts.length - 1].split(" ").slice(1).join(" ") : "";
+    return parts.map(x => /\s/.test(x) || !last ? x : `${x} ${last}`);
+  };
+  const officePeople = (office) => [...new Set(((O.sheet && O.sheet.offices) || []).filter(r => MZOrg.normOffice(r.office) === MZOrg.normOffice(office)).flatMap(r => seatNames(r.occupant)))];
   const checksIn = (gid) => gid === "leadership" || gInfo(gid).attendance !== "count";   // check names off, or just count heads
   // which group the Meetings screens are showing (kept per device)
   function curGroup() {
@@ -1034,8 +1042,19 @@ details.fold:not([open]){gap:0}
       memBox.addEventListener("change", () => { joinedRow.hidden = !memBox.checked; });
       fields.splice(1, 0, el("label", { for: "dp-member", style: "flex-direction:row;align-items:center;gap:10px" }, memBox, "Member of Mt Zion"));
       const joinedOut = () => memBox.checked ? (ins.joined.value.trim() || (p && p.joined && !/\d/.test(p.joined) ? p.joined : "-")) : "";
+      // a new baby in a family can go straight onto the Baby Dedication Records list
+      const babyBox = el("input", { type: "checkbox", id: "dp-baby", style: "width:22px;height:22px;accent-color:var(--accent)" });
+      const parentsIn = el("input", { id: "dp-parents", maxlength: "200", autocomplete: "off", placeholder: "e.g. Austin & Cherie" });
+      const parentsRow = el("label", { for: "dp-parents", hidden: true }, "Parents (for the dedication list)", parentsIn);
+      const famNow = () => fam || (famSel && famSel.value !== "" ? fams[+famSel.value] : null);
+      const fillParents = () => { const f = famNow(); if (f && !parentsIn.dataset.typed) parentsIn.value = f.slice(0, 2).map(x => String(x.name || "").split(" ")[0]).filter(Boolean).join(" & "); };
+      parentsIn.addEventListener("input", () => { parentsIn.dataset.typed = "1"; });
+      babyBox.addEventListener("change", () => { parentsRow.hidden = !babyBox.checked; fillParents(); });
+      const babyRow = p ? null : el("div", { style: "display:flex;flex-direction:column;gap:10px" },
+        el("label", { for: "dp-baby", style: "flex-direction:row;align-items:center;gap:10px" }, babyBox, "Put them on the baby dedication list"), parentsRow);
       let famSel = null;
       if (!p && !fam) famSel = el("select", { id: "dp-fam" }, el("option", { value: "" }, "A new family"), fams.map((f, i) => el("option", { value: String(i) }, `${famName(f)} (${f.map(x => x.name.split(" ")[0]).join(", ")})`)));
+      if (famSel) famSel.addEventListener("change", fillParents);
       return form(async () => {
         if (!ins.name.value.trim()) { err.textContent = "Type their name."; return; }
         try {
@@ -1048,13 +1067,20 @@ details.fold:not([open]){gap:0}
           } else {
             const f = fam || (famSel && famSel.value !== "" ? fams[+famSel.value] : null), lastP = f ? f[f.length - 1] : null;
             await dirSave({ op: "add", values: Object.fromEntries(DIR_FIELDS.map(([k]) => [k, k === "joined" ? joinedOut() : ins[k].value.trim()])), ...(lastP ? { after: { row: lastP.row, name: lastP.name } } : {}) });
-            toast(f ? `Added to the ${famName(f)}` : "Added as a new family");
+            let baby = "";
+            if (babyBox.checked) {
+              const born = ins.birth.value.trim(), m = born.match(/\b(20\d\d|19\d\d)\b/) || born.match(/\/(\d\d)$/);
+              const year = m ? (m[1].length === 2 ? "20" + m[1] : m[1]) : String(new Date().getFullYear());
+              try { await rcSave("dedication", { op: "add", year, values: { name: ins.name.value.trim(), parents: parentsIn.value.trim(), born, dedicated: "" } }); RC.dedication = null; baby = " and to the baby dedication list"; }
+              catch (x) { baby = `, but not to the dedication list (${x.message})`; }
+            }
+            toast((f ? `Added to the ${famName(f)}` : "Added as a new family") + baby);
           }
           close(); dirLoad();
         } catch (x) { err.textContent = x.message; }
       },
         famSel ? el("label", { for: "dp-fam" }, "Family", famSel, el("span", { class: "count", style: "font-weight:400" }, "A new family goes in alphabetical order by last name.")) : null,
-        ...fields, err,
+        ...fields, babyRow, err,
         el("div", { class: "btns", style: "justify-content:space-between" },
           p ? el("button", { type: "button", class: "danger", onclick: () => { close(); confirmRemovePerson(p); } }, "Remove") : el("span"),
           el("span", { style: "display:flex;gap:10px" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, p ? "Save" : "Add"))));
@@ -1838,8 +1864,10 @@ function buWhenDate(text, sundayIso) {
         err.textContent = "";
         let done = 0;
         try {
-          for (const x of list) { await rcSave("baptism", { op: "add", values: { date: date.value.trim(), name: x.name, member: x.member } }); done++; }
-          close(); toast(list.length > 1 ? `${list.length} baptisms added` : "Baptism added"); rcLoad("baptism");
+          const notes = [];
+          for (const x of list) { const r = await rcSave("baptism", { op: "add", values: { date: date.value.trim(), name: x.name, member: x.member } }); done++; if (r.member) notes.push(r.member.note); }
+          close(); rcLoad("baptism"); if (notes.length) PD.people = null;
+          if (notes.length) buNotice(list.length > 1 ? `${list.length} baptisms added` : "Baptism added", notes); else toast(list.length > 1 ? `${list.length} baptisms added` : "Baptism added");
         } catch (x) {
           // drop the ones already saved so pressing Add again doesn't add them twice
           [...people.children].filter(c => c.bp.name.value.trim()).slice(0, done).forEach(c => c.remove()); if (!people.children.length) addPerson(false); renumber();
@@ -1853,6 +1881,12 @@ function buWhenDate(text, sundayIso) {
         err, el("div", { class: "btns" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, "Add")));
     });
   }
+  // A short "here's what else happened" sheet (e.g. a baptism also marked someone a member).
+  function buNotice(title, notes) {
+    openSheet(title, (close) => el("div", { style: "display:flex;flex-direction:column;gap:12px" },
+      el("ul", { style: "margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px" }, notes.map(n => el("li", null, n))),
+      el("div", { class: "btns" }, el("button", { type: "button", class: "primary", onclick: close }, "OK"))));
+  }
   function openBaptismEdit(r) {
     openSheet(r.name, (close) => {
       const err = el("div", { class: "err", role: "alert" });
@@ -1861,7 +1895,10 @@ function buWhenDate(text, sundayIso) {
         const changes = {}; for (const [k, inp] of [["date", date], ["name", name], ["member", mem]]) { const to = inp.value.trim(); if (to !== (r[k] || "")) changes[k] = { from: r[k] || "", to }; }
         if (!Object.keys(changes).length) { close(); return; }
         if (!name.value.trim()) { err.textContent = "Type the name."; return; }
-        try { await rcSave("baptism", { op: "edit", row: r.row, name: r.name, changes }); close(); toast("Saved"); rcLoad("baptism"); } catch (x) { err.textContent = x.message; }
+        try {
+          const res = await rcSave("baptism", { op: "edit", row: r.row, name: r.name, changes, current: { date: r.date } }); close(); rcLoad("baptism");
+          if (res.member) { PD.people = null; buNotice("Saved", [res.member.note]); } else toast("Saved");
+        } catch (x) { err.textContent = x.message; }
       },
         el("label", { for: "bp-name" }, "Name", name), el("label", { for: "bp-date" }, "Date baptized", date), el("label", { for: "bp-mem" }, "Became a member?", mem), err,
         el("div", { class: "btns", style: "justify-content:space-between" },
@@ -3384,7 +3421,8 @@ function buWhenDate(text, sundayIso) {
         el("div", null, el("dt", null, "Meets"), el("dd", null, scheduleText(g))),
         el("div", null, el("dt", null, "Chairman"), el("dd", null, g.chairman || "—")),
         el("div", null, el("dt", null, "Minutes"), el("dd", null, g.minutes || "—")),
-        el("div", null, el("dt", null, "Members"), el("dd", null, (g.members || []).join(", ") || "—")),
+        g.office ? el("div", null, el("dt", null, g.office), el("dd", null, (g.officeMembers || []).join(", ") || "—", el("div", {class:"count"}, "From Current Offices; changes there change this group."))) : null,
+        el("div", null, el("dt", null, g.office ? "Also in it" : "Members"), el("dd", null, (g.members || []).join(", ") || "—")),
         el("div", null, el("dt", null, "Attendance"), el("dd", null, checksIn(gid) ? "Check off who's there" : "Count heads"))));
     if (canManage(gid)) box.append(el("div", {style:"margin-top:12px;display:flex;gap:20px;flex-wrap:wrap"},
       el("button", {class:"link", type:"button", onclick:() => openGroupSheet(gid)}, "Change the group")));
@@ -3404,6 +3442,20 @@ function buWhenDate(text, sundayIso) {
       const chair = pick("g-chair", g.chairman, "No chairman yet", lead);
       const mins = pick("g-min", g.minutes, "Same as chairman", true);
       const boxes = people.map((n, i) => ({ n, cb: el("input", {type:"checkbox", id:"g-mem-" + i, checked: (g.members || []).includes(n), style:"width:22px;height:22px;accent-color:var(--accent)"}) }));
+      // Members can come from an office in Current Offices (leaders choose); they then change when the offices do.
+      const offNames = [...new Set(((O.sheet && O.sheet.offices) || []).map(r => r.office).filter(Boolean))];
+      if (g.office && !offNames.includes(g.office)) offNames.unshift(g.office);
+      const offSel = el("select", {id:"g-office", disabled: !lead}, el("option", {value:""}, "No, I'll check them off below"), offNames.map(o => el("option", {value:o, selected: o === g.office}, o)));
+      const offNote = el("p", {class:"count", style:"margin:6px 0 0"});
+      const memLegend = el("legend", {style:"font-weight:700;color:var(--ink);margin-bottom:8px"}, "Members");
+      const showOff = () => {
+        const who = offSel.value ? (officePeople(offSel.value).length || !g.office || offSel.value !== g.office ? officePeople(offSel.value) : g.officeMembers || []) : [];
+        offNote.textContent = offSel.value ? (who.length ? `In it now: ${who.join(", ")}. When Current Offices changes (like after a reorganization), this group changes too.` : "That office is empty right now.") : "";
+        memLegend.textContent = offSel.value ? "Anyone else in this group" : "Members";
+        for (const b of boxes) { const inOff = who.includes(b.n); b.cb.disabled = inOff; if (inOff) b.cb.checked = false; b.cb.parentNode && (b.cb.parentNode.style.opacity = inOff ? ".5" : ""); }
+      };
+      offSel.addEventListener("change", showOff);
+      if (lead && !O.sheet) orgLoadSheet(false).then(() => { const cur = offSel.value; offSel.replaceChildren(el("option", {value:""}, "No, I'll check them off below"), ...[...new Set([...(g.office ? [g.office] : []), ...((O.sheet && O.sheet.offices) || []).map(r => r.office).filter(Boolean)])].map(o => el("option", {value:o, selected: o === cur}, o))); showOff(); });
       const att = el("select", {id:"g-att"}, el("option", {value:"check", selected: g.attendance !== "count"}, "Check off who's there"), el("option", {value:"count", selected: g.attendance === "count"}, "Just count how many came"));
       const on = el("input", {id:"g-on", type:"checkbox", checked: !!sc.on, style:"width:22px;height:22px;accent-color:var(--accent)"});
       const pat = patternField("g-pat", sc.week, sc.weekday ?? 2);
@@ -3418,6 +3470,7 @@ function buWhenDate(text, sundayIso) {
         el("div", {class:"row2"}, el("label", {for:"g-from"}, "First month", from), el("label", {for:"g-until"}, el("span", null, "Last month ", el("small", null, "(e.g. a 6-month committee)")), until)));
       on.addEventListener("change", () => { sched.hidden = !on.checked; });
       const err = el("div", {class:"err", role:"alert"});
+      setTimeout(showOff, 0);
       const idFor = (n) => n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "group";
       return form(async () => {
         const nm = name.value.trim(); if (!nm) { err.textContent = "Give the group a name."; return; }
@@ -3425,7 +3478,7 @@ function buWhenDate(text, sundayIso) {
         const data = { name: nm, short: short.value.trim() || nm.replace(/\s+(meeting|committee)$/i, ""), minutes: mins.value,
           members: boxes.filter(b => b.cb.checked).map(b => b.n), attendance: att.value,
           schedule: { on: on.checked, week: pat.week(), weekday: pat.weekday(), time: time.value || "19:00", location: place.value(), from: from.value, until: until.value } };
-        if (lead) data.chairman = chair.value;
+        if (lead) { data.chairman = chair.value; data.office = offSel.value; data.officeMembers = offSel.value ? officePeople(offSel.value) : []; if (offSel.value && !data.officeMembers.length && offSel.value === g.office) data.officeMembers = g.officeMembers || []; }
         try {
           if (gid) await saveGroup(gid, data);
           else {
@@ -3439,8 +3492,9 @@ function buWhenDate(text, sundayIso) {
         el("label", {for:"g-name"}, "Name", name),
         el("label", {for:"g-short"}, el("span", null, "Short name ", el("small", null, "(for buttons)")), short),
         el("div", {class:"row2"}, el("label", {for:"g-chair"}, el("span", null, "Chairman", lead ? null : el("small", null, " (set by leadership)")), chair), el("label", {for:"g-min"}, "Minutes", mins)),
+        lead || g.office ? el("label", {for:"g-office"}, el("span", null, "Members come from an office? ", lead ? null : el("small", null, "(set by leadership)")), offSel, offNote) : null,
         el("fieldset", {style:"border:0;margin:0;padding:0"},
-          el("legend", {style:"font-weight:700;color:var(--ink);margin-bottom:8px"}, "Members"),
+          memLegend,
           el("p", {class:"count", style:"margin:0 0 8px"}, "They can see this group's agenda, to-dos and minutes, and add agenda items. Leaders see every group. Someone missing? A leader adds them under Access first."),
           el("div", {style:"display:flex;flex-wrap:wrap;gap:8px 18px"}, boxes.map(({n, cb}) => el("label", {for:cb.id, style:"flex-direction:row;align-items:center;gap:8px"}, cb, n)))),
         el("label", {for:"g-att"}, "Attendance", att),
@@ -4175,6 +4229,7 @@ function buWhenDate(text, sundayIso) {
       wrap.append(row);
     });
     if (S.isAdmin) wrap.append(el("button", {type:"button", class:"primary", style:"align-self:flex-start", onclick:() => openMemberSheet(null)}, "+ Add a person"));
+    if (S.isAdmin) { const lc = leadershipCard(); if (lc) wrap.append(lc); }
     if (S.isAdmin) wrap.append(bulletinWebCard());
     wrap.append(homeScreenHelp());
     box.append(wrap);
@@ -4271,20 +4326,63 @@ function buWhenDate(text, sundayIso) {
     });
   }
   const ORD = ["", "1st", "2nd", "3rd", "4th", "5th"];
+  // Leadership team vs. the org chart's "Leadership team" band (filled from Current Offices): after a
+  // reorganization, suggest who to add or take off. Only suggests; a leader decides. "Not now" hides one.
+  const TM = { sheetTried: false, dir: null, dirTried: false };
+  const leadDismissed = () => { try { return JSON.parse(localStorage.getItem("mz-lead-dismiss") || "[]"); } catch { return []; } };
+  function leadershipCard() {
+    if (!O.sheet && !TM.sheetTried) { TM.sheetTried = true; orgLoadSheet(false).then(() => { if (O.sheet) renderTeam(); }); return null; }
+    if (!O.sheet) return null;
+    const offices = MZOrg.applySheet(orgAll(), O.sheet).filter(o => o.level === "lead" && o.fromSheet);
+    if (!offices.length) return null;
+    const inOffice = []; // {name, office}
+    for (const o of offices) for (const occ of (o.people || [])) for (const nm of seatNames(occ)) if (!inOffice.some(x => x.name === nm)) inOffice.push({ name: nm, office: o.title });
+    const first = n => String(n).split(/\s+/)[0].toLowerCase();
+    const same = (a, b) => a === b || (!/\s/.test(a) && first(a) === first(b)) || (!/\s/.test(b) && first(a) === first(b));
+    const team = S.teamList || [], leadersNow = team.filter(m => m.leader !== false), gone = leadDismissed();
+    const add = inOffice.filter(x => !leadersNow.some(m => same(m.name, x.name)) && !gone.includes("add:" + x.name));
+    const off = leadersNow.filter(m => m.id !== S.myId && !inOffice.some(x => same(m.name, x.name)) && !gone.includes("off:" + m.name));
+    if (!add.length && !off.length) return null;
+    const notNow = (key) => { localStorage.setItem("mz-lead-dismiss", JSON.stringify([...leadDismissed(), key].slice(-100))); renderTeam(); };
+    const rows = [
+      ...add.map(x => { const m = team.find(t => same(t.name, x.name));
+        return el("div", {class:"member"}, el("span", {class:"name"}, x.name, el("span", {class:"sub"}, `${x.office} in Current Offices, not on the Leadership team`)),
+          el("div", {class:"actions"},
+            el("button", {type:"button", class:"primary", onclick: () => m ? confirmSheet(`Make ${m.name} Leadership team?`, `${m.name} gets full access to every page, people and settings.`, "Yes, add", () => teamCall("team-update", { id:m.id, name:m.name, email:m.email || "", leader:true, pages:m.pages || [] })) : openMemberSheet(null, { name: x.name, leader: true })}, m ? "Add to Leadership" : "Add them"),
+            el("button", {type:"button", onclick: () => notNow("add:" + x.name)}, "Not now"))); }),
+      ...off.map(m => el("div", {class:"member"}, el("span", {class:"name"}, m.name, el("span", {class:"sub"}, "On the Leadership team, but not in a leadership office in Current Offices")),
+        el("div", {class:"actions"},
+          el("button", {type:"button", onclick: () => openMemberSheet(m)}, "Change access"),
+          el("button", {type:"button", onclick: () => notNow("off:" + m.name)}, "Keep them")))),
+    ];
+    return el("section", {class:"card", style:"border-top-width:1px;display:flex;flex-direction:column;gap:10px"},
+      el("h3", {style:"margin:0;font:700 17px/1.3 var(--body)"}, "Leadership team and Current Offices"),
+      el("p", {class:"count", style:"margin:0"}, "The org chart's Leadership team offices (pastors, elders, deacons) don't match who has Leadership access here. Nothing changes until you choose."),
+      ...rows);
+  }
   async function teamCall(action, data) {
     const r = await api(action, data);
     applyServer(r);
     return r;
   }
-  function openMemberSheet(m) {
-    m = m || null;
+  function openMemberSheet(m, preset) {
+    m = m || null; preset = preset || {};
     openSheet(m ? `Edit ${m.name}` : "Add a person", (close) => {
-      const n = el("input", {id:"tm-name", value:m ? m.name : "", placeholder:"Full name", autocomplete:"off"});
+      // a new person can be picked from Members & attendees, which fills in their email
+      const dl = el("datalist", {id:"tm-dir"});
+      const n = el("input", {id:"tm-name", value:m ? m.name : preset.name || "", placeholder:"Full name", autocomplete:"off", list: m ? null : "tm-dir"});
       const e = el("input", {id:"tm-email", type:"email", value:(m && m.email) || "", placeholder:"name@example.com", autocomplete:"off"});
+      const fromDir = () => { const p = (TM.dir || []).find(x => String(x.name || "").trim().toLowerCase() === n.value.trim().toLowerCase()); if (p && p.email && !e.value.trim()) e.value = String(p.email).split(/[\s,;]+/)[0]; };
+      if (!m) {
+        n.addEventListener("change", fromDir);
+        const fill = () => { dl.replaceChildren(...(TM.dir || []).filter(p => p.name).map(p => el("option", {value:p.name}))); fromDir(); };
+        if (TM.dir) setTimeout(fill, 0);
+        else if (!TM.dirTried) { TM.dirTried = true; api("dir-read").then(r => { TM.dir = r.people || []; fill(); }).catch(() => {}); }
+      }
       const box = (id, on) => el("input", {id, type:"checkbox", checked: on});
       const radio = (id, on) => el("input", {id, type:"radio", name:"tm-role", checked: on});
-      const ld = radio("tm-leader", m ? m.leader !== false : false);
-      const st = radio("tm-staff", m ? m.leader === false : true);
+      const ld = radio("tm-leader", m ? m.leader !== false : !!preset.leader);
+      const st = radio("tm-staff", m ? m.leader === false : !preset.leader);
       const self = m && m.id === S.myId;
       if (self) st.disabled = true;
       const pg = Object.keys(PAGE_LABELS).filter(k => k !== "meetings").map(k => [k, box("tm-page-" + k, m ? (m.pages || []).includes(k) : false)]);
@@ -4301,7 +4399,7 @@ function buWhenDate(text, sundayIso) {
           close(); toast(m ? "Saved" : `${n.value.trim()} added`);
         } catch (x) { err.textContent = writeError(x); }
       },
-        el("label", {for:"tm-name"}, "Name", n),
+        el("label", {for:"tm-name"}, "Name", n, dl, m ? null : el("span", {class:"count", style:"font-weight:400"}, "Start typing to pick from Members & attendees; their email fills in.")),
         el("label", {for:"tm-email"}, el("span", null, "Email ", el("small", null, "(for invites and to-do reminders; only admins see it)")), e),
         el("fieldset", {style:"border:0;margin:0;padding:0"},
           el("legend", {style:"font-weight:700;color:var(--ink);margin-bottom:8px"}, "Access"),

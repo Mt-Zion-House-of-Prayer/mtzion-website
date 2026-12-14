@@ -200,7 +200,28 @@ const initState = () => ({ rev: 0, docs: {
 // Leaders see every group; anyone else sees only the groups they're in (member, chairman or minutes).
 export const gidOf = v => String(v || "leadership");
 export const groupList = docs => Object.entries(docs).filter(([k]) => k.startsWith("groups/")).map(([k, g]) => ({ id: k.slice(7), ...g }));
-export const inGroup = (g, name) => !!g && !!name && [g.chairman, g.minutes, ...(Array.isArray(g.members) ? g.members : [])].includes(name);
+// officeMembers: kept in step with the "Current Offices" tab when the group follows an office (g.office).
+// A seat held as "Kenlyn & Marysue" gives first names only; those match anyone with that first name.
+export const inGroup = (g, name) => !!g && !!name && ([g.chairman, g.minutes, ...(Array.isArray(g.members) ? g.members : []), ...(Array.isArray(g.officeMembers) ? g.officeMembers : [])].includes(name)
+  || (Array.isArray(g.officeMembers) && g.officeMembers.some(m => !/\s/.test(m) && m.toLowerCase() === String(name).split(/\s+/)[0].toLowerCase())));
+// "Joe & Elsie Miller" -> Joe Miller, Elsie Miller; "Kenlyn & Marysue" -> Kenlyn, Marysue; empty seats -> none
+const seatVacant = n => !String(n || "").trim() || /\b(emp?ty|emtpy|vacant)\b|till needed/i.test(n);
+export function seatNames(occ) {
+  if (seatVacant(occ)) return [];
+  const parts = String(occ).split(/\s*(?:&|\band\b|,|\/)\s*/i).map(x => x.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const last = parts.length > 1 && /\s/.test(parts[parts.length - 1]) ? parts[parts.length - 1].split(" ").slice(1).join(" ") : "";
+  return parts.map(x => /\s/.test(x) || !last ? x : `${x} ${last}`);
+}
+export const officePeople = (offices, office) => [...new Set((offices || []).filter(r => normOffice(r.office) === normOffice(office)).flatMap(r => seatNames(r.occupant)))];
+// After Current Offices is read fresh: groups that follow an office get that office's people.
+export async function syncOfficeGroups(offices) {
+  const want = {};
+  for (const g of groupList((await readState()).docs)) if (g.office) {
+    const people = officePeople(offices, g.office);
+    if (JSON.stringify(people) !== JSON.stringify(g.officeMembers || [])) want[g.id] = people;
+  }
+  if (Object.keys(want).length) await changeState(s => { for (const [id, people] of Object.entries(want)) if (s.docs["groups/" + id]) s.docs["groups/" + id].officeMembers = people; });
+}
 export const myGroups = (me, docs) => isLeader(me) ? ["leadership", ...groupList(docs).map(g => g.id)] : groupList(docs).filter(g => inGroup(g, me.name)).map(g => g.id);
 export const groupName = (docs, gid) => gid === "leadership" ? "Leadership meeting" : docs["groups/" + gid]?.name || "Meeting";
 
@@ -324,6 +345,7 @@ export async function orgSheet(force) {
   if (!r || !r.ok) return c ? { ...c, stale: true, error: r?.error } : { error: r?.error || "Couldn't read the spreadsheet." };
   const fresh = { at: Date.now(), offices: r.offices || [], jobs: r.jobs || [] };
   await putObj("org-sheet.json", fresh).catch(() => {});
+  await syncOfficeGroups(fresh.offices).catch(e => console.error("office groups:", e.message));
   return fresh;
 }
 
