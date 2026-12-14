@@ -860,7 +860,7 @@ details.fold:not([open]){gap:0}
   async function recLoad(year) {
     if (R.loading) return;
     R.loading = true; R.err = ""; renderRecords();
-    try { const r = await api("sched-read", year ? { year } : {}); Object.assign(R, { year: r.year || "", years: r.years || [], head: r.head || [], rows: r.rows || [] }); }
+    try { await readFast("sched-read", year ? { year } : {}, (r) => { Object.assign(R, { year: r.year || "", years: r.years || [], head: r.head || [], rows: r.rows || [] }); R.loading = false; renderRecords(); }); }
     catch (x) { R.err = x.message; }
     R.loading = false; renderRecords(); if (view === "home") renderHome();
     if (!R.names) { try { R.names = (await api("people-list")).names || []; } catch { R.names = []; } }
@@ -962,7 +962,7 @@ details.fold:not([open]){gap:0}
   const DIR_FIELDS = [["name", "Name"], ["joined", "Date joined (if known)"], ["cell", "Cell phone"], ["home", "Home phone"], ["email", "Email"], ["address", "Home address"], ["birth", "Birthday"], ["anniv", "Anniversary"]];
   async function dirLoad() {
     PD.loading = true; PD.err = ""; renderRecords();
-    try { const r = await api("dir-read"); PD.people = r.people || []; PD.how = r.families || ""; }
+    try { await readFast("dir-read", {}, (r) => { PD.people = r.people || []; PD.how = r.families || ""; PD.loading = false; renderRecords(); }); }
     catch (x) { PD.err = x.message; }
     PD.loading = false; renderRecords();
   }
@@ -1122,7 +1122,7 @@ details.fold:not([open]){gap:0}
   const BU = { data: null, loading: false, err: "" };
   async function buLoad() {
     BU.loading = true; BU.err = ""; renderBulletin();
-    try { BU.data = await api("bul-read"); } catch (x) { BU.err = x.message; }
+    try { await readFast("bul-read", {}, (out, old) => { BU.data = out; BU.loading = false; if (old || !(typeof buDirty === "function" && buDirty())) renderBulletin(); }); } catch (x) { BU.err = x.message; }
     BU.loading = false; renderBulletin();
   }
   function buEnsure() { if (!BU.data && !BU.loading) buLoad(); else renderBulletin(); }
@@ -1805,7 +1805,7 @@ function buWhenDate(text, sundayIso) {
   const RC = { baptism: null, dedication: null, err: {}, loading: {} };
   async function rcLoad(which) {
     RC.loading[which] = true; RC.err[which] = ""; renderRecords();
-    try { const r = await api("recs-read", { which }); RC[which] = r.rows || []; RC[which + "Groups"] = r.groups || {}; } catch (x) { RC.err[which] = x.message; }
+    try { await readFast("recs-read", { which }, (r) => { RC[which] = r.rows || []; RC[which + "Groups"] = r.groups || {}; RC.loading[which] = false; renderRecords(); }); } catch (x) { RC.err[which] = x.message; }
     RC.loading[which] = false; renderRecords();
   }
   async function rcSave(which, data) {
@@ -2527,7 +2527,7 @@ function buWhenDate(text, sundayIso) {
   const D = { data:null, loading:false, err:"", q:"", results:null, searching:false, uploading:"" };
   async function docsLoad(folderId, keepSearch) {
     D.loading = true; D.err = ""; if (!keepSearch) D.results = null; renderDocs();
-    try { D.data = await api("docs-list", { folderId: folderId || "" }); } catch (x) { D.err = x.message; }
+    try { await readFast("docs-list", { folderId: folderId || "" }, (out) => { D.data = out; D.loading = false; renderDocs(); }); } catch (x) { D.err = x.message; }
     D.loading = false; renderDocs();
     if (view === "docs") scrollTo({ top: 0 });
   }
@@ -2657,12 +2657,12 @@ function buWhenDate(text, sundayIso) {
   async function calLoad() {
     C.loading = true; C.err = ""; renderCalendar();
     if (!C.to) C.to = addDays(todayISO(), 90);
-    try { C.events = (await api("cal-list", { from: todayISO(), to: C.to })).events; } catch (x) { C.err = x.message; }
+    try { await readFast("cal-list", { from: todayISO(), to: C.to }, (out) => { C.events = out.events; C.loading = false; renderCalendar(); }); } catch (x) { C.err = x.message; }
     C.loading = false; renderCalendar(); renderHome();
   }
   async function bdayLoad() {
     C.bLoading = true; C.bErr = ""; renderCalendar();
-    try { const r = await api("bday-list"); C.bdays = r.birthdays; C.misfiled = r.misfiled || []; } catch (x) { C.bErr = x.message; }
+    try { await readFast("bday-list", {}, (r) => { C.bdays = r.birthdays; C.misfiled = r.misfiled || []; C.bLoading = false; renderCalendar(); }); } catch (x) { C.bErr = x.message; }
     C.bLoading = false; renderCalendar(); renderHome();
   }
   function calFixTab() {
@@ -4675,7 +4675,50 @@ function buWhenDate(text, sundayIso) {
     const p = lastPress && Date.now() - lastPress.t < 1500 && !isRead ? lastPress.b : null;
     if (p) lastPress = null;
     const done = p && p.isConnected && !p.closest("form[data-busy]") ? busyOn(p) : () => {};
-    try { return await api0(action, data); } finally { done(); }
+    try {
+      const out = await api0(action, data);
+      if (!isRead && !FAST_READS.has(action)) fastClear();   // something changed: never show an older copy after a save
+      return out;
+    } finally { done(); }
+  }
+  // ----- show the last copy at once, then refresh (reads from Google take 1-5 seconds) -----
+  // Each page's last answer is kept on this device (per person, up to 7 days) and shown immediately;
+  // the fresh answer replaces it only if something changed. Any save clears them all; so does signing out.
+  const FAST = { mem: {} };
+  const FAST_READS = new Set(["bul-web", "bul-pdf", "reorg-tally"]);   // reads whose names don't look like reads
+  const fastKey = () => "mz-fast:" + (S.myId || "");
+  function fastAll() {
+    if (FAST.id !== S.myId) { FAST.id = S.myId; try { FAST.mem = JSON.parse(localStorage.getItem(fastKey()) || "{}"); } catch { FAST.mem = {}; } }
+    return FAST.mem;
+  }
+  function fastSave() { try { localStorage.setItem(fastKey(), JSON.stringify(FAST.mem)); } catch { /* full: keep it in memory only */ } }
+  function fastClear() { FAST.mem = {}; FAST.gen = (FAST.gen || 0) + 1; try { Object.keys(localStorage).filter(k => k.startsWith("mz-fast:")).forEach(k => localStorage.removeItem(k)); } catch {} }
+  function fastGet(action, data) { const h = fastAll()[action + JSON.stringify(data)]; return h && Date.now() - h.at < 7 * 864e5 ? h : null; }
+  // apply(out, fromCache) puts the answer on the page. Returns the fresh answer; throws only if there was no copy to show.
+  async function readFast(action, data, apply) {
+    const key = action + JSON.stringify(data), hit = fastGet(action, data), gen = FAST.gen;
+    if (hit) apply(hit.out, true);
+    let out;
+    try { out = await api(action, data); }
+    catch (x) { if (hit) { if (!x.offline) toast("Showing the last copy; it couldn't be refreshed."); return hit.out; } throw x; }
+    if (gen === FAST.gen) { fastAll()[key] = { at: Date.now(), out }; fastSave(); }
+    if (!hit || JSON.stringify(hit.out) !== JSON.stringify(out)) apply(out, false);
+    return out;
+  }
+  // Warm the copies of the pages this person can open, one at a time, a few seconds after the app opens.
+  async function fastWarm() {
+    const jobs = [];
+    if (can("bulletin")) jobs.push(["bul-read", {}]);
+    if (can("docs")) jobs.push(["docs-list", { folderId: "" }]);
+    if (can("records")) jobs.push(["sched-read", {}], ["dir-read", {}]);
+    if (can("calendar")) jobs.push(["cal-list", { from: todayISO(), to: addDays(todayISO(), 90) }]);
+    if (can("birthdays")) jobs.push(["bday-list", {}]);
+    for (const [a, d] of jobs) {
+      const h = fastGet(a, d);
+      if (h && Date.now() - h.at < 10 * 60e3) continue;
+      const gen = FAST.gen;
+      try { const out = await api0(a, d); if (gen === FAST.gen) { fastAll()[a + JSON.stringify(d)] = { at: Date.now(), out }; fastSave(); } } catch { return; }
+    }
   }
   async function api0(action, data = {}) {
     let res;
@@ -4765,6 +4808,7 @@ function buWhenDate(text, sundayIso) {
 
   async function signOut() {
     try { await api("logout"); } catch {}
+    fastClear();
     location.href = "/agenda/";
   }
 
@@ -4883,6 +4927,7 @@ function buWhenDate(text, sundayIso) {
     $("idea-btn").hidden = false;
     S.signedIn = true; S.myId = me.user.id; S.myName = me.user.name; S.isAdmin = me.user.admin; S.pages = me.user.pages || ["meetings"];
     route();
+    setTimeout(fastWarm, 4000);
     if (!store.get("mz-name")) store.set("mz-name", me.user.name);
     $("signin").hidden = true; $("app").hidden = false;
     S.db = localDb; S.dbChecked = true;
