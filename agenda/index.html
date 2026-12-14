@@ -1125,6 +1125,12 @@ details.fold:not([open]){gap:0}
     try { await readFast("bul-read", {}, (out, old) => { BU.data = out; BU.loading = false; if (old || !(typeof buDirty === "function" && buDirty())) renderBulletin(); }); } catch (x) { BU.err = x.message; }
     BU.loading = false; renderBulletin();
   }
+  async function buStart(upcoming) {
+    BU.starting = true; BU.startTried = BU.data && BU.data.parsed && BU.data.parsed.bulletin ? BU.data.parsed.bulletin.date : "";
+    try { const r = await api("bul-start"); BU.step = 0; BU.seen = {}; if (r.started) toast(`The bulletin for ${shortDate(upcoming)} is ready to check`); await buLoad(); }
+    catch (x) { BU.err = `The bulletin for ${shortDate(upcoming)} couldn't be started: ${x.message}`; renderBulletin(); }
+    finally { setTimeout(() => { BU.starting = false; }, 0); }
+  }
   function buEnsure() { if (!BU.data && !BU.loading) buLoad(); else renderBulletin(); }
   const buLong = (iso) => { const d = parseISO(iso); return `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`; };
   async function buPdf(btn) {
@@ -1283,21 +1289,24 @@ function buWhenDate(text, sundayIso) {
     // the Sunday a fill would set up now: the next Sunday after today (on a Sunday, the one a week out)
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date()), dow = parseISO(today).getDay(), upcoming = (() => { const d = parseISO(today); d.setDate(d.getDate() + ((7 - dow) % 7 || 7)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
     const behind = date && date < upcoming;   // the Doc still holds an earlier Sunday's bulletin
+    // After that Sunday has passed, opening the page switches the Doc to the coming Sunday by itself
+    // (filled in from the Sunday schedule), then step 1. On Sunday itself, today's bulletin stays.
+    if (date && date < today && !BU.err && BU.startTried !== date) {
+      if (!BU.starting) buStart(upcoming);
+      wrap.append(el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, `Getting the bulletin for ${buLong(upcoming)} ready…`),
+        el("p", { class: "sub", style: "margin:0" }, "Filling in the names, Sunday School and birthdays from the Sunday schedule, and taking off past Dates to Remember.")));
+      return;
+    }
     // ---- this week's bulletin
     wrap.append(el("section", { class: "card svc-card" },
       el("h2", { class: "svc-h" }, date ? `Bulletin for ${buLong(date)}` : "This week's bulletin"),
-      el("p", { class: "sub", style: "margin:0" }, "Saturday morning it's filled in from the Sunday schedule. Go through each step, fix anything, look at it, then send it."),
+      el("p", { class: "sub", style: "margin:0" }, "It's filled in from the Sunday schedule as soon as Sunday is over (or Saturday at 6 AM if no one opens it first). Go through each step, fix anything, look at it, then send it."),
       el("p", { class: "sub", style: "margin:0" }, `Last changed ${new Date(D.doc.updated).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`,
         sentThis.length ? ` · Sent ${new Date(sentThis[0].at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })} by ${sentThis[0].by}` : " · Not sent yet"),
       el("div", { class: "svc-actions" },
         el("a", { href: D.doc.url, target: "_blank", rel: "noopener", class: "btnlink" }, "Open in Google Docs ↗"),
         behind ? null : el("button", { type: "button", onclick: () => buConfirmFill() }, "Fill again from the schedule"),
         el("button", { type: "button", class: "link", onclick: () => { if (!buDirty() || confirm("You have changes on this step that aren't saved. Leave them?")) buLoad(); } }, BU.loading ? "Reading…" : "Re-read"))));
-    if (behind) wrap.append(el("section", { class: "card svc-card", style: "border-top-color:var(--accent)" },
-      el("h2", { class: "svc-h" }, `Ready for ${buLong(upcoming)}?`),
-      el("p", { style: "margin:0" }, date < today ? `This is still the bulletin for ${shortDate(date)}. You can start next Sunday's now: the names, Sunday School and birthdays are filled in from the schedule, and past Dates to Remember come off.` : `The bulletin for ${shortDate(date)} is today's. After the service you can start next Sunday's.`),
-      el("p", { class: "sub", style: "margin:0" }, "If you don't, it's started for you Saturday at 6 AM. If you start it yourself, Saturday leaves your changes alone."),
-      el("div", { class: "svc-actions" }, el("button", { type: "button", class: date < today ? "primary" : "", onclick: () => buConfirmFill(upcoming) }, `Start the bulletin for ${shortDate(upcoming)}`))));
     if (D.parseError) wrap.append(el("div", { class: "notice" }, `The order of service couldn't be read: ${D.parseError} Fix it in Google Docs, then tap Re-read.`));
     if (D.editError) wrap.append(el("div", { class: "notice" }, `The bulletin couldn't be opened for editing here: ${D.editError} You can still edit it in Google Docs.`));
     const stepper = buStepper(); wrap.append(stepper);

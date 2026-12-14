@@ -215,7 +215,17 @@ function scheduleFor_(iso) {
 // The admin app's "Start next Sunday's bulletin" / "Fill again" run fillBulletinNow(), which always fills.
 function fillBulletinFromSheet() { return fillBulletin_(false); }
 function fillBulletinNow() { return fillBulletin_(true); }
-function fillBulletin_(force) {
+// From the admin app when the Bulletin page is opened after Sunday: switch the Doc to the coming Sunday.
+// Only when the Doc's Sunday is in the PAST (on Sunday itself, today's bulletin stays) and the coming
+// Sunday isn't started yet. No email. Returns {ok, started, date}.
+function startBulletin() {
+  const date = nextSunday_(), today = Utilities.formatDate(new Date(), 'America/New_York', 'yyyy-MM-dd');
+  let cur = ''; try { cur = parseBulletin_().bulletin.date; } catch (e) {}
+  if (cur && (cur >= today || cur === date)) return { ok: true, started: false, date: cur };
+  fillBulletin_(true, true);
+  return { ok: true, started: true, date: date };
+}
+function fillBulletin_(force, quiet) {
   try {
     const date = nextSunday_(), next = nextSunday_(new Date(date + 'T12:00:00'));
     if (!force) {
@@ -278,6 +288,7 @@ function fillBulletin_(force) {
     const offNote = fillOffering_(doc, date);
     doc.saveAndClose();
     const blanks = ORDER_.filter(k => !today.service[k]);
+    if (quiet) return;
     MailApp.sendEmail(NOTIFY, 'Bulletin draft ready to review - ' + longDate_(date),
       'The left side of the bulletin has been filled in from the schedule spreadsheet:\n' + doc.getUrl() +
       '\n\nPlease review it, fill in Sunday School and anything missing' +
@@ -285,6 +296,7 @@ function fillBulletin_(force) {
       ', and add the right side (dates, announcements, birthdays) as usual.' +
       '\n\nOn Saturday evening the order of service is posted to the website automatically.' + bdayNote + datesNote + offNote);
   } catch (e) {
+    if (quiet) throw e;
     MailApp.sendEmail(NOTIFY, 'Bulletin draft could NOT be filled from the spreadsheet',
       'The Saturday-morning auto-fill did not run:\n\n  ' + e.message + '\n\nThe bulletin was not changed; fill it in by hand as usual.');
     throw e;

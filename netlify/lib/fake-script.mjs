@@ -241,6 +241,13 @@ export async function fakeScript(req) {
     }
     if (k === "bul-read") return { ok: true, edit: edit(), editError: "", html: html(), doc: { url: "https://docs.google.com/document/d/FAKE-BULLETIN/edit", name: "Mt Zion Bulletin (Master)", updated: Date.now() - 3600e3 }, parsed: parsedNow(), parseError: "", subs, printer: "test-printer@hpeprint.com", quota: 96 };
     if (k === "bul-pdf") return { ok: true, name: "Mt Zion Bulletin 12.20.26.pdf", data: Buffer.from("%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF").toString("base64") };
+    if (k === "bul-start") {
+      const t = new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" })), today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+      t.setDate(t.getDate() + ((7 - t.getDay()) % 7 || 7));
+      const date = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+      if (D.date >= today || D.date === date) return { ok: true, started: false, date: D.date };
+      D.date = date; await saveD(); console.log("[fake bulletin] started for", date); return { ok: true, started: true, date };
+    }
     if (k === "bul-fill") {
       const t = new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" })); t.setDate(t.getDate() + ((7 - t.getDay()) % 7 || 7));
       D.date = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; await saveD();

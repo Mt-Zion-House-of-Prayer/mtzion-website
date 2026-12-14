@@ -189,6 +189,11 @@ export default async (req, context) => {
       need("bulletin");
       if (action === "bul-read") { const r = await script({ kind: "bul-read" }); return reply({ ...r, sends: (await bulletinData()).sends.slice(0, 12) }); }
       if (action === "bul-pdf") return reply(await script({ kind: "bul-pdf" }));
+      if (action === "bul-start") {   // opening the page after Sunday switches the Doc to the coming Sunday
+        const r = await script({ kind: "bul-start" });
+        if (r && r.started) await logSchedule(me.name, "Bulletin", [{ dir: true, date: "", col: "Bulletin", before: "", after: `started the bulletin for ${r.date} (filled from the Sunday schedule)` }]);
+        return reply(r);
+      }
       if (action === "bul-fill") {
         await script({ kind: "bul-fill" });
         await logSchedule(me.name, "Bulletin", [{ dir: true, date: "", col: "Bulletin", before: "", after: "filled again from the Sunday schedule" }]);
