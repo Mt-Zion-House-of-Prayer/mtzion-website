@@ -453,6 +453,27 @@ export default async (req, context) => {
       return { done: true, note: `${name} is now marked as a member on Members & attendees (joined ${joined}).` };
     }
 
+    async function dirOffCalendar(names, family) {
+      const norm = v => String(v || "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
+      const nameOf = title => String(title || "").split(/\s*[|\-–—:,]\s*(?=(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))/i)[0].trim();
+      const list = (await script({ kind: "bday-list" })).birthdays || [], notes = [], drop = [];
+      for (const n of names) {
+        const hit = list.filter(e => !/♥|&/.test(e.title) && norm(nameOf(e.title)) === norm(n));
+        if (hit.length) drop.push(...hit); else if (!family) notes.push(`${n} had no birthday on the birthday calendar under that name, so nothing was taken off for them.`);
+      }
+      if (family && names.length >= 2) {
+        const parts = names.slice(0, 2).map(n => norm(n).split(" ")), last = parts[0][parts[0].length - 1];
+        drop.push(...list.filter(e => /♥|&/.test(e.title) && (w => w.includes(parts[0][0]) && w.includes(parts[1][0]) && w.includes(last))(norm(nameOf(e.title)).split(" "))));
+      }
+      const seen = new Set();
+      for (const e of drop) {
+        if (seen.has(e.id)) continue; seen.add(e.id);
+        await script({ kind: "bday-delete", id: e.id });
+        notes.unshift(`Taken off the birthday calendar: ${e.title}.`);
+        await logSchedule(me.name, "Birthdays", [{ dir: true, date: "", col: nameOf(e.title), before: e.title, after: "deleted (removed from Members & attendees)" }]);
+      }
+      return notes;
+    }
     // Members & attendees -> the birthday calendar for one person. Returns notes for the screen.
     async function dirToCalendar(name, oldName) {
       const MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -543,6 +564,12 @@ export default async (req, context) => {
       // A birthday or anniversary typed here also goes on the birthday calendar (regular attenders only;
       // the Contact Info form never does this). Fixes the date if they're already on it; never adds twice.
       const touched = op === "add" ? !!(req.values.birth || req.values.anniv) : op === "edit" && ["birth", "anniv", "name"].some(k => req.changes[k]);
+      // Removed from the list: their birthday comes off the birthday calendar (exact name only), and when a
+      // whole family goes, the couple's anniversary too. Each deleted entry is logged so it can be put back.
+      if ((op === "remove" || op === "remove-family") && can(me, "birthdays")) {
+        const gone = op === "remove" ? [req.name] : req.people.map(p => p.name);
+        r.bday = await dirOffCalendar(gone, op === "remove-family").catch(x => [`The birthday calendar wasn't updated (${x.message}).`]);
+      }
       if (touched && can(me, "birthdays")) {
         const who = op === "add" ? req.values.name : (req.changes.name ? req.changes.name.to : req.name);
         r.bday = await dirToCalendar(who, op === "edit" && req.changes.name ? req.changes.name.from : "").catch(x => [`The birthday calendar wasn't updated (${x.message}).`]);
