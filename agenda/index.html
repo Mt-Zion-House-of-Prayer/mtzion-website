@@ -387,6 +387,11 @@ details.fold:not([open]){gap:0}
 .bu-ed label{display:flex;flex-direction:column;gap:4px;font:700 11px/1.2 var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .bu-ed label input,.bu-ed label textarea{font:500 16px/1.35 var(--body);letter-spacing:0;text-transform:none;color:var(--ink)}
 .bu-ed .chg{box-shadow:inset 3px 0 0 var(--accent)}
+.bu-entry{border:1.5px solid var(--line);border-radius:6px;padding:10px 12px 12px;display:flex;flex-direction:column;gap:6px;background:var(--surface)}
+.bu-entry-h{display:flex;justify-content:space-between;align-items:center;font:700 13px/1.2 var(--body);color:var(--ink)}
+.bu-entry-h .link{color:var(--muted);font-size:13px;padding:2px 0}
+.bu-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px}
+@media (max-width:520px){.bu-pair{grid-template-columns:1fr}}
 .bu-two{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px 14px}
 @media (min-width:820px){.bu-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr)}.bu-live{position:sticky;top:10px}}
 @media (min-width:820px){body.wide .wrap{max-width:980px}body.wide .board{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
@@ -1174,7 +1179,15 @@ details.fold:not([open]){gap:0}
     const rows = was.map(v => cols.length > 1 ? cols.map(k => v[k]) : [v]);
     const list = el("div", { style: "display:flex;flex-direction:column;gap:12px" });
     const value = () => rows.filter(r => r.some(v => v.trim())).map(r => cols.length > 1 ? Object.fromEntries(cols.map((k, j) => [k, r[j].trim()])) : r[0].trim());
+    const field = (r, j, k, lbl) => { const inp = key === "announce" ? el("textarea", { rows: "3", maxlength: "2000" }) : el("input", { autocomplete: "off", maxlength: "200", placeholder: k === "when" ? "e.g. Sunday, January 3rd" : "" }); inp.value = r[j]; inp.oninput = () => { r[j] = inp.value; }; return el("label", null, lbl, inp); };
     const draw = () => {
+      if (cols.length > 1) {   // Dates to Remember: each date is one box with its What and When together
+        list.replaceChildren(...rows.map((r, i) => el("div", { class: "bu-entry" },
+          el("div", { class: "bu-entry-h" }, el("span", null, `Date ${i + 1}`), el("button", { type: "button", class: "link", onclick: () => { rows.splice(i, 1); draw(); } }, "Remove")),
+          el("div", { class: "bu-pair" }, field(r, 0, "what", "What"), field(r, 1, "when", "When")))));
+        if (!rows.length) list.append(el("p", { class: "sub", style: "margin:0" }, "(none)"));
+        return;
+      }
       list.replaceChildren(...rows.map((r, i) => el("div", { class: "bu-row" },
         el("div", { style: "display:flex;flex-direction:column;gap:6px" }, cols.map((k, j) => {
           const inp = key === "announce" ? el("textarea", { rows: "3", maxlength: "2000" }) : el("input", { autocomplete: "off", maxlength: "200" });
