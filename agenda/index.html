@@ -1101,11 +1101,12 @@ details.fold:not([open]){gap:0}
     const sentThis = (D.sends || []).filter(x => x.date === date);
     const top = el("section", { class: "card svc-card" },
       el("h2", { class: "svc-h" }, date ? buLong(date) : "This week's bulletin"),
+      el("p", { class: "sub", style: "margin:0" }, "Preview shows the bulletin exactly as it will be emailed and printed. After a change in Google Docs, tap Preview again to see it."),
       el("p", { class: "sub", style: "margin:0" }, `Last changed ${new Date(D.doc.updated).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`,
         sentThis.length ? ` · Sent ${new Date(sentThis[0].at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })} by ${sentThis[0].by}` : " · Not sent yet"),
       el("div", { class: "svc-actions" },
+        el("button", { type: "button", class: "primary", onclick: (e) => buPdf(e.currentTarget) }, "Preview"),
         el("a", { href: D.doc.url, target: "_blank", rel: "noopener", class: "btnlink" }, "Edit in Google Docs ↗"),
-        el("button", { type: "button", onclick: (e) => buPdf(e.currentTarget) }, "See the PDF"),
         el("button", { type: "button", onclick: buConfirmFill }, "Fill again from the schedule"),
         el("button", { type: "button", class: "link", onclick: buLoad }, BU.loading ? "Reading…" : "Re-read")));
     wrap.append(top);
@@ -1124,7 +1125,7 @@ details.fold:not([open]){gap:0}
     let ticks = {}; try { ticks = JSON.parse(localStorage.getItem(buKey(date)) || "{}"); } catch {}
     const done = BU_CHECKS.filter(c => ticks[c]).length;
     wrap.append(el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, `Look it over (${done} of ${BU_CHECKS.length})`),
-      el("p", { class: "sub", style: "margin:0" }, "Tick each one as you check it. Open the PDF to see it the way it prints."),
+      el("p", { class: "sub", style: "margin:0" }, "Tick each one as you check it. Tap Preview to see it the way it prints."),
       el("div", { style: "display:flex;flex-direction:column;gap:8px" }, BU_CHECKS.map(c => el("label", { class: "rg-star" },
         el("input", { type: "checkbox", checked: !!ticks[c], onchange: (e) => { ticks[c] = e.target.checked; localStorage.setItem(buKey(date), JSON.stringify(ticks)); renderBulletin(); } }), c)))));
     // ---- send
@@ -1167,7 +1168,8 @@ details.fold:not([open]){gap:0}
       if (!D.printer) s2.disabled = true;
       return el("div", { style: "display:flex;flex-direction:column;gap:12px" },
         sentThis.length ? el("div", { class: "notice" }, `This week's bulletin was already sent ${new Date(sentThis[0].at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })} by ${sentThis[0].by}. Untick anything you don't want sent twice.`) : null,
-        l1, l2, l3, el("p", { class: "sub", style: "margin:0" }, "Emails can't be taken back once they're sent."), err,
+        l1, l2, l3, el("p", { class: "sub", style: "margin:0" }, "Emails can't be taken back once they're sent. ",
+          el("button", { type: "button", class: "link", onclick: (e) => buPdf(e.currentTarget) }, "Preview it one more time")), err,
         el("div", { class: "btns" }, el("button", { type: "button", onclick: close }, "Go back"),
           el("button", { type: "button", class: "primary", onclick: async () => {
             if (!s1.checked && !s2.checked && !s3.checked) { err.textContent = "Tick at least one."; return; }
