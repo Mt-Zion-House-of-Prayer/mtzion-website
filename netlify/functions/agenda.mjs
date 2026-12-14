@@ -159,6 +159,17 @@ export default async (req, context) => {
       if (!data || data.length > MAX_UPLOAD * 1.37) throw new HttpError(413, "That file is too big to upload here (4 MB at most). Add it in Google Drive instead.");
       return reply(await script({ kind: "drive-upload", folderId: str(body.folderId), name: text(body.name, "File name", { max: 200 }), mime: String(body.mime || "").slice(0, 120), data, by: me.name }));
     }
+    // "Share an idea" (the light bulb): emails the idea to the church Gmail for whoever works on the app
+    if (action === "idea-send") {
+      const idea = String(body.idea || "").trim().slice(0, 4000);
+      if (idea.length < 3) throw new HttpError(400, "Type your idea first.");
+      const where = String(body.page || "").replace(/[^\w -]/g, "").slice(0, 40);
+      const when = new Date().toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" });
+      const r = await sendEmail("mtzhop@gmail.com", `App idea from ${me.name}`,
+        `${idea}\n\n—\nFrom: ${me.name}${where ? `\nPage they were on: ${where}` : ""}\nSent: ${when}\n(Sent with the light bulb in the Mt Zion admin app.)`);
+      if (r && r.ok === false) throw new HttpError(502, "The idea didn't send. Try again in a minute.");
+      return reply({ ok: true });
+    }
     if (action === "docs-send") {
       need("docs");
       const to = email(body.to); if (!to) throw new HttpError(400, "Type the email address to send it to.");

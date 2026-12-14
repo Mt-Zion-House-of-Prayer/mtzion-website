@@ -33,6 +33,9 @@ body{background:var(--bg);color:var(--text);font:500 17px/1.55 var(--body);margi
 .site-header{background:var(--header);box-shadow:0 1px 0 rgb(0 0 0 / .08)}
 .site-header .to-site{font-weight:600;font-size:15px;color:var(--accent);text-decoration:none;padding:8px 0;white-space:nowrap}
 .site-header .to-site:hover{text-decoration:underline}
+.idea-btn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border-radius:50%;box-shadow:none;background:none;color:var(--accent)}
+.idea-btn:hover{background:var(--surface)}
+.idea-btn[hidden]{display:none}
 .site-header .in{max-width:560px;margin:0 auto;padding-block:12px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;align-items:center;justify-content:space-between;gap:12px}
 .logo{height:46px;width:auto;display:block}
 .logo.on-dark{display:none}
@@ -376,7 +379,9 @@ details.fold:not([open]){gap:0}
 <header class="site-header"><div class="in">
   <a href="/" title="Go to the church website" style="display:contents"><img class="logo on-light" src="/images/logo.png" alt="Mt Zion House of Prayer, Mennonite Church — go to the website" width="440" height="200">
   <img class="logo on-dark" src="/images/logo-white.png" alt="Mt Zion House of Prayer, Mennonite Church — go to the website" width="440" height="200"></a>
-  <a href="/" class="to-site">Church website →</a>
+  <button type="button" id="idea-btn" class="idea-btn" aria-label="Share an idea for the app" title="Share an idea for the app" hidden>
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/></svg>
+  </button>
 </div></header>
 <div class="wrap">
   <div id="signin" hidden></div>
@@ -4281,7 +4286,26 @@ details.fold:not([open]){gap:0}
   }
 
   // ================= sign in =================
+  // ----- the light bulb: send an idea for the app to the church Gmail -----
+  function openIdeaSheet() {
+    openSheet("Share an idea", (close) => {
+      const idea = el("textarea", { id: "idea-text", rows: "6", maxlength: "4000", placeholder: "What would make the app better? Something that's hard to do, a page you wish it had, or anything that looks wrong." });
+      const err = el("div", { class: "err", role: "alert" });
+      return form(async () => {
+        if (idea.value.trim().length < 3) { err.textContent = "Type your idea first."; return; }
+        err.textContent = "";
+        try { await api("idea-send", { idea: idea.value, page: (location.hash || "#home").slice(1) }); close(); toast("Thanks! Your idea was sent."); }
+        catch (x) { err.textContent = x.message; }
+      },
+        el("p", { class: "sub", style: "margin:0" }, "It's emailed to the church Gmail (mtzhop@gmail.com) with your name, so whoever works on the app can see it."),
+        el("label", { for: "idea-text" }, "Your idea", idea), err,
+        el("div", { class: "btns" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, "Send")));
+    });
+    setTimeout(() => { const t = $("idea-text"); t && t.focus(); }, 50);
+  }
+  $("idea-btn").addEventListener("click", openIdeaSheet);
   function showSignIn(view) {
+    $("idea-btn").hidden = true;
     $("app").hidden = true; $("fab").hidden = true;
     const box = $("signin"); box.hidden = false; box.replaceChildren();
     const params = new URLSearchParams(location.search);
@@ -4365,6 +4389,7 @@ details.fold:not([open]){gap:0}
       S.signinNames = me.names || []; S.allNames = me.adminNames || [];
       showSignIn(); return;
     }
+    $("idea-btn").hidden = false;
     S.signedIn = true; S.myId = me.user.id; S.myName = me.user.name; S.isAdmin = me.user.admin; S.pages = me.user.pages || ["meetings"];
     route();
     if (!store.get("mz-name")) store.set("mz-name", me.user.name);
