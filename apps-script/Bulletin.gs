@@ -22,9 +22,9 @@
  *   previewDates()            shows what WOULD be added to / taken off Dates to Remember, without changing it.
  *   installTrigger()          one time: schedules the Saturday-morning fill and the Saturday-evening post.
  *
- * The right side of the bulletin (Dates to Remember, announcements, birthdays) and the
- * offering amount are NEVER read or sent to the website - only the left column is parsed.
- * Birthdays are written INTO the Doc (for printing) but never posted online.
+ * The website shows only the parts ticked on the admin app's Access page ("Bulletin on the
+ * website"). By default that's the order of service only; the right side (Dates to Remember,
+ * announcements, birthdays) and the offering amount are sent but dropped by the website.
  *
  * Settings (Project Settings -> Script properties):
  *   BULLETIN_DOC_ID   set automatically by createBulletinTemplate()
@@ -208,9 +208,28 @@ function scheduleFor_(iso) {
 // Fills the bulletin's LEFT side for the coming Sunday from the schedule sheet, IN PLACE:
 // only the names/dates after "|" or "-" are replaced, so any fonts, sizes, or spacing set
 // by hand in the Doc are kept. The right side is never touched. Then emails a review note.
-function fillBulletinFromSheet() {
+// The Saturday trigger runs fillBulletinFromSheet(): if the bulletin was already started for that
+// Sunday earlier in the week (from the admin app), the names, Sunday School and birthdays are left as
+// they are, so changes made during the week aren't lost; only Dates to Remember is tidied.
+// The admin app's "Start next Sunday's bulletin" / "Fill again" run fillBulletinNow(), which always fills.
+function fillBulletinFromSheet() { return fillBulletin_(false); }
+function fillBulletinNow() { return fillBulletin_(true); }
+function fillBulletin_(force) {
   try {
     const date = nextSunday_(), next = nextSunday_(new Date(date + 'T12:00:00'));
+    if (!force) {
+      let cur = ''; try { cur = parseBulletin_().bulletin.date; } catch (e) {}
+      if (cur === date) {
+        const doc0 = DocumentApp.openById(PropertiesService.getScriptProperties().getProperty('BULLETIN_DOC_ID'));
+        let note = '';
+        try { const r = fillDates_(doc0, date); note = r.added.length || r.removed.length ? '\n\nDates to Remember: ' + [r.added.length ? 'added ' + r.added.join(', ') : '', r.removed.length ? 'took off ' + r.removed.join(', ') : ''].filter(String).join('; ') + '.' : ''; }
+        catch (e) { note = '\n\nDates to Remember was NOT tidied (' + e.message + ').'; }
+        doc0.saveAndClose();
+        MailApp.sendEmail(NOTIFY, 'Bulletin for ' + longDate_(date) + ' - already started this week',
+          'The bulletin for ' + longDate_(date) + ' was already started earlier this week, so the names and birthdays were left as they are (nothing was filled from the schedule).\n' + doc0.getUrl() + note);
+        return;
+      }
+    }
     const today = scheduleFor_(date);
     let after = null;
     try { after = scheduleFor_(next); } catch (e) { /* e.g. next year's tab doesn't exist yet */ }
@@ -657,6 +676,17 @@ function previewBulletin() {
   return r;
 }
 
+// The other parts of the bulletin. The website keeps only the ones ticked on the admin app's
+// Access page (by default none of these), and drops the rest before anything is saved.
+function extraParts_() {
+  const doc = bulletinDoc_(), out = {};
+  try { const f = leftFields_(doc).filter(function (x) { return x.kind === 'offering'; })[0]; if (f && f.value) out.offering_amount = f.value; } catch (e) {}
+  try { out.dates = datesNow_(doc); } catch (e) {}
+  try { out.announcements = announceNow_(doc); } catch (e) {}
+  try { out.birthdays = birthdaysNow_(doc); } catch (e) {}
+  return out;
+}
+
 function postBulletin() {
   let r;
   try {
@@ -666,7 +696,7 @@ function postBulletin() {
     const res = UrlFetchApp.fetch(SITE + '/.netlify/functions/admin-post-bulletin', {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       headers: { 'x-admin-password': pw },
-      payload: JSON.stringify(Object.assign({ by: 'bulletin Google Doc' }, r.bulletin)),
+      payload: JSON.stringify(Object.assign({ by: 'bulletin Google Doc' }, r.bulletin, extraParts_())),
     });
     const data = JSON.parse(res.getContentText() || '{}');
     if (res.getResponseCode() !== 200) throw new Error(data.error || ('Website error ' + res.getResponseCode()));
@@ -675,7 +705,7 @@ function postBulletin() {
       MailApp.sendEmail(NOTIFY, 'Bulletin posted to the website - ' + r.bulletin.date,
         'The order of service for ' + r.bulletin.date + ' is on the website (live in about a minute):\n' +
         SITE + '/bulletins\n\n' + lines + (r.warnings.length ? '\n\nNotes:\n  ' + r.warnings.join('\n  ') : '') +
-        '\n\nOnly the left side of the bulletin is posted - no announcements, birthdays, or offering amount.');
+        '\n\nOnly the parts ticked on the admin app\'s Access page (Bulletin on the website) are shown.');
     }
     return data;
   } catch (e) {

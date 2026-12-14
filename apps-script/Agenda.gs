@@ -83,7 +83,7 @@ function doPost(e) {
     if (req.kind === 'reorg-tally') return out_(reorgTally_(req));
     if (req.kind === 'bul-read') return out_(bulRead_());
     if (req.kind === 'bul-pdf') return out_(bulPdf_());
-    if (req.kind === 'bul-fill') { Bulletin.fillBulletinFromSheet(); return out_({ ok: true }); }
+    if (req.kind === 'bul-fill') { Bulletin.fillBulletinNow(); return out_({ ok: true }); }
     if (req.kind === 'bul-send') return out_(bulSend_(req));
     if (req.kind === 'bul-sub') return out_(bulSub_(req));
     if (req.kind === 'bul-save') return out_(bulSave_(req));

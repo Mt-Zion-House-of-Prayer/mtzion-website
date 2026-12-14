@@ -146,6 +146,11 @@ section { padding: 64px 0; }
 .bulletin h2 { margin: .1em 0 .3em; }
 .bulletin h3 { font-size: 1.15rem; margin: 22px 0 6px; }
 .bulletin h3 span { font-family: var(--font); font-size: .9rem; color: #888; margin-left: 6px; }
+.bulletin .bl-list { list-style: none; margin: 0; padding: 0; }
+.bulletin .bl-list li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.bulletin .bl-list li span { display: block; font-style: italic; color: #666; font-size: .95rem; }
+.bulletin .bl-ann { margin: 0 0 .7em; }
+.bulletin .bl-extra { margin-top: 18px; }
 .bulletin dl { margin: 0; }
 .bl-row { display: grid; grid-template-columns: 210px 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--gray-light); }
 .bl-row dt { color: #888; font-weight: 600; font-size: .95rem; }

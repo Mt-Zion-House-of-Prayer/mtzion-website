@@ -83,8 +83,9 @@ async function initSermons() {
 }
 
 // Bulletins page: grouped by year
-// Bulletins: the service side only (no announcements, birthdays, or offering totals —
-// church decision, Oct 2026). Each entry in data/bulletins.json is label/value pairs.
+// Bulletins: data/bulletins.json holds only the parts ticked in the admin app (Access page ›
+// Bulletin on the website). By default that's the order of service only (church decision, Oct 2026);
+// offering_amount, dates, announcements and birthdays appear only when they've been ticked.
 function rows(pairs) {
   return (pairs || []).filter(([, v]) => v).map(([k, v]) =>
     k ? `<div class="bl-row"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`
@@ -100,6 +101,10 @@ function bulletinCard(b, { big = false } = {}) {
     ${nextRows || nextSS ? `<div class="bl-next"><h3>Next Sunday${next.date ? ` · ${fmtDate(next.date).replace(/, \d{4}$/, "")}` : ""}</h3>
       ${nextSS ? `<p class="bl-sub">Sunday School</p><dl>${nextSS}</dl>` : ""}
       ${nextRows ? `<p class="bl-sub">Worship</p><dl>${nextRows}</dl>` : ""}</div>` : ""}
+    ${b.offering_amount ? `<dl class="bl-extra">${rows([["Last Sunday's offering", b.offering_amount]])}</dl>` : ""}
+    ${b.dates?.length ? `<h3>Dates to Remember</h3><ul class="bl-list">${b.dates.map(d => `<li><strong>${esc(d.what)}</strong>${d.when ? `<span>${esc(d.when)}</span>` : ""}</li>`).join("")}</ul>` : ""}
+    ${b.announcements?.length ? `<h3>Announcements</h3>${b.announcements.map(a => `<p class="bl-ann">${esc(a)}</p>`).join("")}` : ""}
+    ${b.birthdays?.length ? `<h3>Birthdays &amp; anniversaries</h3><ul class="bl-list">${b.birthdays.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
   </article>`;
 }
 async function initBulletins() {

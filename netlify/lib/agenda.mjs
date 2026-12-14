@@ -344,6 +344,37 @@ export async function reorgData() { return (await getObj("reorg.json"))?.data ||
 export const changeReorg = fn => change("reorg.json", () => ({ rounds: {}, star: Object.fromEntries(REORG_STAR.map(o => [o, true])), intro: "" }), fn);
 // Bulletin page: what was sent each week. {sends: [{at, by, date, subscribers, printer, website}]}
 export async function bulletinData() { return (await getObj("bulletin.json"))?.data || { sends: [] }; }
+// Which parts of the bulletin go on the public website (Access page). Defaults = the church's
+// Oct 2026 decision: the order of service only, never the right side or the offering amount.
+export const WEB_FIELDS = [
+  { key: "Moderator", label: "Moderator", group: "Order of service", def: true },
+  { key: "Prayer & Praise", label: "Prayer & Praise", group: "Order of service", def: true },
+  { key: "Message", label: "Message", group: "Order of service", def: true },
+  { key: "Offering", label: "Offering (which fund)", group: "Order of service", def: true },
+  { key: "Host Family", label: "Host Family", group: "Order of service", def: true },
+  { key: "Kingdom Family Prayer Focus", label: "Kingdom Family Prayer Focus", group: "Order of service", def: true },
+  { key: "sunday_school", label: "Sunday School teachers", group: "Order of service", def: true },
+  { key: "next", label: "Next Sunday (the same lines, for next week)", group: "Order of service", def: true },
+  { key: "offering_amount", label: "Last Sunday's offering amount", group: "Other parts", def: false },
+  { key: "dates", label: "Dates to Remember", group: "Other parts", def: false },
+  { key: "announcements", label: "Announcements", group: "Other parts", def: false },
+  { key: "birthdays", label: "Birthdays & anniversaries", group: "Other parts", def: false, warn: "Shows names with birth dates and years to anyone on the internet." },
+];
+export async function webFields() {
+  const w = (await bulletinData()).web || {};
+  return Object.fromEntries(WEB_FIELDS.map(f => [f.key, typeof w[f.key] === "boolean" ? w[f.key] : f.def]));
+}
+// Keeps only the ticked parts of one bulletin entry (data/bulletins.json shape).
+export function filterBulletin(b, web) {
+  const svc = list => (list || []).filter(([k]) => web[k] !== false || !WEB_FIELDS.some(f => f.key === k));
+  const out = { date: b.date, service: svc(b.service), sunday_school: web.sunday_school ? b.sunday_school || [] : [] };
+  out.next = web.next && b.next ? { date: b.next.date || "", service: svc(b.next.service), sunday_school: web.sunday_school ? b.next.sunday_school || [] : [] } : { date: "", service: [], sunday_school: [] };
+  if (web.offering_amount && b.offering_amount) out.offering_amount = b.offering_amount;
+  if (web.dates && b.dates?.length) out.dates = b.dates;
+  if (web.announcements && b.announcements?.length) out.announcements = b.announcements;
+  if (web.birthdays && b.birthdays?.length) out.birthdays = b.birthdays;
+  return out;
+}
 export const changeBulletin = fn => change("bulletin.json", () => ({ sends: [] }), fn);
 export async function scheduleLog() { return ((await getObj("sched-log.json"))?.data?.entries) || []; }
 

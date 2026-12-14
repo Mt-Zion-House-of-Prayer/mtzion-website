@@ -1250,6 +1250,9 @@ function buWhenDate(text, sundayIso) {
     if (!BU.data) { wrap.append(el("div", { class: "empty" }, "Opening the bulletin…")); return; }
     const D = BU.data, B = D.parsed && D.parsed.bulletin, date = B ? B.date : "";
     const sentThis = (D.sends || []).filter(x => x.date === date);
+    // the Sunday a fill would set up now: the next Sunday after today (on a Sunday, the one a week out)
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date()), dow = parseISO(today).getDay(), upcoming = (() => { const d = parseISO(today); d.setDate(d.getDate() + ((7 - dow) % 7 || 7)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
+    const behind = date && date < upcoming;   // the Doc still holds an earlier Sunday's bulletin
     // ---- this week's bulletin
     wrap.append(el("section", { class: "card svc-card" },
       el("h2", { class: "svc-h" }, date ? `Bulletin for ${buLong(date)}` : "This week's bulletin"),
@@ -1258,8 +1261,13 @@ function buWhenDate(text, sundayIso) {
         sentThis.length ? ` · Sent ${new Date(sentThis[0].at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })} by ${sentThis[0].by}` : " · Not sent yet"),
       el("div", { class: "svc-actions" },
         el("a", { href: D.doc.url, target: "_blank", rel: "noopener", class: "btnlink" }, "Open in Google Docs ↗"),
-        el("button", { type: "button", onclick: buConfirmFill }, "Fill again from the schedule"),
+        behind ? null : el("button", { type: "button", onclick: () => buConfirmFill() }, "Fill again from the schedule"),
         el("button", { type: "button", class: "link", onclick: () => { if (!buDirty() || confirm("You have changes on this step that aren't saved. Leave them?")) buLoad(); } }, BU.loading ? "Reading…" : "Re-read"))));
+    if (behind) wrap.append(el("section", { class: "card svc-card", style: "border-top-color:var(--accent)" },
+      el("h2", { class: "svc-h" }, `Ready for ${buLong(upcoming)}?`),
+      el("p", { style: "margin:0" }, date < today ? `This is still the bulletin for ${shortDate(date)}. You can start next Sunday's now: the names, Sunday School and birthdays are filled in from the schedule, and past Dates to Remember come off.` : `The bulletin for ${shortDate(date)} is today's. After the service you can start next Sunday's.`),
+      el("p", { class: "sub", style: "margin:0" }, "If you don't, it's started for you Saturday at 6 AM. If you start it yourself, Saturday leaves your changes alone."),
+      el("div", { class: "svc-actions" }, el("button", { type: "button", class: date < today ? "primary" : "", onclick: () => buConfirmFill(upcoming) }, `Start the bulletin for ${shortDate(upcoming)}`))));
     if (D.parseError) wrap.append(el("div", { class: "notice" }, `The order of service couldn't be read: ${D.parseError} Fix it in Google Docs, then tap Re-read.`));
     if (D.editError) wrap.append(el("div", { class: "notice" }, `The bulletin couldn't be opened for editing here: ${D.editError} You can still edit it in Google Docs.`));
     const stepper = buStepper(); wrap.append(stepper);
@@ -1320,14 +1328,19 @@ function buWhenDate(text, sundayIso) {
         el("span", { style: "color:var(--ink)" }, `${shortDate(x.date)}: ${[x.subscribers ? `emailed to ${x.subscribers}` : "", x.printer ? "printed" : "", x.website ? `website ${x.website}` : ""].filter(Boolean).join(", ")}`),
         el("span", { class: "s" }, `${x.by} · ${new Date(x.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`))))));
   }
-  function buConfirmFill() {
-    openSheet("Fill again from the schedule?", (close) => {
+  function buConfirmFill(start) {
+    openSheet(start ? `Start the bulletin for ${shortDate(start)}?` : "Fill again from the schedule?", (close) => {
       const err = el("div", { class: "err", role: "alert" });
       return el("div", { style: "display:flex;flex-direction:column;gap:14px" },
-        el("p", { style: "margin:0" }, "The names on the left side (Today's Service, Sunday School, Next Sunday) are filled in again from the Sunday schedule, and the birthdays and special services on the right side are updated. Anything you typed by hand in those spots is replaced. Announcements are not touched."),
-        el("p", { class: "sub", style: "margin:0" }, "Tip: fix a wrong name under Records › Sunday schedule first, then fill again."),
+        el("p", { style: "margin:0" }, start
+          ? `The bulletin Google Doc changes over to ${buLong(start)}: Today's Service, Sunday School and Next Sunday are filled in from the Sunday schedule, the birthdays are updated, and past Dates to Remember come off. Announcements stay as they are, so take off any old ones.`
+          : "The names on the left side (Today's Service, Sunday School, Next Sunday) are filled in again from the Sunday schedule, and the birthdays and special services on the right side are updated. Anything you typed by hand in those spots is replaced. Announcements are not touched."),
+        el("p", { class: "sub", style: "margin:0" }, start ? "Copies already emailed or on the website aren't changed." : "Tip: fix a wrong name under Records › Sunday schedule first, then fill again."),
         err, el("div", { class: "btns" }, el("button", { type: "button", onclick: close }, "Go back"),
-          el("button", { type: "button", class: "primary", onclick: async () => { try { await api("bul-fill"); close(); toast("Filled in again"); buLoad(); } catch (x) { err.textContent = x.message; } } }, "Fill it again")));
+          el("button", { type: "button", class: "primary", onclick: async () => {
+            try { await api("bul-fill"); close(); toast(start ? `Started the bulletin for ${shortDate(start)}` : "Filled in again"); if (start) { BU.step = 0; BU.seen = {}; } buLoad(); }
+            catch (x) { err.textContent = x.message; }
+          } }, start ? "Start it" : "Fill it again")));
     });
   }
   function buConfirmSend(date, sentThis) {
@@ -4083,6 +4096,40 @@ function buWhenDate(text, sundayIso) {
   const member = (n) => (S.teamList || []).find(u => u.name === n) || {};
   function initials(n) { return n.split(/\s+/).filter(Boolean).map(w => w[0]).slice(0,2).join("").toUpperCase(); }
   // How to put the admin app on a phone's home screen (also handy to read out to someone new)
+  // Access › Bulletin on the website: which parts of the weekly bulletin the public website shows.
+  const BW = { data: null, loading: false, err: "" };
+  function bulletinWebCard() {
+    const card = el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, "Bulletin on the website"),
+      el("p", { class: "sub", style: "margin:0" }, "Tick the parts of the weekly bulletin that show on the public website (Bulletins page). Unticking takes that part off the bulletins already there right away; ticking adds it starting with the next bulletin that's sent."));
+    if (!BW.data) {
+      card.append(el("div", { class: "empty" }, BW.err || "Loading…"));
+      if (!BW.loading && !BW.err) { BW.loading = true; api("bul-web").then(r => { BW.data = r; }, x => { BW.err = x.message; }).finally(() => { BW.loading = false; if (view === "team") renderTeam(); }); }
+      return card;
+    }
+    const on = { ...BW.data.on }, boxes = {};
+    const err = el("div", { class: "err", role: "alert" }), save = el("button", { type: "button", class: "primary", disabled: true }, "Save");
+    const dirty = () => { save.disabled = BW.data.fields.every(f => boxes[f.key].checked === BW.data.on[f.key]); };
+    for (const g of [...new Set(BW.data.fields.map(f => f.group))]) {
+      card.append(el("h3", { style: "margin:6px 0 0;font:700 12px/1.2 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)" }, g));
+      card.append(el("div", { style: "display:flex;flex-direction:column;gap:8px" }, BW.data.fields.filter(f => f.group === g).map(f => {
+        const cb = boxes[f.key] = el("input", { type: "checkbox", checked: !!on[f.key], onchange: dirty });
+        return el("label", { class: "rg-star" }, cb, el("span", null, f.label, f.warn ? el("span", { class: "sub", style: "display:block;color:var(--accent)" }, f.warn) : null));
+      })));
+    }
+    save.onclick = async () => {
+      err.textContent = "";
+      const want = Object.fromEntries(BW.data.fields.map(f => [f.key, boxes[f.key].checked]));
+      const risky = BW.data.fields.filter(f => f.warn && want[f.key] && !BW.data.on[f.key]);
+      if (risky.length && !confirm(`${risky.map(f => f.label).join(", ")}: ${risky.map(f => f.warn).join(" ")} Show it anyway?`)) return;
+      try {
+        const r = await api("bul-web-set", { on: want });
+        BW.data.on = r.on; toast(r.note || (r.removed ? `Saved. Updated ${plural(r.removed, "bulletin")} on the website.` : "Saved")); renderTeam();
+      } catch (x) { err.textContent = x.message; }
+    };
+    card.append(err, el("div", { class: "btns", style: "justify-content:flex-start" }, save,
+      el("button", { type: "button", class: "link", onclick: () => { BW.data.fields.forEach(f => { boxes[f.key].checked = f.def; }); dirty(); } }, "Back to the usual")));
+    return card;
+  }
   function homeScreenHelp() {
     const url = location.origin + "/agenda/";
     const steps = (items) => el("ol", { style: "margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px" }, items.map(t => el("li", null, t)));
@@ -4126,6 +4173,7 @@ function buWhenDate(text, sundayIso) {
       wrap.append(row);
     });
     if (S.isAdmin) wrap.append(el("button", {type:"button", class:"primary", style:"align-self:flex-start", onclick:() => openMemberSheet(null)}, "+ Add a person"));
+    if (S.isAdmin) wrap.append(bulletinWebCard());
     wrap.append(homeScreenHelp());
     box.append(wrap);
   }

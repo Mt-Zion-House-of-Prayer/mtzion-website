@@ -11,12 +11,12 @@
 // The page keeps its data as small documents ("items/abc", "todos/xyz", "config/meeting"...),
 // and `write` applies set/update/delete operations to them. Rules live in checkWrite().
 import { createHash, timingSafeEqual } from "node:crypto";
-import { json, HttpError, text } from "../lib/shared.mjs";
+import { json, HttpError, text, readJsonFile, commit, toJson } from "../lib/shared.mjs";
 import {
   readUsers, changeUsers, publicTeam, checkPinFormat, setPin, pinMatches, newInvite, findByInvite,
   sessionCookie, clearCookie, readSession, readState, changeState, scriptReady, callScript, sendEmail,
   setDeployContext, PAGES, pagesOf, can, isLeader, leaderNames, firstWednesday, calToken,
-  gidOf, myGroups, groupName, migrateGroups, seedOrg, linkOrgSheet, orgSheet, setOrgDuties, logSchedule, scheduleLog, reorgData, changeReorg, bulletinData, changeBulletin,
+  gidOf, myGroups, groupName, migrateGroups, seedOrg, linkOrgSheet, orgSheet, setOrgDuties, logSchedule, scheduleLog, reorgData, changeReorg, bulletinData, changeBulletin, WEB_FIELDS, webFields, filterBulletin,
 } from "../lib/agenda.mjs";
 
 export const config = { path: "/api/agenda" };
@@ -158,6 +158,31 @@ export default async (req, context) => {
       const data = String(body.data || "");
       if (!data || data.length > MAX_UPLOAD * 1.37) throw new HttpError(413, "That file is too big to upload here (4 MB at most). Add it in Google Drive instead.");
       return reply(await script({ kind: "drive-upload", folderId: str(body.folderId), name: text(body.name, "File name", { max: 200 }), mime: String(body.mime || "").slice(0, 120), data, by: me.name }));
+    }
+    // ----- Access page: which parts of the bulletin go on the public website (admins only)
+    if (action === "bul-web") {
+      if (!me.admin) throw new HttpError(403, "Only admins can change this.");
+      return reply({ ok: true, fields: WEB_FIELDS, on: await webFields() });
+    }
+    if (action === "bul-web-set") {
+      if (!me.admin) throw new HttpError(403, "Only admins can change this.");
+      const before = await webFields(), want = body.on && typeof body.on === "object" ? body.on : {};
+      const on = Object.fromEntries(WEB_FIELDS.map(f => [f.key, typeof want[f.key] === "boolean" ? want[f.key] : before[f.key]]));
+      await changeBulletin(d => { d.web = on; });
+      const changed = WEB_FIELDS.filter(f => on[f.key] !== before[f.key]);
+      if (changed.length) await logSchedule(me.name, "Bulletin", [{ dir: true, date: "", col: "Bulletin on the website", before: "", after: changed.map(f => `${f.label} ${on[f.key] ? "shown" : "hidden"}`).join(", ") }]);
+      // Anything turned off also comes off the bulletins already on the website (turned-on parts appear at the next post).
+      let removed = 0, note = "";
+      if (changed.some(f => !on[f.key])) {
+        try {
+          const strip = (list) => list.map(b => filterBulletin(b, on));
+          const now = await readJsonFile("data/bulletins.json");
+          const all = Object.fromEntries(WEB_FIELDS.map(f => [f.key, true]));   // same shape, nothing dropped
+          removed = now.filter(b => JSON.stringify(filterBulletin(b, all)) !== JSON.stringify(filterBulletin(b, on))).length;
+          if (removed) await commit("Bulletins: hide parts unticked on the Access page", async () => [{ path: "data/bulletins.json", content: toJson(strip(await readJsonFile("data/bulletins.json"))) }]);
+        } catch (x) { note = "Saved. The website couldn't be updated right now; it will be at the next bulletin post."; }
+      }
+      return reply({ ok: true, on, removed, note });
     }
     // ----- Bulletin page: look over this week's bulletin, then email it, print it and post it -----
     if (action.startsWith("bul-")) {
