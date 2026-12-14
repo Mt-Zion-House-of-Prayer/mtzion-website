@@ -266,6 +266,8 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .rg-top ol{margin:4px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
 .rg-top li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
 .rg-ph{font-weight:600;white-space:nowrap;color:var(--accent)}
+.bp-person{display:flex;flex-direction:column;gap:10px;padding:12px 14px;box-shadow:none}
+.bp-person h3{font-size:17px}
 .rec-tabs{display:flex;flex-wrap:wrap;gap:8px}
 .rec-tabs .chip{flex:none}
 .rg-h{font:400 22px/1.2 var(--display);margin:6px 0 0}
@@ -1479,19 +1481,41 @@ details.fold:not([open]){gap:0}
     openSheet("Record a baptism", (close) => {
       const err = el("div", { class: "err", role: "alert" });
       const date = el("input", { id: "bp-date", value: rcToday(), maxlength: "40" });
-      const names = el("textarea", { id: "bp-names", rows: "4", placeholder: "One name per line" });
-      const mem = memberSel("bp-mem", "");
+      // one card per person: their name and whether they became a member; "+ Add another person" adds a card below
+      const people = el("div", { style: "display:flex;flex-direction:column;gap:10px" });
+      let n = 0;
+      const renumber = () => [...people.children].forEach((c, i) => {
+        c.querySelector("h3").textContent = `Person ${i + 1}`;
+        c.querySelector(".bp-x").hidden = people.children.length < 2;
+      });
+      const addPerson = (focus) => {
+        const i = ++n, name = el("input", { id: `bp-name-${i}`, maxlength: "200", autocomplete: "off" }), mem = memberSel(`bp-mem-${i}`, "");
+        const card = el("section", { class: "card bp-person" },
+          el("div", { class: "dir-fh" }, el("h3", null, ""), el("button", { type: "button", class: "link bp-x", style: "color:var(--muted)", onclick: () => { card.remove(); renumber(); } }, "Remove")),
+          el("label", { for: `bp-name-${i}` }, "Name", name),
+          el("label", { for: `bp-mem-${i}` }, "Became a member?", mem));
+        card.bp = { name, mem };
+        people.append(card); renumber();
+        if (focus) name.focus();
+      };
+      addPerson(false);
       return form(async () => {
-        const list = names.value.split(/\n/).map(x => x.trim()).filter(Boolean);
-        if (!list.length) { err.textContent = "Type at least one name."; return; }
+        const list = [...people.children].map(c => ({ name: c.bp.name.value.trim(), member: c.bp.mem.value })).filter(x => x.name);
+        if (!list.length) { err.textContent = "Type the name of the person baptized."; return; }
+        err.textContent = "";
+        let done = 0;
         try {
-          for (const n of list) await rcSave("baptism", { op: "add", values: { date: date.value.trim(), name: n, member: mem.value } });
+          for (const x of list) { await rcSave("baptism", { op: "add", values: { date: date.value.trim(), name: x.name, member: x.member } }); done++; }
           close(); toast(list.length > 1 ? `${list.length} baptisms added` : "Baptism added"); rcLoad("baptism");
-        } catch (x) { err.textContent = x.message; rcLoad("baptism"); }
+        } catch (x) {
+          // drop the ones already saved so pressing Add again doesn't add them twice
+          [...people.children].filter(c => c.bp.name.value.trim()).slice(0, done).forEach(c => c.remove()); if (!people.children.length) addPerson(false); renumber();
+          err.textContent = (done ? `${done} saved. ` : "") + x.message; rcLoad("baptism");
+        }
       },
-        el("label", { for: "bp-date" }, "Date", date),
-        el("label", { for: "bp-names" }, "Who was baptized", names, el("span", { class: "count", style: "font-weight:400" }, "Several people baptized the same day? Put each on its own line.")),
-        el("label", { for: "bp-mem" }, "Became a member?", mem),
+        el("label", { for: "bp-date" }, "Date baptized", date, el("span", { class: "count", style: "font-weight:400" }, "Everyone below gets this date.")),
+        people,
+        el("button", { type: "button", class: "link", style: "align-self:flex-start", onclick: () => addPerson(true) }, "+ Add another person"),
         el("p", { class: "sub", style: "margin:0" }, "They're added at the bottom of the Baptism Records tab."),
         err, el("div", { class: "btns" }, el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "submit", class: "primary" }, "Add")));
     });
