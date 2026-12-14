@@ -453,6 +453,62 @@ export default async (req, context) => {
       return { done: true, note: `${name} is now marked as a member on Members & attendees (joined ${joined}).` };
     }
 
+    // Members & attendees -> the birthday calendar for one person. Returns notes for the screen.
+    async function dirToCalendar(name, oldName) {
+      const MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+      const norm = v => String(v || "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
+      const parse = (v) => {
+        const t = String(v || "").trim(); let m, mo, d, y;
+        if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t))) [y, mo, d] = [+m[1], +m[2], +m[3]];
+        else if ((m = /^(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2}|\d{4}))?$/.exec(t))) [mo, d, y] = [+m[1], +m[2], m[3] ? +m[3] : 0];
+        else if ((m = /^([a-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})?$/i.exec(t))) { mo = MON.findIndex(x => x.toLowerCase().startsWith(m[1].toLowerCase().slice(0, 3))) + 1; d = +m[2]; y = m[3] ? +m[3] : 0; }
+        else return null;
+        if (y && y < 100) y += y > new Date().getFullYear() % 100 ? 1900 : 2000;
+        if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return null;
+        return { mo, d, y };
+      };
+      const titleOf = (n, p) => `${n} | ${MON[p.mo - 1]} ${p.d}${p.y ? ", " + p.y : ""}`;
+      const dateOf = p => `${p.y || new Date().getFullYear()}-${String(p.mo).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`;
+      const nameOf = title => String(title || "").split(/\s*[|\-–—:,]\s*(?=(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))/i)[0].trim();
+      const d = await script({ kind: "dir-read" });
+      const people = d.people || [], me2 = people.find(p => norm(p.name) === norm(name));
+      if (!me2) return [];
+      const fam = []; { let cur = []; for (const p of people) { cur.push(p); if (p.end) { if (cur.includes(me2)) fam.push(...cur); cur = []; } } }
+      const list = (await script({ kind: "bday-list" })).birthdays || [], notes = [];
+      // same day of the year and a shared first or last name: already there, maybe spelled another way
+      const near = (title, p, anniv) => list.find(e => /♥|&/.test(e.title) === anniv && e.date.slice(5) === dateOf(p).slice(5)
+        && norm(nameOf(e.title)).split(" ").some(w => w.length > 2 && norm(title.split("|")[0]).split(" ").includes(w)));
+      const put = async (have, title, p, label) => {
+        if (!have) { const n = near(title, p, label === "Anniversary"); if (n) return; }
+        if (have && have.date.slice(5) === dateOf(p).slice(5) && have.title === title) return;
+        await script({ kind: "bday-save", id: have ? have.id : "", title, date: dateOf(p) });
+        notes.push(`${label} ${have ? "changed on" : "added to"} the birthday calendar: ${title}.`);
+      };
+      // birthday
+      if (String(me2.birth || "").trim()) {
+        const p = parse(me2.birth);
+        if (!p) notes.push(`The birthday "${me2.birth}" couldn't be read, so it isn't on the birthday calendar. Type it like 3/14/1985.`);
+        else {
+          const have = list.find(e => !/♥|&/.test(e.title) && [norm(me2.name), norm(oldName)].filter(Boolean).includes(norm(nameOf(e.title))));
+          await put(have, titleOf(me2.name.trim(), p), p, "Birthday");
+        }
+      }
+      // anniversary: the couple is the first two people of the family
+      if (String(me2.anniv || "").trim()) {
+        const p = parse(me2.anniv);
+        if (!p) notes.push(`The anniversary "${me2.anniv}" couldn't be read, so it isn't on the birthday calendar.`);
+        else {
+          const couple = fam.slice(0, 2).includes(me2) ? fam.slice(0, 2) : [me2];
+          const parts = couple.map(x => String(x.name).trim().split(/\s+/)), lasts = parts.map(x => x.length > 1 ? x[x.length - 1] : "");
+          const label = parts.length === 2 && lasts[0] && lasts[0] === lasts[1] ? `${parts[0].slice(0, -1).join(" ")} ♥ ${parts[1].slice(0, -1).join(" ")} ${lasts[0]}` : couple.map(x => x.name.trim()).join(" ♥ ");
+          const first = norm(parts[0][0]), last = norm(lasts[0] || "");
+          const have = list.find(e => /♥|&/.test(e.title) && norm(nameOf(e.title)).split(" ").includes(first) && (!last || norm(nameOf(e.title)).split(" ").includes(last)));
+          await put(have, titleOf(label, p), p, "Anniversary");
+        }
+      }
+      return notes;
+    }
+
     // The people directory: the "Attendee/Member List" tab (families end at a thick border under the name).
     if (action === "dir-read" || action === "dir-save") {
       need("records");
@@ -484,6 +540,13 @@ export default async (req, context) => {
         : op === "remove-family" ? "family removed (moved to the Former Attendees tab)"
         : op === "remove" ? "removed (moved to the Former Attendees tab)" : (r.changed || []).map(c => `${c.key}: ${c.before || "(blank)"} → ${c.after || "(blank)"}`).join("; ");
       if (op !== "edit" || (r.changed || []).length) await logSchedule(me.name, "Members", [{ dir: true, date: "", col: name, before: "", after: what }]);
+      // A birthday or anniversary typed here also goes on the birthday calendar (regular attenders only;
+      // the Contact Info form never does this). Fixes the date if they're already on it; never adds twice.
+      const touched = op === "add" ? !!(req.values.birth || req.values.anniv) : op === "edit" && ["birth", "anniv", "name"].some(k => req.changes[k]);
+      if (touched && can(me, "birthdays")) {
+        const who = op === "add" ? req.values.name : (req.changes.name ? req.changes.name.to : req.name);
+        r.bday = await dirToCalendar(who, op === "edit" && req.changes.name ? req.changes.name.from : "").catch(x => [`The birthday calendar wasn't updated (${x.message}).`]);
+      }
       return reply(r);
     }
     if (action.startsWith("sched-")) {

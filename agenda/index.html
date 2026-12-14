@@ -1023,6 +1023,7 @@ details.fold:not([open]){gap:0}
   }
   async function dirSave(data) {
     const r = await api("dir-save", data);
+    if (r.bday && r.bday.length) { C.bdays = null; setTimeout(() => buNotice("Birthday calendar", r.bday), 400); }
     if (r.conflict) { dirLoad(); throw new Error("The member list was changed in the spreadsheet since it was opened here. Nothing was saved; it's been reloaded, so try again."); }
     if (R.log) recLoadLog();
     return r;
