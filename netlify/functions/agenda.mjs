@@ -221,6 +221,10 @@ export default async (req, context) => {
         if (!r || !r.ok) throw new HttpError(r?.stale ? 409 : 400, r?.stale ? `${r.error} Tap Re-read to get the newest copy, then make your change again.` : `Google said: ${r?.error || "no answer"}. Try again.`);
         const what = [edits.left ? "names" : "", edits.dates ? "Dates to Remember" : "", edits.announce ? "announcements" : "", edits.birthdays ? "birthdays" : ""].filter(Boolean).join(", ");
         await logSchedule(me.name, "Bulletin", [{ dir: true, date: "", col: "Bulletin", before: "", after: `changed ${what}` }]);
+        // the same names were also written into the Sunday schedule: log them there like any schedule edit
+        const byYear = {};
+        for (const c of r.sync || []) (byYear[c.year] = byYear[c.year] || []).push({ date: c.date, col: c.col, before: c.before, after: c.after });
+        for (const [y, list] of Object.entries(byYear)) await logSchedule(`${me.name} (from the bulletin)`, y, list);
         return reply(r);
       }
       if (action === "bul-sub") {

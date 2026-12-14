@@ -222,12 +222,22 @@ export async function fakeScript(req) {
       const E = req.edits || {}, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       for (const e of E.left || []) { const f = D.left.find(x => x.i === e.i); if (!f || f.label !== e.label || !same(f.kind === "classes" ? f.classes.map(c => c.value) : f.value, e.was)) return { ok: false, stale: true, error: `${e.label} was changed in the Doc since you opened this page.` }; }
       for (const k2 of ["dates", "announce", "birthdays"]) if (E[k2] && !same(D[k2], E[k2].was)) return { ok: false, stale: true, error: `${k2} was changed in the Doc since you opened this page.` };
+      // like the real script: names also go into that Sunday's row of the (test) schedule
+      const sync = [];
+      for (const e of E.left || []) {
+        const f = D.left.find(x => x.i === e.i); if (!["today", "next"].includes(f.section)) continue;
+        const date = f.section === "today" ? D.date : addDays(D.date, 7), year = date.slice(0, 4);
+        const cols = f.kind === "classes" ? f.classes.map((c, j) => [{ "Men's": "Mens SS", "Women's": "Ladies SS" }[c.label], e.value[j]]) : [[f.label, e.value]];
+        const rd = await fakeSched({ kind: "sched-read", year }), row = rd.rows.find(r => r.date === date); if (!row) continue;
+        const changes = cols.filter(([c]) => c).map(([col, to]) => ({ col, from: row.cells[rd.head.findIndex(h => h.toLowerCase() === col.toLowerCase())] || "", to: String(to).trim() })).filter(ch => ch.from !== ch.to);
+        if (changes.length) { const r = await fakeSched({ kind: "sched-set", year, date, changes }); if (r.ok) sync.push(...r.changed.map(c => ({ year, date, col: c.col, before: c.before, after: c.after }))); }
+      }
       for (const e of E.left || []) { const f = D.left.find(x => x.i === e.i); if (f.kind === "classes") f.classes.forEach((c, j) => { c.value = String(e.value[j] ?? c.value).trim(); }); else f.value = String(e.value).trim(); }
       if (E.dates) D.dates = E.dates.value.map(d => ({ what: d.what.trim(), when: d.when.trim() }));
       if (E.announce) D.announce = E.announce.value.map(t => t.trim()).filter(Boolean);
       if (E.birthdays) D.birthdays = E.birthdays.value.map(t => t.trim()).filter(Boolean);
       await saveD(); console.log("[fake bulletin] saved edits:", Object.keys(E).join(", "));
-      return { ok: true, edit: edit(), parsed: parsedNow(), html: html(), updated: Date.now() };
+      return { ok: true, edit: edit(), parsed: parsedNow(), html: html(), sync, updated: Date.now() };
     }
     if (k === "bul-read") return { ok: true, edit: edit(), editError: "", html: html(), doc: { url: "https://docs.google.com/document/d/FAKE-BULLETIN/edit", name: "Mt Zion Bulletin (Master)", updated: Date.now() - 3600e3 }, parsed: parsedNow(), parseError: "", subs, printer: "test-printer@hpeprint.com", quota: 96 };
     if (k === "bul-pdf") return { ok: true, name: "Mt Zion Bulletin 12.20.26.pdf", data: Buffer.from("%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF").toString("base64") };

@@ -1225,13 +1225,54 @@ function bulSend_(req) {
 }
 // req: {edits} -> saves into the Doc, then returns what's there now (and the new read-only view)
 function bulSave_(req) {
-  let edit;
+  let edit, before = null, dates = null;
+  try { before = Bulletin.bulletinEditable(); const b = Bulletin.previewBulletin().bulletin; dates = { today: b.date, next: (b.next && b.next.date) || '' }; } catch (e) {}
   try { edit = Bulletin.saveBulletinEdits(req.edits || {}); }
   catch (e) { const m = String(e.message || e); return { ok: false, stale: m.indexOf('STALE: ') === 0, error: m.replace(/^STALE: /, '') }; }
   let parsed = null, html = '';
   try { parsed = Bulletin.previewBulletin(); } catch (e) {}
   try { html = Bulletin.bulletinHtml(); } catch (e) {}
-  return { ok: true, edit: edit, parsed: parsed, html: html, updated: DriveApp.getFileById(bulDocId_()).getLastUpdated().getTime() };
+  let sync = [], syncError = '';
+  try { sync = bulSyncSched_((req.edits || {}).left || [], before, dates); } catch (e) { syncError = e.message; }
+  return { ok: true, edit: edit, parsed: parsed, html: html, sync: sync, syncError: syncError, updated: DriveApp.getFileById(bulDocId_()).getLastUpdated().getTime() };
+}
+// Names changed on the Bulletin page also go into that Sunday's row of the Sunday schedule (year tab),
+// so the two always match. Returns [{year, date, col, before, after}] for the change log.
+const BUL_SS_COLS_ = { "Men's": 'Mens SS', "Women's": 'Ladies SS' };
+function bulSyncSched_(left, before, dates) {
+  if (!left.length || !before || !dates) return [];
+  const want = {};   // date -> [{col, to}]
+  left.forEach(function (e) {
+    const f = before.left.filter(function (x) { return x.i === e.i; })[0];
+    if (!f || (f.section !== 'today' && f.section !== 'next')) return;
+    const date = f.section === 'today' ? dates.today : dates.next;
+    if (!/^\d{4}-\d\d-\d\d$/.test(date)) return;
+    const add = function (col, to) { (want[date] = want[date] || []).push({ col: col, to: String(to == null ? '' : to).replace(/\s+/g, ' ').trim() }); };
+    if (f.kind === 'classes') f.classes.forEach(function (c, k) { if (BUL_SS_COLS_[c.label] && Array.isArray(e.value) && String(e.value[k]).trim() !== c.value) add(BUL_SS_COLS_[c.label], e.value[k]); });
+    else if (f.kind === 'bar') add(f.label, e.value);
+  });
+  const out = [];
+  Object.keys(want).forEach(function (date) {
+    const year = date.slice(0, 4), sh = schedBook_().getSheetByName(year);
+    if (!sh) return;
+    const range = sh.getDataRange(), shown = range.getDisplayValues(), raw = range.getValues(), rich = range.getRichTextValues();
+    const head = schedHead_(shown).map(function (h) { return h.toLowerCase(); });
+    let row = -1;
+    for (let r = 1; r < shown.length; r++) if (schedDate_(raw[r][0], shown[r][0], year) === date) { row = r; break; }
+    if (row < 0) return;
+    want[date].forEach(function (w) {
+      const c = head.indexOf(schedClean_(w.col).toLowerCase());
+      if (c < 1) return;
+      const now = schedClean_(shown[row][c]);
+      if (now === w.to) return;
+      const cell = sh.getRange(row + 1, c + 1);
+      cell.setValue(/^[=+\-@]/.test(w.to) ? "'" + w.to : w.to);
+      const rt = rich[row][c];
+      if (rt && rt.getText() && rt.getTextStyle().isStrikethrough()) cell.setFontLine('none');   // a new name means it's happening
+      out.push({ year: year, date: date, col: shown[0][c].trim(), before: now, after: w.to });
+    });
+  });
+  return out;
 }
 // req: {op: 'add', name, email} | {op: 'remove', id}
 function bulSub_(req) {

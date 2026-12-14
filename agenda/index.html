@@ -1152,8 +1152,8 @@ function buWhenDate(text, sundayIso) {
 
   // ---- The bulletin flow: one step at a time, then preview, then send.
   const BU_STEPS = [
-    { key: "today", short: "Today", title: "Today's service", src: "Filled in from the Sunday schedule (Records › Sunday schedule) on Saturday morning." },
-    { key: "next", short: "Next Sunday", title: "Next Sunday", src: "Also from the Sunday schedule." },
+    { key: "today", short: "Today", title: "Today's service", src: "Filled in from the Sunday schedule (Records › Sunday schedule). A name changed here is changed in the Sunday schedule too." },
+    { key: "next", short: "Next Sunday", title: "Next Sunday", src: "Also from the Sunday schedule, and changes here go into it too." },
     { key: "offering", short: "Offering", title: "Last Sunday's offering", src: "Not in the schedule: type the amount. It's printed only, never put on the website." },
     { key: "dates", short: "Dates", title: "Dates to Remember", src: "Special services planned on the Services page are added here automatically. Every Saturday, dates that have passed are taken off; the rest stay until their day. New ones go at the bottom, looking like the one above them." },
     { key: "announce", short: "Announcements", title: "Announcements", src: "Not in the schedule: type them in." },
@@ -1174,7 +1174,9 @@ function buWhenDate(text, sundayIso) {
     try {
       const r = await api("bul-save", { edits });
       Object.assign(BU.data, { edit: r.edit, html: r.html || BU.data.html }); if (r.parsed) BU.data.parsed = r.parsed; if (r.updated) BU.data.doc.updated = r.updated;
-      toast("Saved to the bulletin"); return true;
+      toast((r.sync || []).length ? "Saved to the bulletin and the Sunday schedule" : r.syncError ? `Saved to the bulletin, but the Sunday schedule wasn't updated: ${r.syncError}` : "Saved to the bulletin");
+      if ((r.sync || []).length && typeof R !== "undefined") R.rows = null;   // Records › Sunday schedule reloads next time
+      return true;
     } catch (x) { err.textContent = x.message; return false; }
   }
   // Edit boxes for one step. Returns {node, dirty(), edits()}.
