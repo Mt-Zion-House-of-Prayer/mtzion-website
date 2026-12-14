@@ -270,13 +270,29 @@ export default async (req, context) => {
         await logSchedule(me.name, "Current Offices", [{ dir: true, date: "", col: req.office, before: "", after: bits.join("; ") || "no change" }]);
         return reply({ ok: true, sheet });
       }
+      // count the nominations on the round's form (read only); "url" links a different form to the round first
+      if (action === "reorg-tally") {
+        if (!round) throw new HttpError(400, "Pick the round.");
+        const R0 = ((await reorgData()).rounds || {})[round] || {};
+        const url = String(body.url || "").trim().slice(0, 500);
+        if (url && !/^https:\/\/docs\.google\.com\/forms\/d\/[\w-]+/.test(url)) throw new HttpError(400, "Paste the form's link from Google Forms (it starts with https://docs.google.com/forms/d/).");
+        const form = url ? { url } : R0.form;
+        if (!form || !(form.id || form.url)) throw new HttpError(400, "There's no form for this round yet.");
+        const r = await script({ kind: "reorg-tally", id: url ? "" : form.id || "", url: form.url });
+        if (!r || !r.ok) throw new HttpError(400, (r && r.error) || "Couldn't read the form.");
+        if (url) {
+          await changeReorg(d => { const X = (d.rounds = d.rounds || {})[round] = d.rounds[round] || { seats: {} }; X.form = { url: r.url || url, id: r.id || "", at: Date.now(), by: me.name, linked: true }; });
+          await logSchedule(me.name, "Reorganization", [{ dir: true, date: "", col: r.title || "Form", before: "", after: "form linked to the round" }]);
+        }
+        return reply({ ok: true, tally: { ...r, at: Date.now() }, data: url ? await reorgData() : undefined });
+      }
       if (action === "reorg-form") {
         if (!round) throw new HttpError(400, "Pick the round.");
         const t = (v, n) => String(v ?? "").slice(0, n);
         const positions = (Array.isArray(body.positions) ? body.positions : []).slice(0, 60).map(p => ({ title: t(p.title, 200), help: t(p.help, 3000) })).filter(p => p.title);
         if (!positions.length) throw new HttpError(400, "Mark at least one position Open first.");
         const r = await script({ kind: "reorg-form", title: t(body.title, 200), intro: t(body.intro, 8000), members: t(body.members, 8000), attendees: t(body.attendees, 8000), positions });
-        await changeReorg(d => { const R0 = (d.rounds = d.rounds || {})[round] = d.rounds[round] || { seats: {} }; R0.form = { url: r.url, at: Date.now(), by: me.name }; });
+        await changeReorg(d => { const R0 = (d.rounds = d.rounds || {})[round] = d.rounds[round] || { seats: {} }; R0.form = { url: r.url, id: r.id || "", at: Date.now(), by: me.name }; });
         await logSchedule(me.name, "Reorganization", [{ dir: true, date: "", col: t(body.title, 200), before: "", after: "draft form made in Google Forms" }]);
         return reply(r);
       }

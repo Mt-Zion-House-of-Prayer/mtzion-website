@@ -195,6 +195,14 @@ export async function fakeScript(req) {
     await fs.writeFile(path.join(base(), "reorg-form.json"), JSON.stringify(req, null, 2));
     return { ok: true, url: "https://docs.google.com/forms/d/FAKE-DRAFT/edit", id: "FAKE-DRAFT" };
   }
+  if (k === "reorg-tally") {   // pretend votes, built from the positions on the last draft
+    let f = {}; try { f = JSON.parse(await fs.readFile(path.join(base(), "reorg-form.json"), "utf8")); } catch {}
+    const pool = ["Larry Troyer", "Test Father Adams", "Brendan Miller", "Test Single Brown", "Joe & Elsie Miller", "Someone Not Listed"];
+    let offs = []; try { const o = JSON.parse(await fs.readFile(path.join(base(), "offices.json"), "utf8")); offs = (Array.isArray(o) ? o : o.offices || []).map(x => ({ title: x.office })); } catch {}
+    const seen = new Set(), all = [...(f.positions || []), ...offs].filter(p => !seen.has(p.title.replace(/ \*$/, "")) && seen.add(p.title.replace(/ \*$/, "")));
+    const items = all.map((p, i) => ({ title: p.title, votes: pool.map((name, j) => ({ name, n: Math.max(0, 9 - ((i + j * 3) % 9) - j) })).filter(v => v.n).sort((a, b) => b.n - a.n) }));
+    return { ok: true, title: f.title || "Test form", url: "https://docs.google.com/forms/d/FAKE-DRAFT/edit", id: "FAKE-DRAFT", responses: 14, raw: 15, accepting: true, items };
+  }
   if (k === "people-list") return { ok: true, names: ["Test Attendee One", "Test Attendee Two", "Austin Miller", "Brendan Miller", "Larry Troyer"] };
   return { ok: false, error: "unknown kind" };
 }

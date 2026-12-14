@@ -83,6 +83,10 @@ button.danger{color:var(--danger)}
 button.link{box-shadow:none;background:none;color:var(--accent);padding:4px 0;text-transform:none;letter-spacing:0;font-size:15px;font-weight:600}
 button.link:hover{text-decoration:underline}
 button:disabled{opacity:.45;cursor:default}
+button.busy,button.busy:disabled{opacity:.85;cursor:progress}
+button.busy::before{content:"";display:inline-block;width:.95em;height:.95em;margin-right:7px;vertical-align:-.15em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:mz-spin .7s linear infinite}
+@keyframes mz-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){button.busy::before{animation-duration:2s}}
 .empty{background:var(--tile);border-radius:12px;padding:20px;text-align:center;color:var(--muted);font-style:italic}
 .empty strong{font-style:normal;color:var(--ink)}
 .fab{position:fixed;left:0;right:0;bottom:0;padding:12px max(16px,env(safe-area-inset-right,0px)) calc(72px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px)); /* room for Netlify's free-plan badge below */
@@ -258,6 +262,10 @@ a.btnlink.primary{background:var(--accent);color:var(--accent-ink);box-shadow:no
 .folded .dir-fh.fold-head h3::before,.cal-month.fold-head.folded::before{transform:rotate(-90deg)}
 .fold-head:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .fold-bar{display:flex;gap:8px;align-items:center;justify-content:flex-end;color:var(--muted);font-size:13px}
+.rg-tally{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:baseline}
+.rg-top ol{margin:4px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
+.rg-top li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.rg-ph{font-weight:600;white-space:nowrap;color:var(--accent)}
 .rec-tabs{display:flex;flex-wrap:wrap;gap:8px}
 .rec-tabs .chip{flex:none}
 .rg-h{font:400 22px/1.2 var(--display);margin:6px 0 0}
@@ -1062,6 +1070,11 @@ details.fold:not([open]){gap:0}
     if (!m) { const n = s.match(/\b(\d{1,2})\s*[\/-]\s*(?:\d{1,2}\s*[\/-]\s*)?20\d\d/); m = n ? +n[1] : 12; }
     return +y * 100 + m;
   }
+  // The constitution has these nominated 6 months before the term ends, so there's time to hand over
+  // (Deacon, Worship Leader, Superintendent say so outright; Elders serve overlapping terms).
+  const RG_EARLY = /\b(elders?|deacon|worship leader|superintendent)\b/i;
+  const rgBack6 = (w) => w % 100 === 6 ? (Math.floor(w / 100) - 1) * 100 + 12 : w - 6;
+  const rgKeyOf = (w) => `${Math.floor(w / 100)}-${String(w % 100).padStart(2, "0")}`;
   const rgRoundName = (r) => `${r.endsWith("06") ? "June" : "December"} ${r.slice(0, 4)}`;
   function rgRounds() {
     const d = new Date(), y = d.getFullYear(), m = d.getMonth() + 1, out = [];
@@ -1083,9 +1096,10 @@ details.fold:not([open]){gap:0}
       const base = `${o.office}|${o.occupant}`, i = (seen[base] = (seen[base] || 0) + 1);
       // only June / December terms belong to a reorganization round (e.g. the October pastor terms don't)
       const w0 = rgWhen(o.expires), when = w0 % 100 === 6 || w0 % 100 === 12 ? w0 : 0, vacant = rgVacant(o.occupant);
-      // a round shows the terms ending at it; the current round also shows terms that already ended and weren't updated
+      const early = RG_EARLY.test(o.office), vote = early && when ? rgBack6(when) : when;
+      // a round shows the terms voted on at it; the current round also shows any it missed that weren't updated
       const isNow = round === rgRounds()[0];
-      return { ...o, key: i > 1 ? `${base}|${i}` : base, when, vacant, due: !vacant && when > 0 && (when === r || (isNow && when < r)), overdue: !vacant && when > 0 && when < r };
+      return { ...o, key: i > 1 ? `${base}|${i}` : base, when, vote, early, vacant, due: !vacant && vote > 0 && (vote === r || (isNow && vote < r)), overdue: !vacant && when > 0 && when < r };
     });
   }
   async function rgLoad(refresh) {
@@ -1112,19 +1126,20 @@ details.fold:not([open]){gap:0}
     const status = (s) => rgSeatMark(s.key).status || (s.vacant ? "skip" : "");
     const cnt = (st) => due.concat(empty).filter(s => status(s) === st).length;
     wrap.append(el("div", { class: "dir-stats" },
-      el("div", null, el("b", null, String(due.length)), "terms ending"),
+      el("div", null, el("b", null, String(due.length)), "up for a vote"),
       el("div", null, el("b", null, String(cnt("open"))), "open for nominations"),
       el("div", null, el("b", null, String(cnt("stay"))), "staying another term"),
       el("div", null, el("b", null, String(due.filter(s => !status(s)).length)), "not decided yet")));
     const card = (s) => {
       const m = rgSeatMark(s.key), st = status(s);
       const duties = rgDuties(s.office);
-      const pick = (v, t) => el("button", { type: "button", class: "chip", "aria-pressed": String(st === v), onclick: () => rgSave({ seat: { key: s.key, status: st === v ? "" : v, snap: { office: s.office, occupant: s.occupant, expires: s.expires, term: s.term } } }) }, t);
+      const pick = (v, t) => el("button", { type: "button", class: "chip", "aria-pressed": String(st === v), onclick: () => rgSave({ seat: { key: s.key, status: st === v ? "" : v, snap: { office: s.office, occupant: s.occupant, expires: s.expires, term: s.term, early: s.early && !s.vacant } } }) }, t);
       const note = el("input", { value: m.note || "", placeholder: s.vacant ? "Note for the form (optional)" : st === "stay" ? `Note for the form (instead of "${s.occupant} ${/&| and /.test(s.occupant) ? "are" : "is"} willing to remain")` : `Note for the form (instead of "Replacing ${s.occupant}")`, maxlength: "300", "aria-label": "Note for the form",
         onchange: (e) => rgSave({ seat: { key: s.key, note: e.target.value } }) });
       return el("section", { class: "card rg-seat" + (st ? " rg-" + st : "") },
         el("div", { class: "dir-fh" }, el("h3", null, s.office, star[s.office] ? " *" : ""),
           el("span", { class: "sub" }, s.vacant ? "Empty now" : `${s.occupant} · term ends ${s.expires}`, s.term ? ` · ${s.term} term` : "")),
+        s.early && !s.vacant && s.when ? el("div", { class: "sub" }, `Voted on 6 months early so there's time to hand over (constitution). The new term starts ${s.expires}.`) : null,
         s.overdue ? el("div", { class: "sub", style: "color:var(--accent)" }, "This term already ended. If it was filled, update Current Offices so it drops off.") : null,
         el("div", { class: "chips" }, pick("open", s.vacant ? "Fill it this round" : "Open for nominations"), s.vacant ? null : pick("stay", "Staying another term"), pick("skip", "Not this round")),
         st && st !== "skip" ? note : null,
@@ -1132,9 +1147,9 @@ details.fold:not([open]){gap:0}
           el("input", { type: "checkbox", checked: !!star[s.office], onchange: (e) => rgSave({ star: { office: s.office, on: e.target.checked } }) }), "Non-members can fill this (marked *)"),
         duties.length ? el("details", { class: "fold" }, el("summary", null, `Duties (${duties.length})`), el("ul", { class: "sub", style: "margin:6px 0 0;padding-left:18px" }, duties.map(d => el("li", null, d)))) : null);
     };
-    wrap.append(el("h2", { class: "rg-h" }, `Terms ending by ${RG.round.endsWith("06") ? "June" : "December"} ${RG.round.slice(0, 4)}`));
-    if (!due.length) wrap.append(el("div", { class: "empty" }, "No terms end by this round on Current Offices."));
-    for (const s of due.sort((a, b) => a.when - b.when)) wrap.append(card(s));
+    wrap.append(el("h2", { class: "rg-h" }, `Up for a vote in ${rgRoundName(RG.round)}`));
+    if (!due.length) wrap.append(el("div", { class: "empty" }, "Nothing on Current Offices comes up for a vote this round."));
+    for (const s of due.sort((a, b) => a.vote - b.vote || a.when - b.when)) wrap.append(card(s));
     if (empty.length) {
       const f = el("details", { class: "fold card", style: "padding:12px 16px" }, el("summary", null, `Empty positions (${empty.length})`), el("p", { class: "sub" }, "Positions with nobody in them on Current Offices. Mark any you want on this round's form."));
       for (const s of empty) f.append(card(s));
@@ -1158,6 +1173,43 @@ details.fold:not([open]){gap:0}
     for (let i = 0; i < 20; i++) { if (m === 6) m = 12; else { m = 6; y++; } out.push(`${m === 6 ? "June" : "December"} ${y}`); }
     return out;
   }
+  // ---- live nominations from the round's Google Form (read only) ----
+  RG.tally = {};
+  async function rgTally(url) {
+    const round = RG.round;
+    try { const r = await api("reorg-tally", { round, url: url || "" }); RG.tally[round] = r.tally; if (r.data) RG.data = r.data; }
+    catch (x) { if (url) throw x; RG.tally[round] = { error: x.message }; }
+    renderRecords();
+  }
+  function rgPhone(name) {
+    const nk = (x) => String(x || "").toLowerCase().replace(/[^a-z& ]/g, "").replace(/\s+/g, " ").trim(), n = nk(name), ppl = PD.people || [];
+    if (!n) return "";
+    let p = ppl.find(p => nk(p.name) === n);
+    if (!p) {   // "Joe & Elsie Miller" -> Joe Miller
+      const first = n.split(/\s*(?:&|\band\b)\s*/)[0].split(" ")[0], last = n.split(" ").pop();
+      p = ppl.find(p => { const w = nk(p.name).split(" "); return w.length > 1 && w[0] === first && w[w.length - 1] === last; });
+    }
+    return p ? (p.cell || p.home || "") : "";
+  }
+  const rgTel = (ph) => el("a", { href: "tel:" + ph.replace(/[^\d+]/g, ""), class: "rg-ph" }, ph);
+  function rgVotes(office) {
+    const t = RG.tally[RG.round]; if (!t || !t.items) return null;
+    const n = rgNorm(office), key = (i) => rgNorm(i.title.replace(/\*/g, ""));
+    const it = t.items.find(i => key(i) === n) || t.items.find(i => key(i) && (key(i).startsWith(n) || n.startsWith(key(i))));
+    return it ? it.votes : null;
+  }
+  function openRgLinkSheet() {
+    openSheet("Link the voting form", (close) => {
+      const u = el("input", { id: "rg-url", type: "url", placeholder: "https://docs.google.com/forms/d/…/edit", autocomplete: "off" });
+      const err = el("div", { class: "err", role: "alert" });
+      return form(async () => {
+        err.textContent = "";
+        try { await rgTally(u.value.trim()); close(); toast("Form linked"); } catch (x) { err.textContent = x.message; }
+      },
+        el("p", { class: "sub", style: "margin:0" }, "If people are voting on a different form than the draft made here, paste its link from Google Forms (the editor's link, with /edit). The votes are only read here, never changed."),
+        el("label", { for: "rg-url" }, "Form link", u), err, btns(close, "Link it"));
+    });
+  }
   function rgResults(wrap) {
     const R0 = (RG.data.rounds || {})[RG.round] || { seats: {} };
     const keys = Object.keys(R0.seats).filter(k => ["open", "stay"].includes(R0.seats[k].status) && R0.seats[k].snap);
@@ -1165,6 +1217,15 @@ details.fold:not([open]){gap:0}
       el("h2", { class: "rg-h", style: "margin:0" }, "After the vote"),
       el("p", { class: "sub", style: "margin:0" }, "Type who was picked for each position and ask them. If they can't do it, mark it and type the next person. When someone says yes, write it to Current Offices; the org chart and next round's list follow from there."));
     wrap.append(box);
+    const T = RG.tally[RG.round], tbar = el("div", { class: "rg-tally" });
+    if (R0.form) {
+      if (!T) { RG.tally[RG.round] = { loading: true }; rgTally(); }
+      tbar.append(el("span", { class: "sub" }, !T || T.loading ? "Reading the votes on the form…" : T.error ? `Couldn't read the votes: ${T.error}`
+        : `${plural(T.responses, "response")} on “${T.title}”${T.raw > T.responses ? ` (${T.raw - T.responses} repeat${T.raw - T.responses > 1 ? "s" : ""} from the same phone not counted)` : ""} · checked ${new Date(T.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`),
+        el("button", { type: "button", class: "link", onclick: () => { RG.tally[RG.round] = { loading: true }; renderRecords(); rgTally(); } }, "Check for new votes"));
+    }
+    tbar.append(el("button", { type: "button", class: "link", onclick: openRgLinkSheet }, R0.form ? "Use a different form" : "Link the form people are voting on"));
+    box.append(tbar);
     if (!keys.length) { box.append(el("p", { class: "sub", style: "margin:0" }, "Positions marked Open or Staying show up here.")); return; }
     if (!PD.people && !PD.loading) dirLoad();
     const names = [...new Set((PD.people || []).map(p => p.name).filter(Boolean))];
@@ -1173,7 +1234,8 @@ details.fold:not([open]){gap:0}
     for (const k of keys) {
       const seat = R0.seats[k], sn = seat.snap, res = seat.result || {};
       const name = res.name != null ? res.name : seat.status === "stay" ? sn.occupant : "";
-      const end = res.expires || rgTermEnd(sn.term, RG.round);
+      const start = RG_EARLY.test(sn.office) && rgWhen(sn.expires) ? rgKeyOf(rgWhen(sn.expires)) : RG.round;   // early votes: the new term starts when the old one ends
+      const end = res.expires || rgTermEnd(sn.term, start);
       const save = (patch) => rgSave({ seat: { key: k, result: { name, expires: end, answer: res.answer || "", tried: res.tried || [], ...patch } } });
       const row = el("div", { class: "rg-res" + (res.written ? " rg-done" : res.answer === "yes" ? " rg-yes" : "") },
         el("div", { class: "dir-fh" }, el("h3", null, sn.office), el("span", { class: "sub" }, `${res.written ? "Was" : "Now"}: ${sn.occupant || "empty"}${sn.expires ? " · term ends " + sn.expires : ""}`)));
@@ -1182,18 +1244,29 @@ details.fold:not([open]){gap:0}
           el("button", { type: "button", class: "link", style: "align-self:flex-start", onclick: () => rgUndo(k, sn) }, "Undo (put back the old name and date)"));
         box.append(row); continue;
       }
-      const nameIn = el("input", { value: name, list: "rg-names", placeholder: "Who was picked", "aria-label": `Who was picked for ${sn.office}`, maxlength: "200",
+      const votes = rgVotes(sn.office);
+      if (votes) {
+        const tried = (res.tried || []).map(rgNorm), top = votes.filter(v => !tried.includes(rgNorm(v.name))).slice(0, 3);
+        row.append(el("div", { class: "rg-top" },
+          el("div", { class: "sub" }, !votes.length ? "No nominations for this one yet." : top.length ? (tried.length ? "Next in line" : "Top nominees") : "Everyone nominated has been asked. Type a name below."),
+          top.length ? el("ol", null, top.map(v => { const ph = rgPhone(v.name);
+            return el("li", null, el("b", null, v.name), el("span", { class: "sub" }, `${v.n} vote${v.n > 1 ? "s" : ""}`),
+              ph ? rgTel(ph) : el("span", { class: "sub" }, "no phone on the member list"),
+              rgNorm(name) === rgNorm(v.name) ? el("span", { class: "badge" }, "Picked") : el("button", { type: "button", class: "link", onclick: () => save({ name: v.name, answer: "" }) }, "Pick")); })) : null));
+      }
+      const nameIn = el("input", { value: name, list: "rg-names", placeholder: "Who was picked (or type anyone)", "aria-label": `Who was picked for ${sn.office}`, maxlength: "200",
         onchange: (e) => save({ name: e.target.value.trim(), answer: e.target.value.trim() === name ? res.answer : "" }) });
       const endSel = el("select", { "aria-label": "New term ends", onchange: (e) => save({ expires: e.target.value }) },
-        el("option", { value: "" }, "Term ends…"), rgEndChoices(RG.round).map(o => el("option", { value: o, selected: o === end ? true : null }, o)),
+        el("option", { value: "" }, "Term ends…"), rgEndChoices(start).map(o => el("option", { value: o, selected: o === end ? true : null }, o)),
         el("option", { value: "-", selected: end === "-" ? true : null }, "No end date (-)"));
       const ans = (v, t) => el("button", { type: "button", class: "chip", "aria-pressed": String(res.answer === v), onclick: () => {
         const who = nameIn.value.trim(); if (!who) { toast("Type who was picked first."); nameIn.focus(); return; }
         if (v === "no") save({ answer: "", name: "", tried: [...(res.tried || []), who] }); else save({ name: who, answer: res.answer === v ? "" : v });
       } }, t);
-      row.append(el("div", { class: "rg-line" }, nameIn, endSel),
+      const php = rgPhone(name);
+      row.append(...[el("div", { class: "rg-line" }, nameIn, endSel), php ? el("div", { class: "sub" }, `Call ${name}: `, rgTel(php)) : null,
         el("div", { class: "chips" }, ans("asked", "Asked"), ans("yes", "Said yes"), ans("no", "Can't do it")),
-        res.tried && res.tried.length ? el("div", { class: "sub" }, `Couldn't do it: ${res.tried.join(", ")}`) : null);
+        res.tried && res.tried.length ? el("div", { class: "sub" }, `Couldn't do it: ${res.tried.join(", ")}`) : null].filter(Boolean));
       if (res.answer === "yes" && name && end) { ready.push({ k, sn, name, end }); row.append(el("button", { type: "button", class: "primary", style: "align-self:flex-start", onclick: () => rgConfirmWrite([{ k, sn, name, end }]) }, "Write to Current Offices")); }
       box.append(row);
     }
@@ -3433,9 +3506,18 @@ details.fold:not([open]){gap:0}
     const extra = current && !names.includes(current) ? [current] : [];
     return el("select", {id}, el("option", {value:""}, placeholder || "Choose a name"), [...names, ...extra].map(n => el("option", {value:n, selected: n === current}, n)));
   }
+  // While a save is running: the button spins and can't be pressed again (no double saves)
+  function busyOn(b) { if (!b || b.classList.contains("busy")) return () => {}; const was = b.disabled; b.classList.add("busy"); b.disabled = true; b.setAttribute("aria-busy", "true"); return () => { b.classList.remove("busy"); b.disabled = was; b.removeAttribute("aria-busy"); }; }
   function form(onsubmit, ...kids) {
-    return el("form", {style:"display:flex;flex-direction:column;gap:14px", onsubmit: async (e) => { e.preventDefault(); await onsubmit(); }}, ...kids);
+    return el("form", {style:"display:flex;flex-direction:column;gap:14px", onsubmit: async (e) => {
+      e.preventDefault(); const f = e.currentTarget; if (f.dataset.busy) return;
+      f.dataset.busy = "1"; const done = busyOn(e.submitter || f.querySelector("button[type=submit]"));
+      try { await onsubmit(); } finally { delete f.dataset.busy; done(); }
+    }}, ...kids);
   }
+  // any other button whose click starts a save gets the same spinner until the save finishes
+  let lastPress = null;
+  document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button"); lastPress = b ? { b, t: Date.now() } : null; }, true);
   const btns = (close, label) => el("div", {class:"btns"}, el("button", {type:"button", onclick:close}, "Cancel"), el("button", {type:"submit", class:"primary"}, label));
 
   function openItemSheet(existing) {
@@ -4077,6 +4159,13 @@ details.fold:not([open]){gap:0}
   // The page keeps the same small-documents model as before; this layer sends each change to
   // /api/agenda and refreshes from the server every few seconds while the page is open.
   async function api(action, data = {}) {
+    const isRead = /(^|-)(read|list|load|get|poll|sync|status|feed|me|search|info|scan|log|sheet)$|^(read|list|login|logout|state)$/.test(action);
+    const p = lastPress && Date.now() - lastPress.t < 1500 && !isRead ? lastPress.b : null;
+    if (p) lastPress = null;
+    const done = p && p.isConnected && !p.closest("form[data-busy]") ? busyOn(p) : () => {};
+    try { return await api0(action, data); } finally { done(); }
+  }
+  async function api0(action, data = {}) {
     let res;
     try { res = await fetch("/api/agenda", { method:"POST", credentials:"same-origin", headers:{ "content-type":"application/json" }, body: JSON.stringify({ action, ...data }) }); }
     catch { const e = new Error("Can't reach the agenda. Check your connection and try again."); e.offline = true; throw e; }

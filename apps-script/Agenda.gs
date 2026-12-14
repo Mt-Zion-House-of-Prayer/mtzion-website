@@ -80,6 +80,7 @@ function doPost(e) {
     if (req.kind === 'dir-read') return out_(dirRead_());
     if (req.kind === 'dir-save') return out_(dirSave_(req));
     if (req.kind === 'reorg-form') return out_(reorgForm_(req));
+    if (req.kind === 'reorg-tally') return out_(reorgTally_(req));
     if (req.kind === 'offices-set') return out_(officesSet_(req));
     if (req.kind === 'recs-read' || req.kind === 'recs-save') {
       const tab = req.which === 'dedication' ? 'Baby Dedication Records' : 'Baptism Records';
@@ -877,6 +878,42 @@ function dirSave_(req) {
   } finally { lock.releaseLock(); }
 }
 
+// ---------- Reorganization: count the nominations on the round's Google Form (read only) ----------
+// One answer per phone number counts (the latest), as the form asks. Names are counted as typed,
+// ignoring capitals, spaces and trailing punctuation.
+function reorgTally_(req) {
+  let f;
+  try { f = req.id ? FormApp.openById(req.id) : FormApp.openByUrl(String(req.url || '')); }
+  catch (e) { return { ok: false, error: "Couldn't open that form. Use the link from the form's editor (it has /edit in it), and the form has to be in the church Google account." }; }
+  const T = FormApp.ItemType, kinds = [T.TEXT, T.PARAGRAPH_TEXT, T.MULTIPLE_CHOICE, T.LIST, T.CHECKBOX];
+  const items = f.getItems().filter(function (it) { return kinds.indexOf(it.getType()) >= 0; });
+  const isPhone = function (t) { return /phone/i.test(t); };
+  const all = f.getResponses(), byPhone = {}, keep = [];
+  all.forEach(function (r) {
+    let ph = '';
+    r.getItemResponses().forEach(function (ir) { if (isPhone(ir.getItem().getTitle())) ph = String(ir.getResponse() || '').replace(/\D/g, '').slice(-10); });
+    if (ph) byPhone[ph] = r; else keep.push(r);   // the latest answer from a phone number wins
+  });
+  for (const k in byPhone) keep.push(byPhone[k]);
+  const counts = {};
+  keep.forEach(function (r) {
+    r.getItemResponses().forEach(function (ir) {
+      const title = ir.getItem().getTitle(); if (isPhone(title)) return;
+      let a = ir.getResponse(); a = Array.isArray(a) ? a : [a];
+      a.forEach(function (x) {
+        const name = String(x || '').replace(/\s+/g, ' ').replace(/[.,;:!]+$/, '').trim(); if (!name) return;
+        const key = name.toLowerCase(), c = (counts[title] = counts[title] || {});
+        c[key] = c[key] || { name: name, n: 0 }; c[key].n++;
+      });
+    });
+  });
+  const out = items.filter(function (it) { return !isPhone(it.getTitle()); }).map(function (it) {
+    const c = counts[it.getTitle()] || {};
+    return { title: it.getTitle(), votes: Object.keys(c).map(function (k) { return c[k]; }).sort(function (a, b) { return b.n - a.n || a.name.localeCompare(b.name); }).slice(0, 8) };
+  });
+  return { ok: true, title: f.getTitle(), url: f.getEditUrl(), id: f.getId(), responses: keep.length, raw: all.length, accepting: f.isAcceptingResponses(), items: out };
+}
+
 // ---------- Reorganization: make the round's nomination form as a DRAFT in the church Drive ----------
 // The organizer reviews it in Google Forms and sends it out themselves; nothing is sent from here.
 function reorgForm_(req) {
@@ -1078,4 +1115,26 @@ function setupSafety() {
   doc.moveTo(safeFolder_());
   weeklyBackup();
   Logger.log('Protected (warning only): ' + done.join(', ') + '. Weekly backup set for Mondays 2 AM; first backup made. Bulletin Doc moved to "' + SAFE_FOLDER_ + '".');
+}
+
+// ---------- Every December 1st: start next year's Sunday schedule tab ----------
+// Runs on the 1st of each month (Apps Script has no yearly timer) and acts only in December.
+// Same as "+ Start <year>" in the app: copies the Sundays' layout from this year's tab. Nothing happens if the tab is already there.
+function newYearTab() {
+  const now = new Date();
+  if (Utilities.formatDate(now, TZ_, 'M') !== '12') return;
+  const year = String(+Utilities.formatDate(now, TZ_, 'yyyy') + 1);
+  const r = schedNewYear_({ year: year });
+  if (r.ok) {
+    const sh = schedBook_().getSheetByName(year);
+    if (sh && !sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).length)
+      sh.protect().setDescription('Used by the church website and bulletin - please edit carefully').setWarningOnly(true);
+  }
+  Logger.log('New year tab ' + year + ': ' + JSON.stringify(r));
+}
+// Run once from the editor to turn it on.
+function setupNewYearTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'newYearTab') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('newYearTab').timeBased().onMonthDay(1).atHour(4).create();
+  Logger.log('newYearTab will run on the 1st of each month at 4 AM and start next year\'s tab on December 1.');
 }
