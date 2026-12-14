@@ -195,6 +195,27 @@ export async function fakeScript(req) {
     await fs.writeFile(path.join(base(), "reorg-form.json"), JSON.stringify(req, null, 2));
     return { ok: true, url: "https://docs.google.com/forms/d/FAKE-DRAFT/edit", id: "FAKE-DRAFT" };
   }
+  // Bulletin page stand-ins: a pretend bulletin, list in fake-drive/bulletin-subs.json, emails printed to the console
+  if (k.startsWith("bul-")) {
+    const fp = path.join(base(), "bulletin-subs.json");
+    let subs; try { subs = JSON.parse(await fs.readFile(fp, "utf8")); } catch { subs = [{ id: "people/c1", name: "Test Subscriber One", email: "one@example.com" }, { id: "people/c2", name: "Test Subscriber Two", email: "two@example.com" }, { id: "people/c3", name: "", email: "three@example.com" }]; }
+    const saveSubs = () => fs.writeFile(fp, JSON.stringify(subs, null, 2));
+    const parsed = { bulletin: { date: "2026-12-20", service: [["Moderator", "Test Person A"], ["Prayer & Praise", "Test Person B"], ["Message", "Test Person C"], ["Offering", "Mission Fund"], ["Host Family", ""], ["Kingdom Family Prayer Focus", "Test Family 52"]], sunday_school: [["Women's", "Test Teacher"], ["Men's", ""]], next: { date: "2026-12-27", service: [["Moderator", "Test Person D"], ["Message", "Test Person E"]], sunday_school: [] } }, warnings: ['Skipped a line I did not recognize: "Test stray line"'] };
+    if (k === "bul-read") return { ok: true, doc: { url: "https://docs.google.com/document/d/FAKE-BULLETIN/edit", name: "Mt Zion Bulletin (Master)", updated: Date.now() - 3600e3 }, parsed, parseError: "", subs, printer: "test-printer@hpeprint.com", quota: 96 };
+    if (k === "bul-pdf") return { ok: true, name: "Mt Zion Bulletin 12.20.26.pdf", data: Buffer.from("%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF").toString("base64") };
+    if (k === "bul-fill") { console.log("[fake bulletin] filled again from the schedule"); return { ok: true }; }
+    if (k === "bul-send") {
+      if (req.subscribers) console.log(`[fake email] to mtzhop@gmail.com, bcc ${subs.map(s => s.email).join(", ")}: Mt Zion Bulletin - ${req.date} (PDF attached)`);
+      if (req.printer) console.log(`[fake email] to test-printer@hpeprint.com: Mt Zion Bulletin (PDF attached)`);
+      if (req.website) console.log(`[fake bulletin] order of service posted to the website (not really)`);
+      return { ok: true, subscribers: req.subscribers ? subs.length : 0, printer: !!req.printer, website: req.website ? { ok: true, changed: true } : undefined };
+    }
+    if (k === "bul-sub") {
+      if (req.op === "remove") { subs = subs.filter(s => s.id !== req.id); await saveSubs(); return { ok: true }; }
+      if (subs.some(s => s.email.toLowerCase() === String(req.email).toLowerCase())) return { ok: true, already: true };
+      subs.push({ id: "people/c" + Date.now(), name: req.name || "", email: String(req.email).toLowerCase() }); await saveSubs(); return { ok: true };
+    }
+  }
   if (k === "reorg-tally") {   // pretend votes, built from the positions on the last draft
     let f = {}; try { f = JSON.parse(await fs.readFile(path.join(base(), "reorg-form.json"), "utf8")); } catch {}
     const pool = ["Larry Troyer", "Test Father Adams", "Brendan Miller", "Test Single Brown", "Joe & Elsie Miller", "Someone Not Listed"];

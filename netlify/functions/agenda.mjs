@@ -16,7 +16,7 @@ import {
   readUsers, changeUsers, publicTeam, checkPinFormat, setPin, pinMatches, newInvite, findByInvite,
   sessionCookie, clearCookie, readSession, readState, changeState, scriptReady, callScript, sendEmail,
   setDeployContext, PAGES, pagesOf, can, isLeader, leaderNames, firstWednesday, calToken,
-  gidOf, myGroups, groupName, migrateGroups, seedOrg, linkOrgSheet, orgSheet, setOrgDuties, logSchedule, scheduleLog, reorgData, changeReorg,
+  gidOf, myGroups, groupName, migrateGroups, seedOrg, linkOrgSheet, orgSheet, setOrgDuties, logSchedule, scheduleLog, reorgData, changeReorg, bulletinData, changeBulletin,
 } from "../lib/agenda.mjs";
 
 export const config = { path: "/api/agenda" };
@@ -158,6 +158,40 @@ export default async (req, context) => {
       const data = String(body.data || "");
       if (!data || data.length > MAX_UPLOAD * 1.37) throw new HttpError(413, "That file is too big to upload here (4 MB at most). Add it in Google Drive instead.");
       return reply(await script({ kind: "drive-upload", folderId: str(body.folderId), name: text(body.name, "File name", { max: 200 }), mime: String(body.mime || "").slice(0, 120), data, by: me.name }));
+    }
+    // ----- Bulletin page: look over this week's bulletin, then email it, print it and post it -----
+    if (action.startsWith("bul-")) {
+      need("bulletin");
+      if (action === "bul-read") { const r = await script({ kind: "bul-read" }); return reply({ ...r, sends: (await bulletinData()).sends.slice(0, 12) }); }
+      if (action === "bul-pdf") return reply(await script({ kind: "bul-pdf" }));
+      if (action === "bul-fill") {
+        await script({ kind: "bul-fill" });
+        await logSchedule(me.name, "Bulletin", [{ dir: true, date: "", col: "Bulletin", before: "", after: "filled again from the Sunday schedule" }]);
+        return reply({ ok: true });
+      }
+      if (action === "bul-send") {
+        const date = /^\d{4}-\d\d-\d\d$/.test(String(body.date || "")) ? String(body.date) : "";
+        if (!date) throw new HttpError(400, "The bulletin has no date on it yet.");
+        const want = { subscribers: !!body.subscribers, printer: !!body.printer, website: !!body.website };
+        if (!want.subscribers && !want.printer && !want.website) throw new HttpError(400, "Pick at least one thing to do.");
+        const r = await script({ kind: "bul-send", date, ...want });
+        const rec = { at: Date.now(), by: me.name, date, subscribers: r.subscribers || 0, printer: !!r.printer, website: r.website ? (r.website.ok ? "posted" : "failed: " + r.website.error) : "" };
+        await changeBulletin(d => { d.sends = [rec, ...(d.sends || [])].slice(0, 60); });
+        await logSchedule(me.name, "Bulletin", [{ dir: true, date: "", col: `Bulletin for ${date}`, before: "", after: [rec.subscribers ? `emailed to ${rec.subscribers}` : "", rec.printer ? "sent to the printer" : "", rec.website ? `website ${rec.website}` : ""].filter(Boolean).join(", ") }]);
+        return reply({ ok: true, result: r, sends: (await bulletinData()).sends.slice(0, 12) });
+      }
+      if (action === "bul-sub") {
+        const op = body.op === "remove" ? "remove" : "add";
+        const req = op === "remove" ? { kind: "bul-sub", op, id: String(body.id || "").slice(0, 200) } : { kind: "bul-sub", op, name: String(body.name || "").trim().slice(0, 120), email: String(body.email || "").trim().slice(0, 200) };
+        if (op === "remove" && !/^people\/[\w-]+$/.test(req.id)) throw new HttpError(400, "Pick who to take off.");
+        if (op === "add" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(req.email)) throw new HttpError(400, "That email address doesn't look right.");
+        if (!scriptReady()) throw new HttpError(503, "The church Google connection isn't set up yet.");
+        const r = await callScript(req);
+        if (!r || !r.ok) throw new HttpError(400, (r && r.error) || "Google didn't answer. Try again.");
+        await logSchedule(me.name, "Bulletin", [{ dir: true, date: "", col: "Bulletin list", before: "", after: op === "add" ? `added ${req.name || req.email}` : `took off ${String(body.name || "someone").slice(0, 120)}` }]);
+        return reply({ ok: true, already: !!r.already });
+      }
+      throw new HttpError(400, "Unknown action.");
     }
     // "Share an idea" (the light bulb): emails the idea to the church Gmail for whoever works on the app
     if (action === "idea-send") {

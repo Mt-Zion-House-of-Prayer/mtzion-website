@@ -81,6 +81,11 @@ function doPost(e) {
     if (req.kind === 'dir-save') return out_(dirSave_(req));
     if (req.kind === 'reorg-form') return out_(reorgForm_(req));
     if (req.kind === 'reorg-tally') return out_(reorgTally_(req));
+    if (req.kind === 'bul-read') return out_(bulRead_());
+    if (req.kind === 'bul-pdf') return out_(bulPdf_());
+    if (req.kind === 'bul-fill') { Bulletin.fillBulletinFromSheet(); return out_({ ok: true }); }
+    if (req.kind === 'bul-send') return out_(bulSend_(req));
+    if (req.kind === 'bul-sub') return out_(bulSub_(req));
     if (req.kind === 'offices-set') return out_(officesSet_(req));
     if (req.kind === 'recs-read' || req.kind === 'recs-save') {
       const tab = req.which === 'dedication' ? 'Baby Dedication Records' : 'Baptism Records';
@@ -1137,4 +1142,96 @@ function setupNewYearTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'newYearTab') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('newYearTab').timeBased().onMonthDay(1).atHour(4).create();
   Logger.log('newYearTab will run on the 1st of each month at 4 AM and start next year\'s tab on December 1.');
+}
+
+// ---------- Bulletin page: check, send and post the weekly bulletin ----------
+// The bulletin Doc's own script ("Mt Zion Bulletin") is added to this project as a library named
+// "Bulletin", so filling, reading and posting use exactly the same code as the Saturday triggers.
+// Subscribers are the "Church Bulletin" label in the church Google Contacts (People advanced service);
+// the printer is the contact named "Mt Zion Printer" (an HP ePrint address).
+const BUL_GROUP_ = 'Church Bulletin', BUL_PRINTER_ = 'Mt Zion Printer';
+function bulDocId_() { return PropertiesService.getScriptProperties().getProperty('BULLETIN_DOC_ID') || BULLETIN_DOC_ID_DEFAULT; }
+function bulContacts_() {
+  const out = []; let tok;
+  do {
+    const r = People.People.Connections.list('people/me', { personFields: 'names,emailAddresses,memberships', pageSize: 1000, pageToken: tok });
+    (r.connections || []).forEach(function (p) { out.push(p); }); tok = r.nextPageToken;
+  } while (tok);
+  return out;
+}
+function bulGroupRn_() {
+  const r = People.ContactGroups.list({ pageSize: 1000 });
+  const g = (r.contactGroups || []).filter(function (g) { return g.name === BUL_GROUP_ || g.formattedName === BUL_GROUP_; })[0];
+  if (!g) throw new Error('There is no "' + BUL_GROUP_ + '" label in the church Google Contacts.');
+  return g.resourceName;
+}
+const bulName_ = function (p) { return p.names && p.names[0] ? p.names[0].displayName || '' : ''; };
+const bulEmail_ = function (p) { return p.emailAddresses && p.emailAddresses[0] ? p.emailAddresses[0].value || '' : ''; };
+function bulPeople_() {
+  const rn = bulGroupRn_(), subs = []; let printer = '';
+  bulContacts_().forEach(function (p) {
+    const inG = (p.memberships || []).some(function (m) { return m.contactGroupMembership && m.contactGroupMembership.contactGroupResourceName === rn; });
+    if (inG) subs.push({ id: p.resourceName, name: bulName_(p), email: bulEmail_(p) });
+    if (bulName_(p) === BUL_PRINTER_ && bulEmail_(p)) printer = bulEmail_(p);
+  });
+  subs.sort(function (a, b) { return (a.name || a.email).toLowerCase().localeCompare((b.name || b.email).toLowerCase()); });
+  return { group: rn, subs: subs, printer: printer };
+}
+function bulRead_() {
+  const f = DriveApp.getFileById(bulDocId_());
+  let parsed = null, parseError = '';
+  try { parsed = Bulletin.previewBulletin(); } catch (e) { parseError = e.message; }
+  const pp = bulPeople_();
+  return { ok: true, doc: { url: f.getUrl(), name: f.getName(), updated: f.getLastUpdated().getTime() }, parsed: parsed, parseError: parseError,
+    subs: pp.subs, printer: pp.printer, quota: MailApp.getRemainingDailyQuota() };
+}
+function bulPdfBlob_(date) {
+  const d = date ? new Date(date + 'T12:00:00') : new Date();
+  return DriveApp.getFileById(bulDocId_()).getAs(MimeType.PDF).setName('Mt Zion Bulletin ' + Utilities.formatDate(d, TZ_, 'M.d.yy') + '.pdf');
+}
+function bulPdf_() {
+  let date = ''; try { date = Bulletin.previewBulletin().bulletin.date; } catch (e) {}
+  const b = bulPdfBlob_(date), bytes = b.getBytes();
+  if (bytes.length > 4 * 1024 * 1024) return { ok: false, error: 'too big' };
+  return { ok: true, name: b.getName(), data: Utilities.base64Encode(bytes) };
+}
+// req: {date: 'yyyy-mm-dd', subscribers, printer, website}
+function bulSend_(req) {
+  const date = String(req.date || '');
+  if (!/^\d{4}-\d\d-\d\d$/.test(date)) return { ok: false, error: 'The bulletin has no date.' };
+  const pp = req.subscribers || req.printer ? bulPeople_() : null, out = { ok: true };
+  const to = req.subscribers ? pp.subs.map(function (s) { return s.email; }).filter(Boolean) : [];
+  if (req.subscribers && !to.length) return { ok: false, error: 'Nobody is on the Church Bulletin list.' };
+  if (req.printer && !pp.printer) return { ok: false, error: 'There is no "' + BUL_PRINTER_ + '" contact with an email address.' };
+  const need = (req.subscribers ? to.length + 1 : 0) + (req.printer ? 1 : 0);
+  if (need && MailApp.getRemainingDailyQuota() < need) return { ok: false, error: 'Gmail has hit its sending limit for today. Try again tomorrow.' };
+  const pdf = bulPdfBlob_(date), long = Utilities.formatDate(new Date(date + 'T12:00:00'), TZ_, 'MMMM d, yyyy');
+  if (req.subscribers) {
+    // addresses go in Bcc so subscribers don't see each other's email; the church gets the To copy
+    MailApp.sendEmail({ to: 'mtzhop@gmail.com', bcc: to.join(','), name: FROM_NAME, subject: 'Mt Zion Bulletin - ' + long,
+      body: "This Sunday's bulletin is attached.\n\nMt. Zion House of Prayer\n20875 Clutter Rd, Utica, OH 43080\nhttps://mtzionhouseofprayer.org", attachments: [pdf] });
+    out.subscribers = to.length;
+  }
+  if (req.printer) { MailApp.sendEmail({ to: pp.printer, name: FROM_NAME, subject: pdf.getName(), body: '', attachments: [pdf] }); out.printer = true; }
+  if (req.website) {
+    try { const r = Bulletin.postBulletin(); out.website = { ok: true, changed: !!(r && r.changed) }; }
+    catch (e) { out.website = { ok: false, error: e.message }; }
+  }
+  return out;
+}
+// req: {op: 'add', name, email} | {op: 'remove', id}
+function bulSub_(req) {
+  const rn = bulGroupRn_();
+  if (req.op === 'remove') {
+    People.ContactGroups.Members.modify({ resourceNamesToRemove: [String(req.id)] }, rn);   // only off the label; the contact stays
+    return { ok: true };
+  }
+  if (req.op !== 'add') return { ok: false, error: 'unknown' };
+  const email = String(req.email || '').trim().toLowerCase(), name = String(req.name || '').trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, error: 'That email address doesn\'t look right.' };
+  let p = bulContacts_().filter(function (c) { return (c.emailAddresses || []).some(function (e) { return String(e.value || '').toLowerCase() === email; }); })[0];
+  if (p && (p.memberships || []).some(function (m) { return m.contactGroupMembership && m.contactGroupMembership.contactGroupResourceName === rn; })) return { ok: true, already: true };
+  if (!p) p = People.People.createContact({ names: name ? [{ unstructuredName: name }] : [], emailAddresses: [{ value: email }] });
+  People.ContactGroups.Members.modify({ resourceNamesToAdd: [p.resourceName] }, rn);
+  return { ok: true };
 }

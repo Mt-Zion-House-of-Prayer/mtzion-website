@@ -394,6 +394,7 @@ details.fold:not([open]){gap:0}
     <a href="#services" id="pg-services">Services</a>
     <a href="#org" id="pg-org"><span class="lg">Org chart</span><span class="sm">Org</span></a>
     <a href="#records" id="pg-records">Records</a>
+    <a href="#bulletin" id="pg-bulletin">Bulletin</a>
     <a href="#team" id="pg-team">Access</a>
   </nav>
   <header>
@@ -414,6 +415,7 @@ details.fold:not([open]){gap:0}
   <main id="view-services" hidden></main>
   <main id="view-org" hidden></main>
   <main id="view-records" hidden></main>
+  <main id="view-bulletin" hidden></main>
   <main id="view-agenda"></main>
   <main id="view-todos" hidden></main>
   <main id="view-meeting" hidden></main>
@@ -513,7 +515,7 @@ details.fold:not([open]){gap:0}
 
   // Pages a person can open (admins: all). The Team tab lives with Meetings.
   const can = (p) => S.isAdmin || S.pages.includes(p);
-  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents", calendar: "Calendar events", birthdays: "Birthdays & anniversaries", services: "Special services", org: "Org chart", records: "Records (schedule, members, offices, reorganization, baptisms, dedications)" };
+  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents", calendar: "Calendar events", birthdays: "Birthdays & anniversaries", services: "Special services", org: "Org chart", records: "Records (schedule, members, offices, reorganization, baptisms, dedications)" , bulletin: "Bulletin (check, email, print and post it)" };
   const canCal = () => can("calendar") || can("birthdays");   // both live on the Calendar screen
 
   // ================= org chart =================
@@ -1062,6 +1064,142 @@ details.fold:not([open]){gap:0}
           el("button", { type: "button", class: "danger", onclick: async () => {
             try { await dirSave({ op: "remove", row: p.row, name: p.name }); close(); toast(`${p.name} removed`); dirLoad(); } catch (x) { err.textContent = x.message; }
           } }, "Remove")));
+    });
+  }
+
+  // ================= Bulletin: look over this week's bulletin, then email it, print it and post it =================
+  const BU = { data: null, loading: false, err: "" };
+  async function buLoad() {
+    BU.loading = true; BU.err = ""; renderBulletin();
+    try { BU.data = await api("bul-read"); } catch (x) { BU.err = x.message; }
+    BU.loading = false; renderBulletin();
+  }
+  function buEnsure() { if (!BU.data && !BU.loading) buLoad(); else renderBulletin(); }
+  const BU_CHECKS = ["The date at the top is this Sunday", "Today's Service names are right (moderator, message, offering…)", "Sunday School classes and teachers are filled in",
+    "Next Sunday's names are right", "Dates to Remember are up to date", "Announcements are current; old ones are taken off", "Birthdays & anniversaries look right", "Last Sunday's offering is filled in", "Spelling and spacing look good on the PDF"];
+  const buKey = (d) => "mz-bul-checks-" + d;
+  const buLong = (iso) => { const d = parseISO(iso); return `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`; };
+  async function buPdf(btn) {
+    const w = window.open("", "_blank");   // opened right away so phones don't block it
+    try {
+      const r = await api("bul-pdf");
+      const bin = atob(r.data), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([a], { type: "application/pdf" }));
+      if (w) w.location.href = url; else { const l = el("a", { href: url, download: r.name }); document.body.append(l); l.click(); l.remove(); }
+    } catch (x) { if (w) w.close(); toast(x.message); }
+  }
+  function renderBulletin() {
+    const box = $("view-bulletin"); if (!box) return; box.replaceChildren();
+    if (!S.signedIn || !can("bulletin")) return;
+    const wrap = el("div", { style: "display:flex;flex-direction:column;gap:14px" });
+    box.append(wrap);
+    wrap.append(el("p", { class: "lede" }, "This Sunday's bulletin. Early Saturday morning it's filled in from the Sunday schedule. Look it over, fix anything in Google Docs, then send it: it's emailed to the bulletin list, sent to the printer, and the order of service goes on the website."));
+    if (BU.err) { wrap.append(el("div", { class: "notice" }, BU.err, " ", el("button", { type: "button", class: "link", onclick: buLoad }, "Try again"))); return; }
+    if (!BU.data) { wrap.append(el("div", { class: "empty" }, "Opening the bulletin…")); return; }
+    const D = BU.data, B = D.parsed && D.parsed.bulletin, date = B ? B.date : "";
+    // ---- this week's bulletin
+    const sentThis = (D.sends || []).filter(x => x.date === date);
+    const top = el("section", { class: "card svc-card" },
+      el("h2", { class: "svc-h" }, date ? buLong(date) : "This week's bulletin"),
+      el("p", { class: "sub", style: "margin:0" }, `Last changed ${new Date(D.doc.updated).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`,
+        sentThis.length ? ` · Sent ${new Date(sentThis[0].at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })} by ${sentThis[0].by}` : " · Not sent yet"),
+      el("div", { class: "svc-actions" },
+        el("a", { href: D.doc.url, target: "_blank", rel: "noopener", class: "btnlink" }, "Edit in Google Docs ↗"),
+        el("button", { type: "button", onclick: (e) => buPdf(e.currentTarget) }, "See the PDF"),
+        el("button", { type: "button", onclick: buConfirmFill }, "Fill again from the schedule"),
+        el("button", { type: "button", class: "link", onclick: buLoad }, BU.loading ? "Reading…" : "Re-read")));
+    wrap.append(top);
+    if (D.parseError) wrap.append(el("div", { class: "notice" }, `The order of service couldn't be read: ${D.parseError} Fix it in Google Docs, then tap Re-read.`));
+    if (B) {
+      const list = (pairs) => el("dl", { class: "sched-facts", style: "grid-column:auto" }, pairs.map(([k, v]) => el("div", null, el("dt", null, k || "Class"), el("dd", { style: v ? null : "color:var(--accent);font-weight:500" }, v || "(blank)"))));
+      const os = el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, "Order of service"),
+        el("p", { class: "sub", style: "margin:0" }, "This is what goes on the website. Blanks are shown in red; blanks are left off the website."),
+        list(B.service), B.sunday_school.length ? el("h3", { style: "margin:4px 0 0;font:700 15px/1.3 var(--body)" }, "Sunday School") : null, B.sunday_school.length ? list(B.sunday_school) : null,
+        B.next && B.next.service.length ? el("h3", { style: "margin:4px 0 0;font:700 15px/1.3 var(--body)" }, `Next Sunday${B.next.date ? ", " + shortDate(B.next.date) : ""}`) : null,
+        B.next && B.next.service.length ? list(B.next.service) : null,
+        (D.parsed.warnings || []).length ? el("ul", { class: "sub", style: "margin:0;padding-left:18px" }, D.parsed.warnings.map(w => el("li", null, w))) : null);
+      wrap.append(os);
+    }
+    // ---- checklist (kept on this phone, per Sunday)
+    let ticks = {}; try { ticks = JSON.parse(localStorage.getItem(buKey(date)) || "{}"); } catch {}
+    const done = BU_CHECKS.filter(c => ticks[c]).length;
+    wrap.append(el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, `Look it over (${done} of ${BU_CHECKS.length})`),
+      el("p", { class: "sub", style: "margin:0" }, "Tick each one as you check it. Open the PDF to see it the way it prints."),
+      el("div", { style: "display:flex;flex-direction:column;gap:8px" }, BU_CHECKS.map(c => el("label", { class: "rg-star" },
+        el("input", { type: "checkbox", checked: !!ticks[c], onchange: (e) => { ticks[c] = e.target.checked; localStorage.setItem(buKey(date), JSON.stringify(ticks)); renderBulletin(); } }), c)))));
+    // ---- send
+    wrap.append(el("section", { class: "card svc-card" }, el("h2", { class: "svc-h" }, "Send it"),
+      el("p", { class: "sub", style: "margin:0" }, `Emails the PDF to the ${D.subs.length} ${D.subs.length === 1 ? "person" : "people"} on the bulletin list (they can't see each other's addresses), sends it to the church printer${D.printer ? "" : " (no printer contact found)"}, and puts the order of service on the website. If it isn't sent by Saturday 8 PM, the order of service still goes on the website by itself.`),
+      el("button", { type: "button", class: "primary", style: "align-self:flex-start", disabled: !date, onclick: () => buConfirmSend(date, sentThis) }, sentThis.length ? "Send again…" : "Send the bulletin…")));
+    // ---- the list
+    const subs = el("details", { class: "card svc-card fold" }, el("summary", null, el("h2", { class: "svc-h" }, `Bulletin email list (${D.subs.length})`)),
+      el("p", { class: "sub", style: "margin:0" }, 'This is the "Church Bulletin" label in the church\'s Google Contacts, so it\'s the same list Gmail uses.'),
+      el("ul", { class: "dir-list" }, D.subs.map(p => el("li", { class: "dir-p", style: "cursor:default;flex-direction:row;justify-content:space-between;align-items:center;gap:10px" },
+        el("span", { style: "display:flex;flex-direction:column;min-width:0" }, el("span", { class: "nm" }, p.name || p.email), p.name ? el("span", { class: "sub", style: "overflow-wrap:anywhere" }, p.email) : null),
+        el("button", { type: "button", class: "link", style: "color:var(--muted)", onclick: () => buConfirmRemove(p) }, "Remove")))),
+      el("button", { type: "button", class: "primary", style: "align-self:flex-start", onclick: buAddSheet }, "+ Add someone"),
+      D.printer ? el("p", { class: "sub", style: "margin:0" }, `Printer: the "Mt Zion Printer" contact (${D.printer}).`) : null);
+    wrap.append(subs);
+    // ---- history
+    if ((D.sends || []).length) wrap.append(el("details", { class: "card svc-card fold" }, el("summary", null, el("h2", { class: "svc-h" }, "Sent before")),
+      el("ul", { class: "blist" }, D.sends.map(x => el("li", null,
+        el("span", { style: "color:var(--ink)" }, `${shortDate(x.date)}: ${[x.subscribers ? `emailed to ${x.subscribers}` : "", x.printer ? "printed" : "", x.website ? `website ${x.website}` : ""].filter(Boolean).join(", ")}`),
+        el("span", { class: "s" }, `${x.by} · ${new Date(x.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`))))));
+  }
+  function buConfirmFill() {
+    openSheet("Fill again from the schedule?", (close) => {
+      const err = el("div", { class: "err", role: "alert" });
+      return el("div", { style: "display:flex;flex-direction:column;gap:14px" },
+        el("p", { style: "margin:0" }, "The names on the left side (Today's Service, Sunday School, Next Sunday) are filled in again from the Sunday schedule, and the birthdays and special services on the right side are updated. Anything you typed by hand in those spots is replaced. Announcements are not touched."),
+        el("p", { class: "sub", style: "margin:0" }, "Tip: fix a wrong name under Records › Sunday schedule first, then fill again."),
+        err, el("div", { class: "btns" }, el("button", { type: "button", onclick: close }, "Go back"),
+          el("button", { type: "button", class: "primary", onclick: async () => { try { await api("bul-fill"); close(); toast("Filled in again"); buLoad(); } catch (x) { err.textContent = x.message; } } }, "Fill it again")));
+    });
+  }
+  function buConfirmSend(date, sentThis) {
+    const D = BU.data;
+    openSheet(`Send the bulletin for ${shortDate(date)}?`, (close) => {
+      const err = el("div", { class: "err", role: "alert" });
+      const cb = (id, on, text, sub) => { const i = el("input", { type: "checkbox", id, checked: on }); return [i, el("label", { class: "rg-star", for: id }, i, el("span", null, text, sub ? el("span", { class: "sub", style: "display:block" }, sub) : null))]; };
+      const [s1, l1] = cb("bu-subs", D.subs.length > 0, `Email it to the bulletin list (${D.subs.length})`, "Addresses are hidden from each other.");
+      const [s2, l2] = cb("bu-print", !!D.printer, "Send it to the church printer");
+      const [s3, l3] = cb("bu-web", true, "Put the order of service on the website", "Only the left side: no announcements, birthdays or offering.");
+      if (!D.printer) s2.disabled = true;
+      return el("div", { style: "display:flex;flex-direction:column;gap:12px" },
+        sentThis.length ? el("div", { class: "notice" }, `This week's bulletin was already sent ${new Date(sentThis[0].at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })} by ${sentThis[0].by}. Untick anything you don't want sent twice.`) : null,
+        l1, l2, l3, el("p", { class: "sub", style: "margin:0" }, "Emails can't be taken back once they're sent."), err,
+        el("div", { class: "btns" }, el("button", { type: "button", onclick: close }, "Go back"),
+          el("button", { type: "button", class: "primary", onclick: async () => {
+            if (!s1.checked && !s2.checked && !s3.checked) { err.textContent = "Tick at least one."; return; }
+            try {
+              const r = await api("bul-send", { date, subscribers: s1.checked, printer: s2.checked, website: s3.checked });
+              BU.data.sends = r.sends; close();
+              const w = r.result.website;
+              toast(w && !w.ok ? `Sent, but the website didn't update: ${w.error}` : "Sent!"); renderBulletin();
+            } catch (x) { err.textContent = x.message; }
+          } }, "Send")));
+    });
+  }
+  function buAddSheet() {
+    openSheet("Add to the bulletin list", (close) => {
+      const name = el("input", { id: "bu-name", maxlength: "120", autocomplete: "off" }), email = el("input", { id: "bu-email", type: "email", maxlength: "200", autocomplete: "off", inputmode: "email" });
+      const err = el("div", { class: "err", role: "alert" });
+      return form(async () => {
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.value.trim())) { err.textContent = "Type their email address."; return; }
+        try { const r = await api("bul-sub", { op: "add", name: name.value, email: email.value }); close(); toast(r.already ? "They're already on the list" : "Added to the bulletin list"); buLoad(); }
+        catch (x) { err.textContent = x.message; }
+      },
+        el("label", { for: "bu-name" }, "Name", name), el("label", { for: "bu-email" }, "Email", email),
+        el("p", { class: "sub", style: "margin:0" }, "They start getting the bulletin the next time it's sent."), err, btns(close, "Add"));
+    });
+  }
+  function buConfirmRemove(p) {
+    openSheet(`Take ${p.name || p.email} off the list?`, (close) => {
+      const err = el("div", { class: "err", role: "alert" });
+      return el("div", { style: "display:flex;flex-direction:column;gap:14px" },
+        el("p", { style: "margin:0" }, `${p.email} stops getting the bulletin. Their contact stays in Google Contacts; only the "Church Bulletin" label comes off.`), err,
+        el("div", { class: "btns" }, el("button", { type: "button", onclick: close }, "Go back"),
+          el("button", { type: "button", class: "danger", onclick: async () => { try { await api("bul-sub", { op: "remove", id: p.id, name: p.name || p.email }); close(); toast("Taken off the list"); buLoad(); } catch (x) { err.textContent = x.message; } } }, "Take off")));
     });
   }
 
@@ -1687,12 +1825,12 @@ details.fold:not([open]){gap:0}
   }
 
   // ================= routing =================
-  const VIEWS = ["home","docs","calendar","services","org","records","team","agenda","todos","meeting","minutes","setup"];
+  const VIEWS = ["home","docs","calendar","services","org","records","bulletin","team","agenda","todos","meeting","minutes","setup"];
   const MEET = ["agenda","todos","meeting","minutes","setup"];
-  const TITLES = { home: "Home", docs: "Documents", calendar: "Calendar", services: "Special services", org: "Org chart", records: "Records", team: "Access" };
+  const TITLES = { home: "Home", docs: "Documents", calendar: "Calendar", services: "Special services", org: "Org chart", records: "Records", bulletin: "Bulletin", team: "Access" };
   let view = "agenda";
-  const manyPages = () => S.isAdmin || ["meetings", "docs", "cal", "services", "org", "records"].filter(p => p === "cal" ? canCal() : can(p)).length > 1;
-  function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("meetings") ? "agenda" : can("docs") ? "docs" : canCal() ? "calendar" : can("services") ? "services" : can("org") ? "org" : can("records") ? "records" : "agenda"; }
+  const manyPages = () => S.isAdmin || ["meetings", "docs", "cal", "services", "org", "records", "bulletin"].filter(p => p === "cal" ? canCal() : can(p)).length > 1;
+  function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("meetings") ? "agenda" : can("docs") ? "docs" : canCal() ? "calendar" : can("services") ? "services" : can("org") ? "org" : can("records") ? "records" : can("bulletin") ? "bulletin" : "agenda"; }
   function allowed(v) {
     if (!S.signedIn || v === "home") return true;
     if (MEET.includes(v)) return can("meetings");
@@ -1703,7 +1841,7 @@ details.fold:not([open]){gap:0}
   function renderPageNav() {
     const nav = $("page-nav");
     nav.hidden = !S.signedIn || !manyPages();
-    const show = { home: true, meetings: can("meetings"), docs: can("docs"), calendar: canCal(), services: can("services"), org: can("org"), records: can("records"), team: S.isAdmin };
+    const show = { home: true, meetings: can("meetings"), docs: can("docs"), calendar: canCal(), services: can("services"), org: can("org"), records: can("records"), bulletin: can("bulletin"), team: S.isAdmin };
     const cur = MEET.includes(view) ? "meetings" : view;
     for (const k of Object.keys(show)) {
       const a = $("pg-" + k); a.hidden = !show[k];
@@ -1727,6 +1865,7 @@ details.fold:not([open]){gap:0}
     if (view === "docs" && S.signedIn) docsEnsure();
     if (view === "calendar" && S.signedIn) calEnsure();
     if (view === "org" && S.signedIn) { orgEnsure(); renderOrg(); }
+    if (view === "bulletin" && S.signedIn) buEnsure();
     if (view === "records" && S.signedIn) { if (R.rows && !R.loading) recLoad(R.year); else recEnsure(); if (R.tab === "people" && !PD.loading) dirLoad(); if ((R.tab === "reorg" || R.tab === "offices") && !RG.loading) rgLoad(); if ((R.tab === "baptism" || R.tab === "dedication") && !RC.loading[R.tab]) rcLoad(R.tab); renderRecords(); }   // re-read each visit: meetings write here too
     document.body.classList.toggle("xwide", view === "org");
     renderFab();
