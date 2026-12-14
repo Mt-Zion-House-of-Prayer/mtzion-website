@@ -16,7 +16,8 @@
  *                             BIRTHDAYS & ANNIVERSARIES lines on the right side from the
  *                             "Mount Zion Birthdays and Anniversaries" calendar, adds special services
  *                             (from the admin page) in the next 6 weeks to Dates to Remember, takes
- *                             off any Dates to Remember whose date is before that Sunday, and emails
+ *                             off any Dates to Remember whose date is before that Sunday, fills in
+ *                             LAST SUNDAY OFFERING from the offering Google Form, and emails
  *                             mtzhop@gmail.com to review it. Nothing else on the right side is touched.
  *   previewBirthdays()        shows which birthday lines WOULD go in (View -> Logs), without changing the Doc.
  *   previewDates()            shows what WOULD be added to / taken off Dates to Remember, without changing it.
@@ -224,6 +225,7 @@ function fillBulletin_(force) {
         let note = '';
         try { const r = fillDates_(doc0, date); note = r.added.length || r.removed.length ? '\n\nDates to Remember: ' + [r.added.length ? 'added ' + r.added.join(', ') : '', r.removed.length ? 'took off ' + r.removed.join(', ') : ''].filter(String).join('; ') + '.' : ''; }
         catch (e) { note = '\n\nDates to Remember was NOT tidied (' + e.message + ').'; }
+        note += fillOffering_(doc0, date);
         doc0.saveAndClose();
         MailApp.sendEmail(NOTIFY, 'Bulletin for ' + longDate_(date) + ' - already started this week',
           'The bulletin for ' + longDate_(date) + ' was already started earlier this week, so the names and birthdays were left as they are (nothing was filled from the schedule).\n' + doc0.getUrl() + note);
@@ -273,6 +275,7 @@ function fillBulletin_(force) {
       const r = fillDates_(doc, date);
       datesNote = r.added.length || r.removed.length ? '\n\nDates to Remember: ' + [r.added.length ? 'added ' + r.added.join(', ') : '', r.removed.length ? 'took off ' + r.removed.join(', ') : ''].filter(String).join('; ') + '.' : '';
     } catch (e) { datesNote = '\n\nSpecial services were NOT added to Dates to Remember (' + e.message + ').'; }
+    const offNote = fillOffering_(doc, date);
     doc.saveAndClose();
     const blanks = ORDER_.filter(k => !today.service[k]);
     MailApp.sendEmail(NOTIFY, 'Bulletin draft ready to review - ' + longDate_(date),
@@ -280,12 +283,47 @@ function fillBulletin_(force) {
       '\n\nPlease review it, fill in Sunday School and anything missing' +
       (blanks.length ? ' (blank this week: ' + blanks.join(', ') + ')' : '') +
       ', and add the right side (dates, announcements, birthdays) as usual.' +
-      '\n\nOn Saturday evening the order of service is posted to the website automatically.' + bdayNote + datesNote);
+      '\n\nOn Saturday evening the order of service is posted to the website automatically.' + bdayNote + datesNote + offNote);
   } catch (e) {
     MailApp.sendEmail(NOTIFY, 'Bulletin draft could NOT be filled from the spreadsheet',
       'The Saturday-morning auto-fill did not run:\n\n  ' + e.message + '\n\nThe bulletin was not changed; fill it in by hand as usual.');
     throw e;
   }
+}
+
+// ---------------------------------------------------------------- last Sunday's offering (left side, printed only)
+// From the "Mt Zion Offering and Attendance Record" Google Form (read only): the response whose Date is
+// the Sunday before this bulletin's. A Sunday sent in twice uses the latest. Script property OFFERING_FORM_ID
+// can point at a different form. Returns a line for the review email.
+const OFFERING_FORM_DEFAULT_ = '1Ck7hHTQQ36mZJycHQgoL0F9db5LKRk3kQfNQH8xyE00';
+function offeringFor_(sundayIso) {
+  const form = FormApp.openById(PropertiesService.getScriptProperties().getProperty('OFFERING_FORM_ID') || OFFERING_FORM_DEFAULT_);
+  let amount = '', which = '';
+  form.getResponses().forEach(function (r) {
+    let d = '', a = '', w = '';
+    r.getItemResponses().forEach(function (ir) {
+      const t = ir.getItem().getTitle().trim().toLowerCase(), v = String(ir.getResponse() == null ? '' : ir.getResponse()).trim();
+      if (t === 'date') d = v; else if (t === 'offering amount') a = v; else if (t === 'which offering?') w = v;
+    });
+    if (d === sundayIso && a) { amount = a; which = w; }   // responses come oldest first, so the latest wins
+  });
+  return amount ? { amount: amount, which: which } : null;
+}
+function moneyText_(v) {
+  const n = Number(String(v).replace(/[$,\s]/g, ''));
+  if (!isFinite(n) || n < 0) return '';
+  return '$' + (Math.round(n * 100) % 100 ? n.toFixed(2) : String(Math.round(n)));
+}
+function fillOffering_(doc, sundayIso) {
+  const last = Utilities.formatDate(new Date(new Date(sundayIso + 'T12:00:00').getTime() - 7 * 864e5), 'America/New_York', 'yyyy-MM-dd');
+  try {
+    const f = leftFields_(doc).filter(function (x) { return x.kind === 'offering'; })[0];
+    if (!f) return '\n\nLast Sunday\'s offering: the "LAST SUNDAY OFFERING" line wasn\'t found, so it wasn\'t filled in.';
+    const r = offeringFor_(last), text = r ? moneyText_(r.amount) : '';
+    if (!text) return '\n\nLast Sunday\'s offering: nothing has been entered on the offering form for ' + longDate_(last) + ' yet. Type it in by hand.';
+    if (f.value !== text) { const p = leftColumnParas_(doc)[f.i].para; setAfter_(p, p.getText().indexOf('-'), text); }
+    return '\n\nLast Sunday\'s offering: ' + text + (r.which ? ' (' + r.which + ')' : '') + ', from the offering form for ' + longDate_(last) + '.';
+  } catch (e) { return '\n\nLast Sunday\'s offering was NOT filled in (' + e.message + ').'; }
 }
 
 // ---------------------------------------------------------------- birthdays & anniversaries (right side)
