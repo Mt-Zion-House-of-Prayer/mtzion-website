@@ -548,8 +548,12 @@ details.fold:not([open]){gap:0}
 
   // Pages a person can open (admins: all). The Team tab lives with Meetings.
   const can = (p) => S.isAdmin || S.pages.includes(p);
-  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents", calendar: "Calendar events", birthdays: "Birthdays & anniversaries", services: "Special services", org: "Org chart", records: "Records (schedule, members, offices, reorganization, baptisms, dedications)" , bulletin: "Bulletin (check, email, print and post it)" };
+  const PAGE_LABELS = { meetings: "Meetings", docs: "Documents", calendar: "Calendar events", birthdays: "Birthdays & anniversaries", services: "Special services", org: "Org chart", records: "Records" , bulletin: "Bulletin (check, email, print and post it)" };
   const canCal = () => can("calendar") || can("birthdays");   // both live on the Calendar screen
+  // Records: "records" opens every tab; staff can instead get single tabs ("rec-<tab>").
+  const REC_TABS = [["sched", "Sunday schedule"], ["people", "Members & attendees"], ["offices", "Offices"], ["reorg", "Reorganization"], ["baptism", "Baptisms"], ["dedication", "Baby dedications"], ["ss", "Sunday School"]];
+  const canRec = (t) => can("records") || can("rec-" + t);
+  const canRecords = () => REC_TABS.some(([t]) => canRec(t));
 
   // ================= org chart =================
   // One doc per office (org/<id>): title, level, parent, color, seats, people, order.
@@ -856,6 +860,145 @@ details.fold:not([open]){gap:0}
   // ================= Records: the Sunday schedule =================
   // The year tabs ("2026", "2027", ...) of Master Information Lists, read through the church script.
   // The spreadsheet stays the record: saving writes only the cells that changed (logged, with Undo).
+  function recTabLoad(k) {
+    if (k === "sched" && !R.rows && !R.loading) recLoad(R.year);
+    if (k === "people" && !PD.people && !PD.loading) dirLoad();
+    if ((k === "reorg" || k === "offices") && !RG.data && !RG.loading) rgLoad();
+    if ((k === "baptism" || k === "dedication") && !RC[k] && !RC.loading[k]) rcLoad(k);
+    if (k === "ss" && !SS.loading) ssLoad();
+  }
+  // ----- Records › Sunday School: children in the age-based classes, from Members & attendees birthdays -----
+  // A child moves up on their birthday. Under 3 stay with their parents. Someone counts as a child when
+  // a person at least 15 years older is listed above them in their family (so grown children still at
+  // home are Youth, and parents aren't). A child can be placed by hand; that stays until it's undone.
+  const SS = { data: null, loading: false, err: "", view: "order" };
+  async function ssLoad() {
+    SS.loading = true; SS.err = ""; renderRecords();
+    try { await readFast("ss-read", {}, (out) => { SS.data = out; SS.loading = false; renderRecords(); }); } catch (x) { SS.err = x.message; }
+    SS.loading = false; renderRecords();
+  }
+  function ssBirth(v) {
+    const t = String(v || "").trim(); let m, y, mo, d;
+    if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t))) [y, mo, d] = [+m[1], +m[2], +m[3]];
+    else if ((m = /^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2}|\d{4})$/.exec(t))) [mo, d, y] = [+m[1], +m[2], +m[3]];
+    else if ((m = /^([a-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})$/i.exec(t))) { mo = MONTHS.findIndex(x => x.toLowerCase().startsWith(m[1].toLowerCase().slice(0, 3))) + 1; d = +m[2]; y = +m[3]; }
+    else return null;
+    if (y < 100) y += y > new Date().getFullYear() % 100 ? 1900 : 2000;
+    if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return null;
+    return new Date(y, mo - 1, d);
+  }
+  const ssAge = (b, on) => on.getFullYear() - b.getFullYear() - ((on.getMonth() < b.getMonth() || (on.getMonth() === b.getMonth() && on.getDate() < b.getDate())) ? 1 : 0);
+  function ssOrderDate(st) {
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    if (st.flow === "yearly") { const [mo, d] = (st.yearStart || "09-01").split("-").map(Number); let x = new Date(t.getFullYear(), mo - 1, d); if (x <= t) x = new Date(t.getFullYear() + 1, mo - 1, d); return x; }
+    const q = [0, 3, 6, 9].map(mo => new Date(t.getFullYear(), mo, 1)).find(x => x > t) || new Date(t.getFullYear() + 1, 0, 1);
+    return q;
+  }
+  // -> {classes: [{office, min, max, teachers, kids: [...]}], unplaced, under3, moving}
+  function ssPlace(D, on) {
+    const st = D.settings || {}, ov = st.overrides || {}, classes = (D.classes || []).map(c => ({ ...c, kids: [] }));
+    const byFam = {}; for (const p of D.people) (byFam[p.fam] = byFam[p.fam] || []).push({ ...p, b: ssBirth(p.birth) });
+    const out = { classes, unplaced: [], under3: [], none: [] };
+    const forAge = (a) => classes.find(c => a >= c.min && (c.max == null || a <= c.max));
+    for (const fam of Object.values(byFam)) fam.forEach((p, i) => {
+      const above = fam.slice(0, i), known = above.filter(q => q.b);
+      // with birthdates: someone above is 15+ years older; without them: anyone after the first two
+      const child = p.b && known.length ? known.some(q => (p.b - q.b) / 31557600000 >= 15) : i >= 2;
+      const hand = ov[p.name];
+      if (!child && !hand) return;
+      if (hand === "none") { out.none.push(p); return; }
+      const age = p.b ? ssAge(p.b, on) : null, auto = age != null ? forAge(age) : null;
+      const cls = hand ? classes.find(c => c.office === hand) : auto;
+      if (!cls) { if (age != null && age < (classes[0] ? classes[0].min : 3)) out.under3.push(p); else if (!p.b) out.unplaced.push(p); else if (!hand) out.none.push({ ...p, age, noClass: true }); else out.unplaced.push(p); return; }
+      cls.kids.push({ ...p, age, hand: !!hand, auto: auto ? auto.office : "" });
+    });
+    classes.forEach(c => c.kids.sort((a, b) => (a.b || 0) - (b.b || 0)));
+    return out;
+  }
+  const ssShort = (office) => office.replace(/\s*\(.*\)|\s+SS\b|\s+ages?\s+[\d\-– +]+$/gi, "").trim() || office;
+  function ssView(wrap) {
+    wrap.append(el("p", { class: "lede" }, "Which children are in which class, from the birthdays on Members & attendees, and how many books each class needs. Children move up on their birthday; under 3 stay with their parents. Teachers come from Current Offices."));
+    if (SS.err) { wrap.append(el("div", { class: "notice" }, SS.err, " ", el("button", { type: "button", class: "link", onclick: ssLoad }, "Try again"))); return; }
+    if (!SS.data) { wrap.append(el("div", { class: "empty" }, "Reading Members & attendees and Current Offices…")); return; }
+    const D = SS.data, st = D.settings || {};
+    if (D.sheetError) wrap.append(el("div", { class: "notice" }, `Current Offices couldn't be read (${D.sheetError}), so the classes and teachers are missing.`));
+    if (!(D.classes || []).length) { wrap.append(el("div", { class: "notice" }, "No age-based classes were found on Current Offices (an office with ages in its name, like \"Junior SS ages 7-10\" or \"Youth (16+)\").")); return; }
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const order = ssOrderDate(st), on = SS.view === "now" ? today : order;
+    const P = ssPlace(D, on), now = SS.view === "now" ? P : ssPlace(D, today);
+    const orderLabel = `${MONTHS[order.getMonth()]} ${order.getDate()}, ${order.getFullYear()}`;
+    // settings
+    const set = async (data) => { try { const r = await api("ss-set", data); SS.data = { ...SS.data, settings: r.settings }; renderRecords(); } catch (x) { toast(x.message); } };
+    const md = (st.yearStart || "09-01").split("-").map(Number);
+    const mSel = el("select", { id: "ss-ym", "aria-label": "Month" }, MONTHS.map((n, i) => el("option", { value: String(i + 1), selected: i + 1 === md[0] }, n)));
+    const dSel = el("select", { id: "ss-yd", "aria-label": "Day" }, Array.from({ length: 31 }, (_, i) => el("option", { value: String(i + 1), selected: i + 1 === md[1] }, String(i + 1))));
+    const saveYear = () => set({ yearStart: `${String(mSel.value).padStart(2, "0")}-${String(dSel.value).padStart(2, "0")}` });
+    mSel.addEventListener("change", saveYear); dSel.addEventListener("change", saveYear);
+    const extras = el("input", { id: "ss-extra", type: "number", min: "0", max: "50", value: String(st.extras ?? 2), style: "max-width:90px" });
+    extras.addEventListener("change", () => set({ extras: +extras.value }));
+    wrap.append(el("section", { class: "card", style: "border-top-width:1px;display:flex;flex-direction:column;gap:12px" },
+      el("div", { style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap" }, el("b", null, "Books are ordered"),
+        el("div", { class: "chips", role: "group", "aria-label": "How often books are ordered" }, [["quarterly", "Every quarter"], ["yearly", "Once a year"]].map(([k, t]) =>
+          el("button", { type: "button", class: "chip", "aria-pressed": String((st.flow || "quarterly") === k), onclick: () => set({ flow: k }) }, t))),
+        st.flow === "yearly" ? el("span", { style: "display:flex;gap:6px;align-items:center" }, "on", mSel, dSel) : null),
+      el("label", { for: "ss-extra", style: "flex-direction:row;align-items:center;gap:10px" }, "Extra copies per class for visitors", extras),
+      el("p", { class: "count", style: "margin:0" }, `Next order: ${orderLabel}. Books for a class = its children on that date + its teachers + the extra copies.`)));
+    // which date
+    wrap.append(el("div", { class: "chips", role: "group", "aria-label": "Show" }, [["order", `For the order (${MONTHS[order.getMonth()].slice(0, 3)} ${order.getDate()})`], ["now", "In class today"]].map(([k, t]) =>
+      el("button", { type: "button", class: "chip", "aria-pressed": String(SS.view === k), onclick: () => { SS.view = k; renderRecords(); } }, t))));
+    // tally
+    const ex = st.extras ?? 2, tb = el("tbody");
+    let tot = 0;
+    for (const c of P.classes) {
+      const books = c.kids.length + c.teachers.length + ex; tot += books;
+      tb.append(el("tr", null, el("td", null, ssShort(c.office), el("div", { class: "count" }, c.max == null ? `${c.min} and up` : `ages ${c.min}-${c.max}`)),
+        el("td", { style: "text-align:center" }, String(c.kids.length)),
+        el("td", { style: "text-align:center" }, String(c.teachers.length), c.teachers.length ? null : el("div", { class: "count", style: "color:var(--danger)" }, "none listed")),
+        el("td", { style: "text-align:center" }, String(ex)),
+        el("td", { style: "text-align:center;font-weight:700" }, String(books))));
+    }
+    tb.append(el("tr", null, el("td", { style: "font-weight:700" }, "Total"), el("td", { style: "text-align:center" }, String(P.classes.reduce((n, c) => n + c.kids.length, 0))), el("td", { style: "text-align:center" }, String(P.classes.reduce((n, c) => n + c.teachers.length, 0))), el("td", { style: "text-align:center" }, String(ex * P.classes.length)), el("td", { style: "text-align:center;font-weight:700" }, String(tot))));
+    wrap.append(el("section", { class: "card", style: "border-top-width:1px" },
+      el("h3", { style: "margin:0 0 8px;font:700 17px/1.3 var(--body)" }, SS.view === "now" ? "In class today" : `Books for the ${orderLabel} order`),
+      el("div", { class: "table-scroll" }, el("table", { class: "up ss-tally" }, el("thead", null, el("tr", null, ...["Class", "Children", "Teachers", "Extra", "Books"].map(h => el("th", null, h)))), tb))));
+    // moving up before the order
+    if (SS.view === "order") {
+      const moves = [];
+      for (const c of P.classes) for (const k of c.kids) { const was = now.classes.find(x => x.kids.some(y => y.name === k.name)); if (was && was.office !== c.office) moves.push(`${k.name} moves from ${ssShort(was.office)} to ${ssShort(c.office)} (turns ${k.age})`); else if (!was) moves.push(`${k.name} starts in ${ssShort(c.office)} (turns ${k.age})`); }
+      if (moves.length) wrap.append(el("div", { class: "notice" }, el("b", null, `Before ${orderLabel}: `), moves.join("; "), "."));
+    }
+    // each class
+    for (const c of P.classes) {
+      wrap.append(el("section", { class: "card", style: "border-top-width:1px;display:flex;flex-direction:column;gap:8px" },
+        el("h3", { style: "margin:0;font:700 17px/1.3 var(--body)" }, `${c.office} · ${plural(c.kids.length, "child")}`),
+        el("div", { class: "count" }, c.teachers.length ? `Teacher${c.teachers.length > 1 ? "s" : ""}: ${c.teachers.join(", ")}` : "No teacher listed on Current Offices."),
+        c.kids.length ? el("ul", { class: "files" }, c.kids.map(k => el("li", { class: "file", role: "button", tabindex: "0", onclick: () => ssMoveSheet(k, P.classes) },
+          el("span", { class: "nm" }, k.name, k.hand ? el("span", { class: "badge" }, "placed by hand") : null),
+          el("span", { class: "sub" }, k.age != null ? `${k.age} years old${SS.view === "order" ? " by then" : ""}` : "no birthday on file")))) : el("div", { class: "count" }, "No children in this class.")));
+    }
+    if (P.unplaced.length) wrap.append(el("section", { class: "card", style: "border-top-width:1px" },
+      el("h3", { style: "margin:0 0 6px;font:700 17px/1.3 var(--body)" }, `Can't place: no birthday on file (${P.unplaced.length})`),
+      el("p", { class: "count", style: "margin:0 0 8px" }, "Add their birthday under Members & attendees, or tap one to put them in a class by hand."),
+      el("ul", { class: "files" }, P.unplaced.map(k => el("li", { class: "file", role: "button", tabindex: "0", onclick: () => ssMoveSheet(k, P.classes) }, el("span", { class: "nm" }, k.name))))));
+    const others = [...P.none, ...P.under3.map(k => ({ ...k, under3: true }))];
+    if (others.length) wrap.append(el("details", { class: "card", style: "border-top-width:1px" },
+      el("summary", { style: "cursor:pointer;font-weight:700" }, `Not in a class (${others.length})`),
+      el("p", { class: "count" }, "Under 3 (with their parents), or taken out of Sunday School by hand. Tap one to put them in a class."),
+      el("ul", { class: "files" }, others.map(k => el("li", { class: "file", role: "button", tabindex: "0", onclick: () => ssMoveSheet(k, P.classes) }, el("span", { class: "nm" }, k.name), el("span", { class: "sub" }, k.under3 ? "under 3" : k.noClass ? `${k.age}: no class for that age` : "taken out by hand"))))));
+  }
+  function ssMoveSheet(k, classes) {
+    const ov = (SS.data.settings.overrides || {})[k.name] || "";
+    openSheet(k.name, (close) => {
+      const sel = el("select", { id: "ss-to" },
+        el("option", { value: "", selected: !ov }, k.auto ? `By age: ${ssShort(k.auto)}` : "By age"),
+        classes.map(c => el("option", { value: c.office, selected: ov === c.office }, c.office)),
+        el("option", { value: "none", selected: ov === "none" }, "Not in a class"));
+      const err = el("div", { class: "err", role: "alert" });
+      return form(async () => {
+        try { const r = await api("ss-set", { override: { name: k.name, to: sel.value } }); SS.data = { ...SS.data, settings: r.settings }; close(); toast("Saved"); renderRecords(); } catch (x) { err.textContent = x.message; }
+      }, el("label", { for: "ss-to" }, "Class", sel, el("span", { class: "count", style: "font-weight:400" }, "A class picked by hand stays until you set it back to \"By age\".")), err, btns(close, "Save"));
+    });
+  }
   const R = { tab: "sched", year: "", years: [], head: [], rows: null, loading: false, err: "", showPast: false, names: null, log: null };
   async function recLoad(year) {
     if (R.loading) return;
@@ -894,11 +1037,14 @@ details.fold:not([open]){gap:0}
   function renderRecords() { renderRecords0(); try { recFolds(); } catch (e) { console.error(e); } }
   function renderRecords0() {
     const box = $("view-records"); if (!box) return; box.replaceChildren();
-    if (!S.signedIn || !can("records")) return;
+    if (!S.signedIn || !canRecords()) return;
+    if (!canRec(R.tab)) R.tab = REC_TABS.find(([t]) => canRec(t))[0];
     const wrap = el("div", { style: "display:flex;flex-direction:column;gap:14px" });
     box.append(wrap);
-    wrap.append(el("div", { class: "chips rec-tabs", role: "group", "aria-label": "Records" }, [["sched", "Sunday schedule"], ["people", "Members & attendees"], ["offices", "Offices"], ["reorg", "Reorganization"], ["baptism", "Baptisms"], ["dedication", "Baby dedications"]].map(([k, t]) =>
-      el("button", { type: "button", class: "chip", "aria-pressed": String(R.tab === k), onclick: () => { R.tab = k; if (k === "people" && !PD.people && !PD.loading) dirLoad(); if ((k === "reorg" || k === "offices") && !RG.data && !RG.loading) rgLoad(); if ((k === "baptism" || k === "dedication") && !RC[k] && !RC.loading[k]) rcLoad(k); renderRecords(); } }, t))));
+    const tabs = REC_TABS.filter(([t]) => canRec(t));
+    if (tabs.length > 1) wrap.append(el("div", { class: "chips rec-tabs", role: "group", "aria-label": "Records" }, tabs.map(([k, t]) =>
+      el("button", { type: "button", class: "chip", "aria-pressed": String(R.tab === k), onclick: () => { R.tab = k; recTabLoad(k); renderRecords(); } }, t))));
+    if (R.tab === "ss") { ssView(wrap); return; }
     if (R.tab === "baptism") { wrap.append(el("p", { class: "lede" }, "The Baptism Records tab. Record new baptisms here; they're added to the spreadsheet.")); bapView(wrap); recLogFold(wrap); return; }
     if (R.tab === "dedication") { wrap.append(el("p", { class: "lede" }, "The Baby Dedication Records tab, by year. Add babies as they're born, then record the date when they're dedicated.")); dedView(wrap); recLogFold(wrap); return; }
     if (R.tab === "offices") {
@@ -2068,8 +2214,8 @@ function buWhenDate(text, sundayIso) {
   const MEET = ["agenda","todos","meeting","minutes","setup"];
   const TITLES = { home: "Home", docs: "Documents", calendar: "Calendar", services: "Special services", org: "Org chart", records: "Records", bulletin: "Bulletin", team: "Access" };
   let view = "agenda";
-  const manyPages = () => S.isAdmin || ["meetings", "docs", "cal", "services", "org", "records", "bulletin"].filter(p => p === "cal" ? canCal() : can(p)).length > 1;
-  function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("meetings") ? "agenda" : can("docs") ? "docs" : canCal() ? "calendar" : can("services") ? "services" : can("org") ? "org" : can("records") ? "records" : can("bulletin") ? "bulletin" : "agenda"; }
+  const manyPages = () => S.isAdmin || ["meetings", "docs", "cal", "services", "org", "records", "bulletin"].filter(p => p === "cal" ? canCal() : p === "records" ? canRecords() : can(p)).length > 1;
+  function defaultView() { return !S.signedIn ? "agenda" : manyPages() ? "home" : can("meetings") ? "agenda" : can("docs") ? "docs" : canCal() ? "calendar" : can("services") ? "services" : can("org") ? "org" : canRecords() ? "records" : can("bulletin") ? "bulletin" : "agenda"; }
   function allowed(v) {
     if (!S.signedIn || v === "home") return true;
     if (MEET.includes(v)) return can("meetings");
@@ -2080,7 +2226,7 @@ function buWhenDate(text, sundayIso) {
   function renderPageNav() {
     const nav = $("page-nav");
     nav.hidden = !S.signedIn || !manyPages();
-    const show = { home: true, meetings: can("meetings"), docs: can("docs"), calendar: canCal(), services: can("services"), org: can("org"), records: can("records"), bulletin: can("bulletin"), team: S.isAdmin };
+    const show = { home: true, meetings: can("meetings"), docs: can("docs"), calendar: canCal(), services: can("services"), org: can("org"), records: canRecords(), bulletin: can("bulletin"), team: S.isAdmin };
     const cur = MEET.includes(view) ? "meetings" : view;
     for (const k of Object.keys(show)) {
       const a = $("pg-" + k); a.hidden = !show[k];
@@ -2105,7 +2251,12 @@ function buWhenDate(text, sundayIso) {
     if (view === "calendar" && S.signedIn) calEnsure();
     if (view === "org" && S.signedIn) { orgEnsure(); renderOrg(); }
     if (view === "bulletin" && S.signedIn) buEnsure();
-    if (view === "records" && S.signedIn) { if (R.rows && !R.loading) recLoad(R.year); else recEnsure(); if (R.tab === "people" && !PD.loading) dirLoad(); if ((R.tab === "reorg" || R.tab === "offices") && !RG.loading) rgLoad(); if ((R.tab === "baptism" || R.tab === "dedication") && !RC.loading[R.tab]) rcLoad(R.tab); renderRecords(); }   // re-read each visit: meetings write here too
+    if (view === "records" && S.signedIn && canRecords()) {
+      if (!canRec(R.tab)) R.tab = REC_TABS.find(([t]) => canRec(t))[0];
+      if (canRec("sched")) { if (R.rows && !R.loading) recLoad(R.year); else recEnsure(); }
+      if (R.tab === "people" && !PD.loading) dirLoad(); if ((R.tab === "reorg" || R.tab === "offices") && !RG.loading) rgLoad(); if ((R.tab === "baptism" || R.tab === "dedication") && !RC.loading[R.tab]) rcLoad(R.tab); if (R.tab === "ss" && !SS.loading) ssLoad();
+      renderRecords();
+    }   // re-read each visit: meetings write here too
     document.body.classList.toggle("xwide", view === "org");
     renderFab();
   }
@@ -2422,7 +2573,7 @@ function buWhenDate(text, sundayIso) {
   // ---- Home: a wall board of what needs attention, built from what each person can open ----
   function homeEnsure() {
     if (can("calendar") && !C.events && !C.loading && !C.err) calLoad();
-    if (can("records")) recEnsure();
+    if (canRec("sched")) recEnsure();
     if (can("birthdays") && !C.bdays && !C.bLoading && !C.bErr) bdayLoad();
   }
   // The Sunday the bulletin is being made for (today if it's Sunday), and its birthday week (the 7 days before).
@@ -2487,7 +2638,7 @@ function buWhenDate(text, sundayIso) {
         el("div", null, el("button", {type:"button", class:"link", onclick:() => openEventSheet(null)}, "+ Add an event"))));
     }
 
-    if (can("records")) {
+    if (canRec("sched")) {
       const w = bulletinWeek(), r = R.rows && R.year === w.sun.slice(0, 4) ? R.rows.find(x => x.date === w.sun) : null;
       const pick = ["Moderator", "Message", "Prayer & Praise", "Offering", "Host Family"].map(n => [n, recCol(n)]).filter(([, i]) => i >= 0 && r && r.cells[i] && !r.strike[i]);
       cards.push(card(`Sunday, ${shortDate(w.sun)}`, "#records", "Schedule",
@@ -4232,7 +4383,7 @@ function buWhenDate(text, sundayIso) {
           S.meeting?.minutes === n ? el("span", {class:"tag", style:"margin-left:6px"}, "Minutes") : null,
           el("span", {class:"tag" + (m.leader === false ? " muted" : ""), style:"margin-left:6px" + (m.leader === false ? "" : ";background:var(--tile);color:var(--text)")}, m.leader === false ? "Staff" : "Leadership")),
         el("span", {class:"sub"}, S.isAdmin ? (m.email || "No email yet") : null, S.isAdmin ? state : null,
-          S.isAdmin ? el("span", null, m.leader === false ? [((m.pages || []).filter(p => p !== "meetings").map(p => PAGE_LABELS[p]).filter(Boolean).join(", ") || "No pages"),
+          S.isAdmin ? el("span", null, m.leader === false ? [((m.pages || []).filter(p => p !== "meetings").map(p => p === "records" ? "Records" : p.startsWith("rec-") ? "Records › " + ((REC_TABS.find(([t]) => "rec-" + t === p) || [])[1] || p) : PAGE_LABELS[p]).filter(Boolean).join(", ") || "No pages"),
             allGroups().filter(g => g.id !== "leadership" && roster(g.id).includes(n)).map(g => g.short || g.name).join(", ")].filter(Boolean).join(" · Meetings: ") : "Full access") : null));
       if (S.isAdmin) row.append(el("div", {class:"actions"},
         el("button", {type:"button", onclick:() => openInviteSheet(m)}, m.invitedAt || m.hasPin ? "New invite" : "Invite"),
@@ -4398,16 +4549,24 @@ function buWhenDate(text, sundayIso) {
       const self = m && m.id === S.myId;
       if (self) st.disabled = true;
       const pg = Object.keys(PAGE_LABELS).filter(k => k !== "meetings").map(k => [k, box("tm-page-" + k, m ? (m.pages || []).includes(k) : false)]);
+      // Records can be given whole, or tab by tab
+      const recAll = pg.find(([k]) => k === "records")[1];
+      const recSub = REC_TABS.map(([t, label]) => [t, label, box("tm-rec-" + t, m ? (m.pages || []).includes("rec-" + t) : false)]);
+      const recSync = () => recSub.forEach(([, , c]) => { c.disabled = recAll.checked; if (recAll.checked) c.checked = true; });
+      recAll.addEventListener("change", () => { if (!recAll.checked) recSub.forEach(([, , c]) => { c.checked = false; }); recSync(); });
+      setTimeout(recSync, 0);
       const pagesBox = el("fieldset", {style:"border:0;margin:0;padding:0 0 0 32px", hidden: ld.checked},
         el("legend", {style:"font-weight:700;color:var(--ink);margin-bottom:8px"}, "Pages they can open"),
-        el("div", {class:"checks"}, pg.map(([k, c]) => el("label", {for:c.id}, c, PAGE_LABELS[k]))),
+        el("div", {class:"checks"}, pg.map(([k, c]) => k !== "records" ? el("label", {for:c.id}, c, PAGE_LABELS[k]) : el("div", {style:"display:flex;flex-direction:column;gap:6px"},
+          el("label", {for:c.id}, c, "Records: all of it"),
+          el("div", {class:"checks", style:"padding-left:30px"}, el("span", {class:"count"}, "or just these parts:"), recSub.map(([t, label, sc]) => el("label", {for:sc.id}, sc, label)))))),
         el("p", {class:"count", style:"margin:8px 0 0"}, "Meetings: they see the meeting groups they're in. Add them to a group under Meetings › Setup."));
       const sync = () => { pagesBox.hidden = ld.checked; };
       ld.addEventListener("change", sync); st.addEventListener("change", sync);
       const err = el("div", {class:"err", role:"alert"});
       return form(async () => {
         try {
-          await teamCall(m ? "team-update" : "team-add", { id: m && m.id, name:n.value, email:e.value, leader:ld.checked, pages: pg.filter(([, c]) => c.checked).map(([k]) => k) });
+          await teamCall(m ? "team-update" : "team-add", { id: m && m.id, name:n.value, email:e.value, leader:ld.checked, pages: [...pg.filter(([, c]) => c.checked).map(([k]) => k), ...(recAll.checked ? [] : recSub.filter(([, , c]) => c.checked).map(([t]) => "rec-" + t))] });
           close(); toast(m ? "Saved" : `${n.value.trim()} added`);
         } catch (x) { err.textContent = writeError(x); }
       },
@@ -4720,7 +4879,8 @@ function buWhenDate(text, sundayIso) {
     const jobs = [];
     if (can("bulletin")) jobs.push(["bul-read", {}]);
     if (can("docs")) jobs.push(["docs-list", { folderId: "" }]);
-    if (can("records")) jobs.push(["sched-read", {}], ["dir-read", {}]);
+    if (canRec("sched")) jobs.push(["sched-read", {}]);
+    if (canRec("people")) jobs.push(["dir-read", {}]);
     if (can("calendar")) jobs.push(["cal-list", { from: todayISO(), to: addDays(todayISO(), 90) }]);
     if (can("birthdays")) jobs.push(["bday-list", {}]);
     for (const [a, d] of jobs) {

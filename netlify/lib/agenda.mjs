@@ -105,9 +105,13 @@ export const changeUsers = fn => change("users.json", initUsers, async d => { wi
 
 // Pages a person can open. Admins get every page; others get the ones ticked on the Team tab.
 // People added before pages existed were all leadership-team members, so they keep Meetings.
-export const PAGES = ["meetings", "docs", "calendar", "birthdays", "services", "org", "records", "bulletin"];
+// "records" = every Records tab; "rec-<tab>" = just that tab (for staff).
+export const REC_TABS = ["sched", "people", "offices", "reorg", "baptism", "dedication", "ss"];
+export const PAGES = ["meetings", "docs", "calendar", "birthdays", "services", "org", "records", "bulletin", ...REC_TABS.map(t => "rec-" + t)];
 export const pagesOf = u => u.admin ? PAGES.slice() : (Array.isArray(u.pages) ? u.pages.filter(p => PAGES.includes(p)) : ["meetings"]);
 export const can = (u, page) => pagesOf(u).includes(page);
+export const canRec = (u, tab) => can(u, "records") || can(u, "rec-" + tab);
+export const anyRec = u => can(u, "records") || REC_TABS.some(t => can(u, "rec-" + t));
 // On the leadership team (shows in attendance, roles and name dropdowns). Default yes for older entries.
 export const isLeader = u => u.leader !== false;
 export const leaderNames = users => users.filter(isLeader).map(u => u.name);
@@ -365,6 +369,21 @@ export const REORG_STAR = ["Trustee", "Trustees", "Usher", "Head Usher", "Greete
 export async function reorgData() { return (await getObj("reorg.json"))?.data || { rounds: {}, star: Object.fromEntries(REORG_STAR.map(o => [o, true])), intro: "" }; }
 export const changeReorg = fn => change("reorg.json", () => ({ rounds: {}, star: Object.fromEntries(REORG_STAR.map(o => [o, true])), intro: "" }), fn);
 // Bulletin page: what was sent each week. {sends: [{at, by, date, subscribers, printer, website}]}
+// Sunday School (Records): {overrides: {"<name>": "<class office>" | "none"}, extras, flow: "quarterly"|"yearly", yearStart: "MM-DD"}
+export async function ssData() { return { overrides: {}, extras: 2, flow: "quarterly", yearStart: "09-01", ...((await getObj("sunday-school.json"))?.data || {}) }; }
+export const changeSS = fn => change("sunday-school.json", () => ({ overrides: {}, extras: 2, flow: "quarterly", yearStart: "09-01" }), fn);
+// The age-based classes on Current Offices: an office whose name has "3-4" or "16+" (Men's/Ladies' adult classes have none).
+export function ssClasses(offices) {
+  const out = [];
+  for (const r of offices || []) {
+    const t = String(r.office || ""), m = /(\d{1,2})\s*[-–]\s*(\d{1,2})/.exec(t), plus = /(\d{1,2})\s*\+/.exec(t);
+    if (!m && !plus) continue;
+    let c = out.find(x => x.office === t);
+    if (!c) out.push(c = { office: t, min: m ? +m[1] : +plus[1], max: m ? +m[2] : null, teachers: [] });
+    for (const n of seatNames(r.occupant)) if (!c.teachers.includes(n)) c.teachers.push(n);
+  }
+  return out.sort((a, b) => a.min - b.min);
+}
 export async function bulletinData() { return (await getObj("bulletin.json"))?.data || { sends: [] }; }
 // Which parts of the bulletin go on the public website (Access page). Defaults = the church's
 // Oct 2026 decision: the order of service only, never the right side or the offering amount.

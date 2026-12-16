@@ -15,8 +15,8 @@ import { json, HttpError, text, readJsonFile, commit, toJson } from "../lib/shar
 import {
   readUsers, changeUsers, publicTeam, checkPinFormat, setPin, pinMatches, newInvite, findByInvite,
   sessionCookie, clearCookie, readSession, readState, changeState, scriptReady, callScript, sendEmail,
-  setDeployContext, PAGES, pagesOf, can, isLeader, leaderNames, firstWednesday, calToken,
-  gidOf, myGroups, groupName, migrateGroups, seedOrg, linkOrgSheet, orgSheet, setOrgDuties, logSchedule, scheduleLog, reorgData, changeReorg, bulletinData, changeBulletin, WEB_FIELDS, webFields, filterBulletin,
+  setDeployContext, PAGES, pagesOf, can, canRec, anyRec, isLeader, leaderNames, firstWednesday, calToken,
+  gidOf, myGroups, groupName, migrateGroups, seedOrg, linkOrgSheet, orgSheet, setOrgDuties, logSchedule, scheduleLog, reorgData, changeReorg, bulletinData, changeBulletin, ssData, changeSS, ssClasses, WEB_FIELDS, webFields, filterBulletin,
 } from "../lib/agenda.mjs";
 
 export const config = { path: "/api/agenda" };
@@ -138,6 +138,7 @@ export default async (req, context) => {
     // the shared data, with the one-time move to meeting groups done first
     const loadState = async () => { const st = await readState(); return st.docs["config/groups"] && st.docs["config/org"]?.sheetLinked ? st : (await changeState(s => { migrateGroups(s, users); seedOrg(s); linkOrgSheet(s); })).data; };
     const need = page => { if (!can(me, page)) throw new HttpError(403, "You don't have access to that page. Ask an admin to turn it on for you."); };
+    const needRec = (...tabs) => { if (!tabs.some(t => canRec(me, t))) throw new HttpError(403, "You don't have access to that part of Records. Ask an admin to turn it on for you."); };
     const script = async (payload) => {
       if (!scriptReady()) throw new HttpError(503, "The church Google connection isn't set up yet.");
       const r = await callScript(payload);
@@ -287,13 +288,13 @@ export default async (req, context) => {
         await changeState(s => { const d = s.docs["org/" + id]; if (d) { d.dutiesFrom = r.office; d.duties = []; } });
       return reply({ ok: true, duties: r.duties, office: r.office, sheet: r.sheet });
     }
-    if (action === "people-list") { if (!lead && !can(me, "records")) need("org"); return reply(await script({ kind: "people-list" })); }
+    if (action === "people-list") { if (!lead && !anyRec(me)) need("org"); return reply(await script({ kind: "people-list" })); }
 
     // ---------- Records: the Sunday schedule (the year tabs of Master Information Lists) ----------
     // Reads a year; writes only the cells someone changed (each change logged in sched-log.json).
     // ---------- Reorganization: positions due each June / December round ----------
     if (action.startsWith("reorg-")) {
-      need("records");
+      if (action === "reorg-read") needRec("offices", "reorg"); else if (action === "reorg-office-edit") needRec("offices"); else needRec("reorg");
       const round = /^\d{4}-(06|12)$/.test(String(body.round || "")) ? String(body.round) : "";
       if (action === "reorg-read") {
         const sheet = await orgSheet(!!body.refresh);
@@ -399,8 +400,8 @@ export default async (req, context) => {
 
     // Baptism Records / Baby Dedication Records tabs
     if (action === "recs-read" || action === "recs-save") {
-      need("records");
       const which = body.which === "dedication" ? "dedication" : "baptism";
+      needRec(which);
       if (action === "recs-read") return reply(await script({ kind: "recs-read", which }));
       const KEYS = which === "dedication" ? ["name", "parents", "born", "dedicated"] : ["date", "name", "member"];
       const t = v => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
@@ -530,9 +531,38 @@ export default async (req, context) => {
       return notes;
     }
 
+    // ---------- Records › Sunday School: children placed in the age-based classes by birthday ----------
+    // Reads Members & attendees (name, birthdate, family only) and the class offices on Current Offices
+    // (teachers). The app works out ages and classes; the server keeps hand placements and the settings.
+    if (action === "ss-read" || action === "ss-set") {
+      needRec("ss");
+      const t = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+      if (action === "ss-set") {
+        let what = "";
+        const { data } = await changeSS(d => {
+          d.overrides = d.overrides || {};
+          if (body.override) {
+            const name = t(body.override.name, 80), to = t(body.override.to, 120);
+            if (!name) throw new HttpError(400, "Pick the child.");
+            if (to) d.overrides[name] = to; else delete d.overrides[name];
+            what = `${name}: ${to === "none" ? "not in a class" : to || "back to the class for their age"}`;
+          }
+          if (body.extras != null) { const n = Math.round(Number(body.extras)); if (!(n >= 0 && n <= 50)) throw new HttpError(400, "Extra copies: 0 to 50."); d.extras = n; what = `extra copies per class: ${n}`; }
+          if (body.flow) { d.flow = body.flow === "yearly" ? "yearly" : "quarterly"; what = `book orders: ${d.flow}`; }
+          if (body.yearStart) { if (!/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(String(body.yearStart))) throw new HttpError(400, "Pick the month and day."); d.yearStart = String(body.yearStart); what = `yearly order date: ${d.yearStart}`; }
+        });
+        if (what) await logSchedule(me.name, "Sunday School", [{ dir: true, date: "", col: "Sunday School", before: "", after: what }]);
+        return reply({ ok: true, settings: data });
+      }
+      const [dir, sheet, settings] = await Promise.all([script({ kind: "dir-read" }), orgSheet(false), ssData()]);
+      let fam = 0, pos = 0;
+      const people = (dir.people || []).map(p => { const o = { name: String(p.name || "").trim(), birth: String(p.birth || "").trim(), fam, pos: pos++ }; if (p.end) { fam++; pos = 0; } return o; }).filter(p => p.name);
+      return reply({ ok: true, people, classes: ssClasses(sheet && sheet.offices), sheetError: sheet && !sheet.offices ? sheet.error || "Current Offices couldn't be read." : "", settings });
+    }
+
     // The people directory: the "Attendee/Member List" tab (families end at a thick border under the name).
     if (action === "dir-read" || action === "dir-save") {
-      need("records");
+      needRec("people");
       if (action === "dir-read") return reply(await script({ kind: "dir-read" }));
       const KEYS = ["joined", "name", "cell", "home", "email", "address", "birth", "anniv"];
       const t = v => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
@@ -577,7 +607,7 @@ export default async (req, context) => {
       return reply(r);
     }
     if (action.startsWith("sched-")) {
-      need("records");
+      needRec("sched");
       const year = /^\d{4}$/.test(String(body.year || "")) ? String(body.year) : "";
       if (action === "sched-read") return reply(await script({ kind: "sched-read", year }));
       if (action === "sched-log") return reply({ ok: true, entries: (await scheduleLog()).slice(0, 60) });
