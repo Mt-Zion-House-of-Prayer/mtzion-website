@@ -68,7 +68,8 @@ export function leadershipEvents(m, fromYm, months) {
     const mv = (e.repeat && (e.moves || {})[orig]) || {};
     const date = mv.date || orig, time = mv.time != null ? mv.time : (e.time || "");
     const endTime = time ? (mv.endTime || (mv.time ? "" : e.endTime) || addMin(time, 60)) : "";
-    out.push({ uid: e.repeat ? `le-${e.id}-${orig}` : `le-${e.id}`, title: e.title || "Leadership event", date, time, endTime, location: mv.location || e.location || "", notes: e.notes || "" });
+    const endDate = !e.repeat && e.endDate > date ? e.endDate : "";   // a retreat: runs to its last day
+    out.push({ uid: e.repeat ? `le-${e.id}-${orig}` : `le-${e.id}`, title: e.title || "Leadership event", date, endDate, time, endTime: endDate && time ? (e.endTime || time) : endTime, location: mv.location || e.location || "", notes: e.notes || "" });
   }
   return out.sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
 }
@@ -89,8 +90,8 @@ export function leadershipIcs(m, fromYm, months, host) {
     "END:VTIMEZONE"];
   for (const e of leadershipEvents(m, fromYm, months)) {
     L.push("BEGIN:VEVENT", `UID:${e.uid}@${host}`, `DTSTAMP:${now}`);
-    if (e.time) L.push(`DTSTART;TZID=America/New_York:${local(e.date, e.time)}`, `DTEND;TZID=America/New_York:${local(e.date, e.endTime || e.time)}`);
-    else L.push(`DTSTART;VALUE=DATE:${e.date.replace(/-/g, "")}`, `DTEND;VALUE=DATE:${nextDay(e.date)}`);
+    if (e.time) L.push(`DTSTART;TZID=America/New_York:${local(e.date, e.time)}`, `DTEND;TZID=America/New_York:${local(e.endDate || e.date, e.endTime || e.time)}`);
+    else L.push(`DTSTART;VALUE=DATE:${e.date.replace(/-/g, "")}`, `DTEND;VALUE=DATE:${nextDay(e.endDate || e.date)}`);
     L.push(`SUMMARY:${esc(e.title)}`);
     if (e.location) L.push(`LOCATION:${esc(e.location)}`);
     if (e.notes) L.push(`DESCRIPTION:${esc(e.notes)}`);

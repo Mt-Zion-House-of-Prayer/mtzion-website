@@ -3097,8 +3097,9 @@ function buWhenDate(text, sundayIso) {
       out.push({ kind: "extra", key: "x-" + x.id, extraId: x.id, title: x.title || gLabel(typeOf(x.type)), date: x.date, time: x.time || "19:00", location: x.location || "Church" });
     for (const e of (S.meeting && S.meeting.levents) || []) for (const orig of leventDates(e, ymAdd(start, -1) + "-01", last)) {
       const mv = (e.repeat && (e.moves || {})[orig]) || null, date = (mv && mv.date) || orig;
-      if (date < today) continue;
-      out.push({ kind: "event", key: "le-" + e.id + "-" + orig, ev: e, orig, title: e.title, date, time: mv && mv.time != null ? mv.time : (e.time || ""), location: (mv && mv.location) || e.location || "", repeats: repeatLabel(e),
+      const endDate = !e.repeat && e.endDate > date ? e.endDate : "";
+      if ((endDate || date) < today) continue;
+      out.push({ kind: "event", key: "le-" + e.id + "-" + orig, ev: e, orig, title: e.title, date, endDate, time: mv && mv.time != null ? mv.time : (e.time || ""), location: (mv && mv.location) || e.location || "", repeats: repeatLabel(e),
         skip: !!(e.repeat && (e.skips || []).includes(orig)), changed: !!mv });
     }
     return out.sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
@@ -3117,7 +3118,7 @@ function buWhenDate(text, sundayIso) {
       list.append(el("li", { class: "evt" + (o.skip ? " skipped" : "") },
         el("span", { class: "when" }, `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()}`, el("br"), el("span", { style: "font-weight:500;color:var(--muted)" }, o.time ? niceTime(o.time) : "All day")),
         el("span", { class: "ttl", style: o.skip ? "text-decoration:line-through;color:var(--muted)" : null }, o.title),
-        el("span", { class: "sub" }, [o.location, o.skip ? (o.kind === "event" ? "Skipped this time" : "Skipped this month") : null, o.changed ? (o.kind === "event" ? "Changed this time" : "Changed this month") : null, o.kind === "extra" ? "Meeting with an agenda" : null, o.repeats || null].filter(Boolean).join(" · ")),
+        el("span", { class: "sub" }, [o.endDate ? `Through ${shortDate(o.endDate)}${o.ev && o.ev.endTime ? ", " + niceTime(o.ev.endTime) : ""}` : null, o.location, o.skip ? (o.kind === "event" ? "Skipped this time" : "Skipped this month") : null, o.changed ? (o.kind === "event" ? "Changed this time" : "Changed this month") : null, o.kind === "extra" ? "Meeting with an agenda" : null, o.repeats || null].filter(Boolean).join(" · ")),
         el("div", { class: "actions" }, el("button", { type: "button", onclick: change }, o.kind === "event" ? "Edit" : "Change"))));
     }
     const m = S.meeting || {}, t = tueCfg();
@@ -3202,16 +3203,21 @@ function buWhenDate(text, sundayIso) {
       const notes = el("textarea", { id: "le-notes", rows: "3", maxlength: "1000" }); notes.value = e ? e.notes || "" : "";
       const repeat = el("select", { id: "le-repeat" });
       const until = el("input", { id: "le-until", type: "date", value: e ? e.until || "" : "" });
+      const last = el("input", { id: "le-last", type: "date", value: e && e.endDate && e.endDate !== e.date ? e.endDate : "" });
+      const lastBox = el("label", { for: "le-last" }, el("span", null, "Last day ", el("small", null, "(only if it runs more than one day, like a retreat)")), last);
+      const endLbl = el("span", null, "Ends (optional)");
       const untilBox = el("label", { for: "le-until" }, "Until (optional: leave blank to keep going)", until);
       const drawRepeat = () => {
         const cur = repeat.options.length ? repeat.value : (e ? e.repeat || "" : "");
         repeat.replaceChildren(...repeatChoices(date.value).map(([k, t]) => el("option", { value: k, selected: k === cur }, t)));
         untilBox.hidden = !repeat.value;
         until.min = date.value || "";
+        lastBox.hidden = !!repeat.value; last.min = date.value || "";
+        endLbl.textContent = !repeat.value && last.value && last.value > date.value ? "Ends on the last day (optional)" : "Ends (optional)";
       };
-      date.addEventListener("change", drawRepeat); repeat.addEventListener("change", drawRepeat);
+      date.addEventListener("change", drawRepeat); repeat.addEventListener("change", drawRepeat); last.addEventListener("change", drawRepeat);
       requestAnimationFrame(drawRepeat); drawRepeat();
-      const times = el("div", { class: "row2", hidden: allDay.checked }, el("label", { for: "le-time" }, "Starts", time), el("label", { for: "le-end" }, "Ends (optional)", end));
+      const times = el("div", { class: "row2", hidden: allDay.checked }, el("label", { for: "le-time" }, "Starts", time), el("label", { for: "le-end" }, endLbl, end));
       allDay.addEventListener("change", () => { times.hidden = allDay.checked; });
       const err = el("div", { class: "err", role: "alert" });
       const list = () => ((S.meeting && S.meeting.levents) || []).slice();
@@ -3219,7 +3225,10 @@ function buWhenDate(text, sundayIso) {
         if (!title.value.trim()) { err.textContent = "Give it a name."; return; }
         if (!date.value) { err.textContent = "Pick the date."; return; }
         if (repeat.value && until.value && until.value < date.value) { err.textContent = "The Until date is before the first date."; return; }
-        const x = { id: e ? e.id : newDocId(), title: title.value.trim(), date: date.value, time: allDay.checked ? "" : time.value, endTime: allDay.checked ? "" : end.value, location: loc.value.trim(), notes: notes.value.trim(),
+        const endDate = !repeat.value && last.value && last.value !== date.value ? last.value : "";
+        if (endDate && endDate < date.value) { err.textContent = "The last day is before the first day."; return; }
+        if (!allDay.checked && !endDate && end.value && time.value && end.value <= time.value) { err.textContent = "The end time is before the start time."; return; }
+        const x = { id: e ? e.id : newDocId(), title: title.value.trim(), date: date.value, time: allDay.checked ? "" : time.value, endTime: allDay.checked ? "" : end.value, endDate, location: loc.value.trim(), notes: notes.value.trim(),
           repeat: repeat.value, until: repeat.value ? until.value : "", skips: repeat.value && e && e.repeat === repeat.value && e.date === date.value ? (e.skips || []) : [],
           moves: repeat.value && e && e.repeat === repeat.value && e.date === date.value ? (e.moves || {}) : {} };
         const all = list().filter(y => y.id !== x.id); all.push(x);
@@ -3227,6 +3236,7 @@ function buWhenDate(text, sundayIso) {
       },
         el("label", { for: "le-title" }, "What", title),
         el("label", { for: "le-date" }, e && e.repeat ? "First date" : "Date", date),
+        lastBox,
         el("label", { for: "le-repeat" }, "Repeats", repeat),
         untilBox,
         e && e.repeat ? el("p", { class: "count", style: "margin:0" }, "Changes here apply to every date it repeats. Deleting removes them all.") : null,
