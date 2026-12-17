@@ -44,7 +44,7 @@
     <div class="wrap">
       <div class="oc-tools">
         <input id="oc-q" type="search" placeholder="Find a person or role" autocomplete="off" aria-label="Find a person or role">
-        <div class="oc-chips" id="oc-chips" role="group" aria-label="Show"></div>
+        
       </div>
       <div id="oc-body"><p class="oc-msg">Loading…</p></div>
     </div>
@@ -61,11 +61,35 @@
 .oc-chips button[aria-pressed="true"]{background:var(--heading);border-color:var(--heading);color:#fff}
 .oc-chips i{width:11px;height:11px;border-radius:50%;display:inline-block}
 .oc-top{display:flex;flex-direction:column;align-items:center;margin-top:26px}
-.oc-top .oc-card{width:min(360px,100%)}
-.oc-vline{width:2px;height:22px;background:#c9c4bb}
-.oc-branches{position:relative;border:2px solid #c9c4bb;border-radius:16px;padding:22px 18px 4px;columns:3 290px;column-gap:22px}
-.oc-branches > .tn{break-inside:avoid;margin-bottom:26px;display:inline-block;width:100%}
-.oc-branches::before{content:attr(data-label);position:absolute;top:-12px;left:50%;transform:translateX(-50%);background:#fff;padding:0 10px;font:700 12px/24px var(--font);letter-spacing:.1em;text-transform:uppercase;color:#8a8a8a;white-space:nowrap}
+.oc-top > .oc-card{width:min(340px,100%)}
+.oc-vline{width:2px;height:22px;background:#c9c4bb;margin:0 auto}
+.oc-rail{border-top:2px solid #c9c4bb;margin:0 auto;width:calc(100% - 180px)}
+.oc-leaders{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin-top:0;padding-top:16px;position:relative}
+.ld{all:unset;box-sizing:border-box;cursor:pointer;flex:1 1 150px;max-width:210px;background:#fff;border:1px solid var(--line);border-top:5px solid var(--oc-c);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:3px;line-height:1.3;
+  transition:transform .28s ease,opacity .28s ease,box-shadow .28s ease,flex-basis .28s ease,max-width .28s ease;position:relative}
+.ld::before{content:"";position:absolute;top:-18px;left:50%;height:16px;border-left:2px solid #c9c4bb}
+.ld:hover{box-shadow:0 4px 16px rgb(0 0 0 / .08)}
+.ld:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.ld .t{font:700 16px/1.25 var(--font);color:var(--heading)}
+.ld .p{font-size:15.5px;color:var(--heading)}
+.ld .p.open{color:#9a9a9a;font-style:italic}
+.ld .n{font-size:13.5px;color:#8a8a8a;margin-top:2px}
+.oc-leaders.has-on .ld:not(.on){transform:scale(.9);opacity:.55;flex-basis:120px;max-width:170px}
+.oc-leaders.has-on .ld:not(.on) .n{display:none}
+.ld.on{flex-basis:260px;max-width:300px;box-shadow:0 8px 26px rgb(0 0 0 / .13);border-color:var(--oc-c);transform:translateY(-2px)}
+.ld.on .n{color:var(--red);font-weight:600}
+.oc-panel{margin-top:20px;border:2px solid var(--oc-c);border-radius:16px;padding:18px 18px 4px;animation:ocIn .3s ease;background:#fff}
+.oc-panel > h2{font-size:clamp(1.3rem,2.4vw,1.6rem);margin:0 0 4px}
+.oc-panel > .sub{margin:0 0 14px;font-size:15.5px}
+.oc-panel .oc-lead-roles{margin:0 0 16px;font-size:15.5px}
+.oc-panel .oc-lead-roles ul{margin:6px 0 0;padding-left:20px}
+.oc-panel .oc-cols{columns:3 290px;column-gap:22px}
+.oc-panel .oc-cols > .tn{break-inside:avoid;margin-bottom:20px;display:inline-block;width:100%}
+.oc-hint{text-align:center;color:#8a8a8a;margin:18px 0 0;font-size:16px}
+.oc-allbtn{all:unset;cursor:pointer;color:var(--red);font-weight:600;font-size:15.5px;text-decoration:underline;text-underline-offset:3px}
+.oc-bar{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;margin-top:16px}
+@keyframes ocIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.ld,.oc-panel{transition:none;animation:none}}
 .tn{position:relative}
 .tk{margin-left:14px;padding-left:20px;position:relative}
 .tk > .tn{padding-top:12px}
@@ -93,17 +117,17 @@
 mark{background:#fbe7a6;color:inherit;border-radius:3px;padding:0 1px}
 .c-tan{--oc-c:#b5a374}.c-cream{--oc-c:#cdb272}.c-green{--oc-c:#7fae78}.c-pink{--oc-c:#d48c8c}.c-blue{--oc-c:#8eabd4}.c-gray{--oc-c:#aeaba4}
 i.c-tan,i.c-cream,i.c-green,i.c-pink,i.c-blue,i.c-gray{background:var(--oc-c)}
-@media (max-width:600px){.oc{padding-top:22px}.oc-branches{columns:1;padding:22px 10px 2px;border-radius:12px}.tk{margin-left:8px;padding-left:16px}.tk > .tn::before,.tk > .tn::after{left:-16px}.tk > .tn::after{width:16px}}
+@media (max-width:600px){.oc{padding-top:22px}.oc-rail{display:none}.ld::before{display:none}.ld{flex:1 1 40%;max-width:none}.oc-leaders.has-on .ld:not(.on){flex-basis:40%;max-width:none;transform:scale(.95)}.ld.on{flex-basis:100%;max-width:none}.oc-panel{padding:16px 10px 2px;border-radius:12px}.oc-panel .oc-cols{columns:1}.tk{margin-left:8px;padding-left:16px}.tk > .tn::before,.tk > .tn::after{left:-16px}.tk > .tn::after{width:16px}}
 </style>
 <script>
 /* The Org Chart as a readable page: leadership first, then each area (pastors, elder, deacon) with the
    offices that fall under it. Data: /api/org-chart (offices from the church's Current Offices sheet).
    The last copy is kept in this browser so the page shows right away, then refreshes. */
 (() => {
-  const body = document.getElementById("oc-body"), q = document.getElementById("oc-q"), chipBox = document.getElementById("oc-chips");
+  const body = document.getElementById("oc-body"), q = document.getElementById("oc-q");
   const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const AREAS = { cream: "Pastors", green: "Elder", pink: "Deacon" };
-  const st = { data: null, show: "all", q: "" };
+  const st = { data: null, q: "", sel: "", all: false };
   const KEY = "mz-org-chart";
 
   // text with the search term highlighted
@@ -121,18 +145,20 @@ i.c-tan,i.c-cream,i.c-green,i.c-pink,i.c-blue,i.c-gray{background:var(--oc-c)}
     const d = st.data; if (!d) return;
     const all = (d.offices || []).slice(), byId = Object.fromEntries(all.map(o => [o.id, o]));
     const ord = (a, b) => (a.order || 0) - (b.order || 0) || String(a.title).localeCompare(String(b.title));
+    const isLead = o => o.level === "lead";
     const kids = id => all.filter(o => (byId[o.parent] ? o.parent : "") === id && o.id !== id).sort(ord);
-    const areaOf = o => AREAS[o.color] ? o.color : "other";
     const seatsOf = o => {
       const ppl = o.people || [], terms = o.terms || [], labels = o.labels || [];
       const n = Math.max(ppl.length, labels.length, 1);
       return Array.from({ length: n }, (_, i) => ({ name: (ppl[i] || "").trim(), term: (terms[i] || "").trim(), label: (labels[i] || "").trim() }));
     };
+    const dutiesOf = o => (o.duties || []).filter(x => x && x.trim() && x.trim().toLowerCase() !== "blank");
     const term = st.q.trim().toLowerCase();
     const hit = o => !term || [o.title, ...(o.people || []), ...(o.labels || []), ...(o.duties || [])].some(x => String(x || "").toLowerCase().includes(term));
-    // keep an office if it matches, or something under it does (so the line up to it still shows)
-    const keepMemo = {};
-    const keep = o => keepMemo[o.id] ??= (hit(o) && (st.show === "all" || areaOf(o) === st.show)) || kids(o.id).some(keep);
+    const memo = {};
+    const keep = o => memo[o.id] ??= hit(o) || kids(o.id).filter(k => !isLead(k)).some(keep);
+    const below = o => kids(o.id).filter(k => !isLead(k));            // what a leader oversees (not other leaders)
+    const count = o => below(o).reduce((n, k) => n + 1 + count(k), 0);
 
     function card(o) {
       const c = mk("article", "oc-card c-" + (o.color || "tan") + (term && !hit(o) ? " dim" : ""));
@@ -146,7 +172,7 @@ i.c-tan,i.c-cream,i.c-green,i.c-pink,i.c-blue,i.c-gray{background:var(--oc-c)}
         ul.append(li);
       }
       c.append(ul);
-      const duties = (o.duties || []).filter(x => x && x.trim() && x.trim().toLowerCase() !== "blank");
+      const duties = dutiesOf(o);
       if (duties.length) {
         const det = mk("details"); if (term && duties.some(x => x.toLowerCase().includes(term))) det.open = true;
         det.append(mk("summary", null, duties.length === 1 ? "1 role" : `${duties.length} roles`));
@@ -156,47 +182,70 @@ i.c-tan,i.c-cream,i.c-green,i.c-pink,i.c-blue,i.c-gray{background:var(--oc-c)}
       if (o.level === "volunteer") c.append(mk("span", "oc-tag", "Volunteer"));
       return c;
     }
-    // an office and everything under it, with connector lines
     function node(o) {
       const n = mk("div", "tn"); n.append(card(o));
-      const ks = kids(o.id).filter(keep);
+      const ks = kids(o.id).filter(k => !isLead(k) && keep(k));
       if (ks.length) { const k = mk("div", "tk"); ks.forEach(x => k.append(node(x))); n.append(k); }
       return n;
     }
-    // the top of the chart: follow single offices down (Overseer, Lead Pastor) until it branches
-    const roots = kids("").filter(keep), out = [];
-    let level = roots;
-    const top = mk("div", "oc-top");
-    while (level.length === 1) {
-      const o = level[0], next = kids(o.id).filter(keep);
-      if (top.childNodes.length) top.append(mk("div", "oc-vline"));
-      top.append(card(o));
-      level = next;
-      if (level.length !== 1) break;
+    const who = o => (o.people || []).map(x => (x || "").trim()).filter(Boolean);
+    function panel(o) {
+      const p = mk("div", "oc-panel c-" + (o.color || "tan")); p.id = "oc-panel-" + o.id;
+      const h = mk("h2"); h.append(o.title + (who(o).length ? " · " + who(o).join(", ") : "")); p.append(h);
+      const ks = below(o).filter(keep);
+      p.append(mk("p", "sub", ks.length ? `Everyone who serves under the ${o.title.toLowerCase()}.` : `No positions under the ${o.title.toLowerCase()} yet.`));
+      const subLeads = kids(o.id).filter(isLead);
+      if (subLeads.length) {
+        const names = [...new Set(subLeads.map(x => x.title))].map(t => { const n = subLeads.filter(x => x.title === t).length; return n > 1 ? t + "s" : t; });
+        p.append(mk("p", "sub", `The ${names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0]} also serve under the ${o.title.toLowerCase()}. Tap them above to see their areas.`));
+      }
+      const duties = dutiesOf(o);
+      if (duties.length) { const r = mk("div", "oc-lead-roles"); r.append(mk("b", null, `The ${o.title.toLowerCase()}'s roles:`)); const ul = mk("ul"); duties.forEach(x => { const li = mk("li"); li.append(hi(x)); ul.append(li); }); r.append(ul); p.append(r); }
+      if (ks.length) { const cols = mk("div", "oc-cols"); ks.forEach(k => cols.append(node(k))); p.append(cols); }
+      return p;
     }
-    if (top.childNodes.length) out.push(top);
-    if (level.length) {
-      const parent = top.lastChild && top.lastChild.querySelector ? top.lastChild.querySelector("h3") : null;
-      if (top.childNodes.length) top.append(mk("div", "oc-vline"));
-      const br = mk("div", "oc-branches");
-      br.dataset.label = parent ? "Under the " + parent.textContent : "";
-      level.forEach(o => br.append(node(o)));
-      out.push(br);
-    }
-    body.replaceChildren(...(out.length ? out : [mk("p", "oc-msg", term ? `No one or no role matches “${st.q.trim()}”.` : "Nothing to show.")]));
-  }
 
-  function chips() {
-    const used = new Set((st.data.offices || []).map(o => o.color));
-    const opts = [["all", "Everyone", ""], ...Object.entries(AREAS).filter(([c]) => used.has(c)).map(([c, n]) => [c, n, c])];
-    chipBox.replaceChildren(...opts.map(([k, t, c]) => {
-      const b = mk("button"); b.type = "button"; b.setAttribute("aria-pressed", String(st.show === k));
-      if (c) b.append(mk("i", "c-" + c)); b.append(t);
-      b.addEventListener("click", () => { st.show = k; chips(); render(); });
-      return b;
-    }));
+    const out = [];
+    // Overseer (and anything above the leadership team)
+    const top = mk("div", "oc-top");
+    all.filter(o => o.level === "acc").sort(ord).forEach((o, i) => { if (i) top.append(mk("div", "oc-vline")); top.append(card(o)); });
+    const leaders = all.filter(isLead).sort(ord);
+    if (top.childNodes.length && leaders.length) top.append(mk("div", "oc-vline"));
+    if (top.childNodes.length) out.push(top);
+    if (leaders.length) {
+      const visible = term ? leaders.filter(o => hit(o) || below(o).some(keep)) : leaders;
+      const openIds = term ? visible.map(o => o.id) : st.all ? leaders.map(o => o.id) : st.sel ? [st.sel] : [];
+      if (visible.length > 1) out.push(mk("div", "oc-rail"));
+      const row = mk("div", "oc-leaders" + (openIds.length === 1 ? " has-on" : ""));
+      row.setAttribute("role", "tablist"); row.setAttribute("aria-label", "Leadership");
+      for (const o of visible) {
+        const on = openIds.includes(o.id);
+        const b = mk("button", "ld c-" + (o.color || "tan") + (on && openIds.length === 1 ? " on" : ""));
+        b.type = "button"; b.setAttribute("aria-expanded", String(on)); b.setAttribute("aria-controls", "oc-panel-" + o.id);
+        const t = mk("span", "t"); t.append(hi(o.title)); b.append(t);
+        const ppl = who(o);
+        if (ppl.length) ppl.forEach(n => { const x = mk("span", "p"); x.append(hi(n)); b.append(x); }); else b.append(mk("span", "p open", "Open"));
+        const c = count(o);
+        b.append(mk("span", "n", on && openIds.length === 1 ? "Showing below ▾" : c ? `${c} ${c === 1 ? "position" : "positions"} under ›` : "See roles ›"));
+        b.addEventListener("click", () => { if (st.q) { st.q = ""; q.value = ""; } st.all = false; st.sel = st.sel === o.id ? "" : o.id; history.replaceState(null, "", st.sel ? "#" + st.sel : location.pathname); render(); if (st.sel) setTimeout(() => { const pn = document.getElementById("oc-panel-" + o.id); if (pn && pn.getBoundingClientRect().top > innerHeight - 120) pn.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60); });
+        row.append(b);
+      }
+      out.push(row);
+      const bar = mk("div", "oc-bar");
+      if (!term) {
+        if (!openIds.length) bar.append(mk("span", "oc-hint", "Tap a leader to see who serves under them."));
+        const ab = mk("button", "oc-allbtn", st.all ? "Close all" : "Show everything");
+        ab.type = "button"; ab.addEventListener("click", () => { st.all = !st.all; st.sel = ""; history.replaceState(null, "", location.pathname); render(); });
+        bar.append(ab);
+      }
+      out.push(bar);
+      for (const id of openIds) out.push(panel(byId[id]));
+    }
+    if (!out.length || (term && !out.some(x => x.classList && (x.classList.contains("oc-panel"))) && !all.some(o => o.level === "acc" && hit(o))))
+      out.push(mk("p", "oc-msg", term ? `No one or no role matches “${st.q.trim()}”.` : "Nothing to show."));
+    body.replaceChildren(...out);
   }
-  const apply = (d) => { st.data = d; chips(); render(); };
+  const apply = (d) => { st.data = d; const h = location.hash.slice(1); if (h && (d.offices || []).some(o => o.id === h && o.level === "lead")) st.sel = h; render(); };
   q.addEventListener("input", () => { st.q = q.value; render(); });
 
   let shown = false;
