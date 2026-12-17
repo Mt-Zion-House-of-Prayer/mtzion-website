@@ -60,12 +60,20 @@
 .oc-chips button{font:600 15px/1 var(--font);padding:9px 15px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--nav);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
 .oc-chips button[aria-pressed="true"]{background:var(--heading);border-color:var(--heading);color:#fff}
 .oc-chips i{width:11px;height:11px;border-radius:50%;display:inline-block}
-.oc-sec{margin-top:40px}
-.oc-sec > h2{display:flex;align-items:center;gap:12px;margin:0 0 4px}
-.oc-sec > h2 i{width:14px;height:14px;border-radius:50%;flex:none}
-.oc-sec > p{margin:0 0 16px;color:var(--text);font-size:16px}
-.oc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;align-items:start}
-.oc-card{background:#fff;border:1px solid var(--line);border-left:5px solid var(--oc-c,#b5a374);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;line-height:1.35}
+.oc-top{display:flex;flex-direction:column;align-items:center;margin-top:26px}
+.oc-top .oc-card{width:min(360px,100%)}
+.oc-vline{width:2px;height:22px;background:#c9c4bb}
+.oc-branches{position:relative;border:2px solid #c9c4bb;border-radius:16px;padding:22px 18px 4px;columns:3 290px;column-gap:22px}
+.oc-branches > .tn{break-inside:avoid;margin-bottom:26px;display:inline-block;width:100%}
+.oc-branches::before{content:attr(data-label);position:absolute;top:-12px;left:50%;transform:translateX(-50%);background:#fff;padding:0 10px;font:700 12px/24px var(--font);letter-spacing:.1em;text-transform:uppercase;color:#8a8a8a;white-space:nowrap}
+.tn{position:relative}
+.tk{margin-left:14px;padding-left:20px;position:relative}
+.tk > .tn{padding-top:12px}
+.tk > .tn::before{content:"";position:absolute;left:-20px;top:0;bottom:0;border-left:2px solid #c9c4bb}
+.tk > .tn:last-child::before{bottom:auto;height:36px}
+.tk > .tn::after{content:"";position:absolute;left:-20px;top:36px;width:20px;border-top:2px solid #c9c4bb}
+.oc-card.dim{opacity:.45}
+.oc-card{background:#fff;border:1px solid var(--line);border-left:5px solid var(--oc-c,#b5a374);border-radius:10px;padding:12px 15px;position:relative;z-index:1;display:flex;flex-direction:column;gap:6px;line-height:1.35}
 .oc-card h3{font:700 18px/1.25 var(--font);color:var(--heading);margin:0}
 .oc-under{font-size:13.5px;color:#8a8a8a;margin-top:-2px}
 .oc-people{list-style:none;margin:2px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
@@ -85,7 +93,7 @@
 mark{background:#fbe7a6;color:inherit;border-radius:3px;padding:0 1px}
 .c-tan{--oc-c:#b5a374}.c-cream{--oc-c:#cdb272}.c-green{--oc-c:#7fae78}.c-pink{--oc-c:#d48c8c}.c-blue{--oc-c:#8eabd4}.c-gray{--oc-c:#aeaba4}
 i.c-tan,i.c-cream,i.c-green,i.c-pink,i.c-blue,i.c-gray{background:var(--oc-c)}
-@media (max-width:600px){.oc{padding-top:22px}.oc-grid{grid-template-columns:1fr}.oc-sec{margin-top:30px}}
+@media (max-width:600px){.oc{padding-top:22px}.oc-branches{columns:1;padding:22px 10px 2px;border-radius:12px}.tk{margin-left:8px;padding-left:16px}.tk > .tn::before,.tk > .tn::after{left:-16px}.tk > .tn::after{width:16px}}
 </style>
 <script>
 /* The Org Chart as a readable page: leadership first, then each area (pastors, elder, deacon) with the
@@ -111,12 +119,9 @@ i.c-tan,i.c-cream,i.c-green,i.c-pink,i.c-blue,i.c-gray{background:var(--oc-c)}
 
   function render() {
     const d = st.data; if (!d) return;
-    const all = d.offices || [], byId = Object.fromEntries(all.map(o => [o.id, o]));
-    const lvl = Object.fromEntries((d.levels || []).map((l, i) => [l.id, i]));
-    const ord = (a, b) => (a.order || 0) - (b.order || 0);
-    const isLead = o => o.level === "acc" || o.level === "lead";
-    // the leadership office each other office falls under, and its area (by color)
-    const head = o => { let p = byId[o.parent], n = 0; while (p && !isLead(p) && n++ < 20) p = byId[p.parent]; return p; };
+    const all = (d.offices || []).slice(), byId = Object.fromEntries(all.map(o => [o.id, o]));
+    const ord = (a, b) => (a.order || 0) - (b.order || 0) || String(a.title).localeCompare(String(b.title));
+    const kids = id => all.filter(o => (byId[o.parent] ? o.parent : "") === id && o.id !== id).sort(ord);
     const areaOf = o => AREAS[o.color] ? o.color : "other";
     const seatsOf = o => {
       const ppl = o.people || [], terms = o.terms || [], labels = o.labels || [];
@@ -124,17 +129,14 @@ i.c-tan,i.c-cream,i.c-green,i.c-pink,i.c-blue,i.c-gray{background:var(--oc-c)}
       return Array.from({ length: n }, (_, i) => ({ name: (ppl[i] || "").trim(), term: (terms[i] || "").trim(), label: (labels[i] || "").trim() }));
     };
     const term = st.q.trim().toLowerCase();
-    const matches = o => !term || [o.title, ...(o.people || []), ...(o.labels || []), ...(o.duties || [])].some(x => String(x || "").toLowerCase().includes(term));
-    const inShow = o => st.show === "all" || areaOf(o) === st.show;
+    const hit = o => !term || [o.title, ...(o.people || []), ...(o.labels || []), ...(o.duties || [])].some(x => String(x || "").toLowerCase().includes(term));
+    // keep an office if it matches, or something under it does (so the line up to it still shows)
+    const keepMemo = {};
+    const keep = o => keepMemo[o.id] ??= (hit(o) && (st.show === "all" || areaOf(o) === st.show)) || kids(o.id).some(keep);
 
     function card(o) {
-      const c = mk("article", "oc-card c-" + (o.color || "tan"));
+      const c = mk("article", "oc-card c-" + (o.color || "tan") + (term && !hit(o) ? " dim" : ""));
       const h = mk("h3"); h.append(hi(o.title)); c.append(h);
-      const p = byId[o.parent];
-      if (p && !isLead(o)) {
-        const who = (p.people || []).filter(x => x && x.trim());
-        c.append(mk("div", "oc-under", `Under the ${p.title}${who.length === 1 && isLead(p) ? " (" + who[0] + ")" : ""}`));
-      }
       const ul = mk("ul", "oc-people");
       for (const s of seatsOf(o)) {
         const li = mk("li");
@@ -154,37 +156,34 @@ i.c-tan,i.c-cream,i.c-green,i.c-pink,i.c-blue,i.c-gray{background:var(--oc-c)}
       if (o.level === "volunteer") c.append(mk("span", "oc-tag", "Volunteer"));
       return c;
     }
-    function section(title, color, blurb, list) {
-      list = list.filter(o => matches(o));
-      if (!list.length) return null;
-      const sec = mk("div", "oc-sec"), h = mk("h2");
-      if (color) h.append(mk("i", "c-" + color));
-      h.append(title); sec.append(h);
-      if (blurb) sec.append(mk("p", null, blurb));
-      const g = mk("div", "oc-grid"); list.forEach(o => g.append(card(o))); sec.append(g);
-      return sec;
+    // an office and everything under it, with connector lines
+    function node(o) {
+      const n = mk("div", "tn"); n.append(card(o));
+      const ks = kids(o.id).filter(keep);
+      if (ks.length) { const k = mk("div", "tk"); ks.forEach(x => k.append(node(x))); n.append(k); }
+      return n;
     }
-    // an area's offices in tree order (a sub-office right after the one it's under)
-    function treeOrder(roots) {
-      const out = [], seen = new Set();
-      const walk = (o) => { if (seen.has(o.id)) return; seen.add(o.id); out.push(o); all.filter(x => x.parent === o.id && !isLead(x)).sort(ord).forEach(walk); };
-      roots.sort(ord).forEach(walk);
-      return out;
+    // the top of the chart: follow single offices down (Overseer, Lead Pastor) until it branches
+    const roots = kids("").filter(keep), out = [];
+    let level = roots;
+    const top = mk("div", "oc-top");
+    while (level.length === 1) {
+      const o = level[0], next = kids(o.id).filter(keep);
+      if (top.childNodes.length) top.append(mk("div", "oc-vline"));
+      top.append(card(o));
+      level = next;
+      if (level.length !== 1) break;
     }
-    const secs = [];
-    const leaders = all.filter(isLead).sort((a, b) => (lvl[a.level] - lvl[b.level]) || ord(a, b));
-    secs.push(section("Leadership", "", "The pastors, elder and deacon, who lead the church together.", leaders.filter(inShow)));
-    for (const [color, name] of Object.entries(AREAS)) {
-      if (st.show !== "all" && st.show !== color) continue;
-      const roots = all.filter(o => !isLead(o) && (byId[o.parent] && isLead(byId[o.parent])) && areaOf(o) === color);
-      const heads = leaders.filter(o => o.color === color).flatMap(o => (o.people || []).filter(x => x && x.trim()));
-      const blurb = { cream: "Ministries the pastors oversee.", green: "Positions the elder oversees" + (heads.length ? ` (${heads.join(", ")}).` : "."), pink: "Positions the deacon oversees" + (heads.length ? ` (${heads.join(", ")}).` : ".") }[color];
-      secs.push(section(name === "Pastors" ? "With the pastors" : `With the ${name.toLowerCase()}`, color, blurb, treeOrder(roots)));
+    if (top.childNodes.length) out.push(top);
+    if (level.length) {
+      const parent = top.lastChild && top.lastChild.querySelector ? top.lastChild.querySelector("h3") : null;
+      if (top.childNodes.length) top.append(mk("div", "oc-vline"));
+      const br = mk("div", "oc-branches");
+      br.dataset.label = parent ? "Under the " + parent.textContent : "";
+      level.forEach(o => br.append(node(o)));
+      out.push(br);
     }
-    const others = all.filter(o => !isLead(o) && areaOf(o) === "other");
-    if (st.show === "all") secs.push(section("Other positions", "", "", treeOrder(others.filter(o => !others.some(x => x.id === o.parent)))));
-    const shown = secs.filter(Boolean);
-    body.replaceChildren(...(shown.length ? shown : [mk("p", "oc-msg", term ? `No one or no role matches “${st.q.trim()}”.` : "Nothing to show.")]));
+    body.replaceChildren(...(out.length ? out : [mk("p", "oc-msg", term ? `No one or no role matches “${st.q.trim()}”.` : "Nothing to show.")]));
   }
 
   function chips() {
