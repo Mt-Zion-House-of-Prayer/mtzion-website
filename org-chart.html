@@ -147,7 +147,7 @@ i.c-tan,i.c-cream,i.c-green,i.c-pink,i.c-blue,i.c-gray{background:var(--oc-c)}
       const duties = (o.duties || []).filter(x => x && x.trim() && x.trim().toLowerCase() !== "blank");
       if (duties.length) {
         const det = mk("details"); if (term && duties.some(x => x.toLowerCase().includes(term))) det.open = true;
-        det.append(mk("summary", null, duties.length === 1 ? "1 duty" : `${duties.length} duties`));
+        det.append(mk("summary", null, duties.length === 1 ? "1 role" : `${duties.length} roles`));
         const dl = mk("ul"); duties.forEach(x => { const li = mk("li"); li.append(hi(x)); dl.append(li); }); det.append(dl);
         c.append(det);
       }
