@@ -4416,6 +4416,12 @@ function buWhenDate(text, sundayIso) {
     return box;
   }
   const AX = { q: "", show: "all" };
+  // A person's meeting roles, group by group (they can chair one meeting and not another).
+  function meetingRoles(n) {
+    const gs = [LEAD, ...allGroups().filter(g => g.id !== "leadership")].map(g => gInfo(g.id));
+    const chair = gs.filter(g => g.chairman === n).map(g => g.short || g.name), mins = gs.filter(g => g.minutes === n).map(g => g.short || g.name);
+    return [chair.length ? `Chairman: ${chair.join(", ")}` : "", mins.length ? `Minutes: ${mins.join(", ")}` : ""].filter(Boolean).join(" · ");
+  }
   function renderTeam() {
     const box = $("view-team"); box.replaceChildren();
     const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
@@ -4441,10 +4447,9 @@ function buWhenDate(text, sundayIso) {
     if (team.length && !shown.length) wrap.append(el("div", { class: "empty" }, "No one matches."));
     if (shown.length) wrap.append(el("ul", { class: "tm-list card" }, shown.map((m) => {
       const n = m.name, st = stateOf(m);
-      const tags = [S.meeting?.chairman === n ? "Chairman" : null, S.meeting?.minutes === n ? "Minutes" : null].filter(Boolean);
       const inner = [el("span", { class: "avatar", "aria-hidden": "true" }, initials(n)),
         el("span", { class: "tm-main" },
-          el("span", { class: "tm-name" }, n, el("span", { class: "tag" + (m.leader === false ? " muted" : ""), style: m.leader === false ? "" : "background:var(--tile);color:var(--text)" }, m.leader === false ? "Staff" : "Leadership"), tags.map(t => el("span", { class: "tag" }, t))),
+          el("span", { class: "tm-name" }, n, el("span", { class: "tag" + (m.leader === false ? " muted" : ""), style: m.leader === false ? "" : "background:var(--tile);color:var(--text)" }, m.leader === false ? "Staff" : "Leadership")),
           S.isAdmin ? el("span", { class: "tm-sub" }, accessText(m)) : null),
         S.isAdmin ? el("span", { class: "state " + (st === "ok" ? "ok" : st === "sent" ? "sent" : "") }, st === "ok" ? "Signed up" : st === "sent" ? `Invited ${msDate(m.invitedAt)}` : "Not invited") : null];
       return el("li", null, S.isAdmin ? el("button", { type: "button", class: "tm-row", onclick: () => openMemberSheet(m) }, ...inner) : el("div", { class: "tm-row" }, ...inner));
@@ -4630,6 +4635,7 @@ function buWhenDate(text, sundayIso) {
       },
         el("label", {for:"tm-name"}, "Name", n, dl, m ? null : el("span", {class:"count", style:"font-weight:400"}, "Start typing to pick from Members & attendees; their email fills in.")),
         el("label", {for:"tm-email"}, el("span", null, "Email ", el("small", null, "(for invites and to-do reminders; only admins see it)")), e),
+        m && meetingRoles(m.name) ? el("p", {class:"count", style:"margin:0"}, "Meetings: ", meetingRoles(m.name), ". Change these under Meetings › Setup for each group.") : null,
         el("fieldset", {style:"border:0;margin:0;padding:0"},
           el("legend", {style:"font-weight:700;color:var(--ink);margin-bottom:8px"}, "Access"),
           el("div", {class:"checks"},
