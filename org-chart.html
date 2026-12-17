@@ -37,7 +37,7 @@
 
 <main>
   <section class="hero small">
-    <div class="wrap"><h1>Org Chart</h1><p>How Mt Zion is organized, and who serves where.</p></div>
+    <div class="wrap"><h1>Org Chart</h1><p>Who serves where, and who to go to with questions.</p></div>
   </section>
 
   <section class="oc">
@@ -193,11 +193,12 @@ i.c-tan,i.c-cream,i.c-green,i.c-pink,i.c-blue,i.c-gray{background:var(--oc-c)}
       const p = mk("div", "oc-panel c-" + (o.color || "tan")); p.id = "oc-panel-" + o.id;
       const h = mk("h2"); h.append(o.title + (who(o).length ? " · " + who(o).join(", ") : "")); p.append(h);
       const ks = below(o).filter(keep);
-      p.append(mk("p", "sub", ks.length ? `Everyone who serves under the ${o.title.toLowerCase()}.` : `No positions under the ${o.title.toLowerCase()} yet.`));
+      const contact = who(o).length ? `${who(o).join(" or ")} (${o.title.toLowerCase()})` : `the ${o.title.toLowerCase()}`;
+      p.append(mk("p", "sub", ks.length ? `The positions the ${o.title.toLowerCase()} looks after. If you hold one of these, ${contact} is who to go to with questions.` : `The ${o.title.toLowerCase()} doesn't look after any positions yet.`));
       const subLeads = kids(o.id).filter(isLead);
       if (subLeads.length) {
         const names = [...new Set(subLeads.map(x => x.title))].map(t => { const n = subLeads.filter(x => x.title === t).length; return n > 1 ? t + "s" : t; });
-        p.append(mk("p", "sub", `The ${names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0]} also serve under the ${o.title.toLowerCase()}. Tap them above to see their areas.`));
+        p.append(mk("p", "sub", `The ${names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0]} work alongside the ${o.title.toLowerCase()}. Tap a name above to see the positions they look after.`));
       }
       const duties = dutiesOf(o);
       if (duties.length) { const r = mk("div", "oc-lead-roles"); r.append(mk("b", null, `The ${o.title.toLowerCase()}'s roles:`)); const ul = mk("ul"); duties.forEach(x => { const li = mk("li"); li.append(hi(x)); ul.append(li); }); r.append(ul); p.append(r); }
@@ -226,14 +227,14 @@ i.c-tan,i.c-cream,i.c-green,i.c-pink,i.c-blue,i.c-gray{background:var(--oc-c)}
         const ppl = who(o);
         if (ppl.length) ppl.forEach(n => { const x = mk("span", "p"); x.append(hi(n)); b.append(x); }); else b.append(mk("span", "p open", "Open"));
         const c = count(o);
-        b.append(mk("span", "n", on && openIds.length === 1 ? "Showing below ▾" : c ? `${c} ${c === 1 ? "position" : "positions"} under ›` : "See roles ›"));
+        b.append(mk("span", "n", on && openIds.length === 1 ? "Showing below ▾" : c ? `Looks after ${c} ${c === 1 ? "position" : "positions"} ›` : "See roles ›"));
         b.addEventListener("click", () => { if (st.q) { st.q = ""; q.value = ""; } st.all = false; st.sel = st.sel === o.id ? "" : o.id; history.replaceState(null, "", st.sel ? "#" + st.sel : location.pathname); render(); if (st.sel) setTimeout(() => { const pn = document.getElementById("oc-panel-" + o.id); if (pn && pn.getBoundingClientRect().top > innerHeight - 120) pn.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60); });
         row.append(b);
       }
       out.push(row);
       const bar = mk("div", "oc-bar");
       if (!term) {
-        if (!openIds.length) bar.append(mk("span", "oc-hint", "Tap a leader to see who serves under them."));
+        if (!openIds.length) bar.append(mk("span", "oc-hint", "Tap a name to see the positions that leader looks after, and who to go to with questions."));
         const ab = mk("button", "oc-allbtn", st.all ? "Close all" : "Show everything");
         ab.type = "button"; ab.addEventListener("click", () => { st.all = !st.all; st.sel = ""; history.replaceState(null, "", location.pathname); render(); });
         bar.append(ab);
