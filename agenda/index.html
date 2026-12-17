@@ -1346,7 +1346,7 @@ function buWhenDate(text, sundayIso) {
     { key: "today", short: "Today", title: "Today's service", src: "Filled in from the Sunday schedule (Records › Sunday schedule). A name changed here is changed in the Sunday schedule too." },
     { key: "next", short: "Next Sunday", title: "Next Sunday", src: "Also from the Sunday schedule, and changes here go into it too." },
     { key: "offering", short: "Offering", title: "Last Sunday's offering", src: "Filled in Saturday morning from the Offering and Attendance Record form. If it's blank, the form wasn't filled in yet: type the amount. Printed only; on the website only if it's ticked on the Access page." },
-    { key: "dates", short: "Dates", title: "Dates to Remember", src: "Special services planned on the Services page are added here automatically. Every Saturday, dates that have passed are taken off; the rest stay until their day. New ones go at the bottom, looking like the one above them." },
+    { key: "dates", short: "Dates", title: "Dates to Remember", src: "Special services, and calendar events set to go in Dates to Remember (bulletin), are added here automatically. Every Saturday, dates that have passed are taken off; the rest stay until their day. New ones go at the bottom, looking like the one above them." },
     { key: "announce", short: "Announcements", title: "Announcements", src: "Not in the schedule: type them in." },
     { key: "birthdays", short: "Birthdays", title: "Birthdays & anniversaries", src: "Filled in from the birthdays calendar on Saturday morning. Printed only, never on the website." },
     { key: "preview", short: "Preview", title: "Look at the bulletin" },
@@ -2486,7 +2486,7 @@ function buWhenDate(text, sundayIso) {
     head.append(el("div", { class: "svc-row" },
       field("Where", "svc-loc", svcChoice("svc-loc", PLACES, s.location, v => save({ location: v }), "Choose a place")),
       field("Moderator", "svc-mod", svcChoice("svc-mod", svcPeople(), s.moderator, v => save({ moderator: v }), "Choose who"))));
-    head.append(field("Dates to Remember", "svc-remember", (() => {
+    head.append(field("Dates to Remember (bulletin)", "svc-remember", (() => {
       const sel = el("select", { id: "svc-remember" }, [["", "6 weeks before (usual)"], ["never", "Don't add it"], ...REMEMBER_OPTS.slice(1)].map(([k, t]) => el("option", { value: k, selected: k === (s.remember || "") }, t)));
       sel.addEventListener("change", () => save({ remember: sel.value }));
       return sel;
@@ -2904,7 +2904,7 @@ function buWhenDate(text, sundayIso) {
         el("span", {class:"ttl"}, e.title),
         el("span", {class:"sub"}, [multi ? `Through ${shortDate(e.endDate)}${!e.allDay && e.endTime ? ", " + niceTime(e.endTime) : ""}` : null, !multi && !e.allDay && e.endTime ? `Until ${niceTime(e.endTime)}` : null, e.location, e.recurring ? "Repeats" : null, rememberLabel(e.remember) || null].filter(Boolean).join(" · ")),
         el("div", {class:"actions"}, e.recurring ? gcalLink(e.link && /^https:\/\/calendar\.google\.com\//.test(e.link) ? (e.link.includes("authuser=") ? e.link : e.link + (e.link.includes("?") ? "&" : "?") + "authuser=mtzhop@gmail.com") : GCAL, "Edit in Google Calendar ↗") : el("button", {type:"button", onclick:() => openEventSheet(e)}, "Edit"),
-          e.recurring ? el("button", {type:"button", onclick:() => openRememberSheet(e)}, "Bulletin") : null)));
+          e.recurring ? el("button", {type:"button", onclick:() => openRememberSheet(e)}, "Dates to Remember") : null)));
     }
     if (C.events.length || C.to) wrap.append(el("button", {type:"button", class:"link", style:"align-self:flex-start", disabled:C.loading,
       onclick:() => { C.to = addDays(C.to, 90); calLoad(); }}, C.loading ? "Loading…" : "Show the next 3 months"));
@@ -2915,11 +2915,11 @@ function buWhenDate(text, sundayIso) {
   // script reads it each week and takes the entry off once the date has passed).
   const REMEMBER_OPTS = [["", "Don't add it"], ["now", "Right away"], ["week", "The week of"], ["1w", "1 week before"], ["2w", "2 weeks before"], ["3w", "3 weeks before"],
     ["1m", "1 month before"], ["2m", "2 months before"], ["3m", "3 months before"], ["4m", "4 months before"], ["6m", "6 months before"]];
-  const rememberLabel = (v) => v ? "Bulletin: " + (REMEMBER_OPTS.find(([k]) => k === v) || ["", v])[1].replace(/^The week of$/, "the week of").replace(/^Right away$/, "right away") : "";
+  const rememberLabel = (v) => v ? "Dates to Remember: " + (REMEMBER_OPTS.find(([k]) => k === v) || ["", v])[1].replace(/^The week of$/, "the week of").replace(/^Right away$/, "right away") : "";
   const rememberSelect = (id, cur) => el("select", { id }, REMEMBER_OPTS.map(([k, t]) => el("option", { value: k, selected: k === (cur || "") }, t)));
   const rememberHelp = () => el("span", { class: "count", style: "font-weight:400" }, "When it goes in the bulletin's Dates to Remember. It comes off once the date has passed. Special services already go in 6 weeks ahead.");
   function openRememberSheet(e) {
-    openSheet("Dates to Remember", (close) => {
+    openSheet("Dates to Remember (bulletin)", (close) => {
       const sel = rememberSelect("rm-when", e.remember);
       const err = el("div", { class: "err", role: "alert" });
       return form(async () => {
@@ -2968,7 +2968,7 @@ function buWhenDate(text, sundayIso) {
         times,
         el("label", {for:"ev-loc"}, el("span", null, "Where ", el("small", null, "(optional)")), lo),
         el("label", {for:"ev-notes"}, el("span", null, "Notes ", el("small", null, "(optional, shows on phones)")), no),
-        el("label", {for:"ev-remember"}, "Dates to Remember", rm, rememberHelp()),
+        el("label", {for:"ev-remember"}, "Dates to Remember (bulletin)", rm, rememberHelp()),
         err, btns(close, e ? "Save" : "Add to calendar"), del);
     });
   }
