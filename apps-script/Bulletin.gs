@@ -463,6 +463,7 @@ function serviceDates_(sundayIso) {
       let tag = '';
       if (e.isRecurringEvent()) { const k = e.getId(); tag = k in seriesTag ? seriesTag[k] : (seriesTag[k] = rememberTag_(e)); }
       else tag = rememberTag_(e);
+      if (tag === 'never') return false;   // a special service set to stay out
       if (tag && tag in REMEMBER_DAYS_) return days < 7 + REMEMBER_DAYS_[tag];
       return String(e.getDescription() || '').split('\n')[0].trim() === SVC_MARK_ && days < DATES_WEEKS_ * 7 + 1;
     })

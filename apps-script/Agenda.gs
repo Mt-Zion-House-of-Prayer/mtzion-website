@@ -425,7 +425,7 @@ function calSave_(req) {
 // phones). '' = never; 'now' = as soon as it's added; 'week' = the bulletin for that week; '1w'..'3w',
 // '1m'..'6m' = that long before. The Bulletin script reads the same tag (REMEMBER_TAG_).
 const REMEMBER_TAG_ = 'mzRemember';
-const REMEMBER_OK_ = ['', 'now', 'week', '1w', '2w', '3w', '1m', '2m', '3m', '4m', '6m'];
+const REMEMBER_OK_ = ['', 'never', 'now', 'week', '1w', '2w', '3w', '1m', '2m', '3m', '4m', '6m'];
 function rememberOf_(e) {
   try { const v = e.getTag(REMEMBER_TAG_); if (v) return v; } catch (x) {}
   try { if (e.isRecurringEvent()) return e.getEventSeries().getTag(REMEMBER_TAG_) || ''; } catch (x) {}

@@ -2486,6 +2486,11 @@ function buWhenDate(text, sundayIso) {
     head.append(el("div", { class: "svc-row" },
       field("Where", "svc-loc", svcChoice("svc-loc", PLACES, s.location, v => save({ location: v }), "Choose a place")),
       field("Moderator", "svc-mod", svcChoice("svc-mod", svcPeople(), s.moderator, v => save({ moderator: v }), "Choose who"))));
+    head.append(field("Dates to Remember", "svc-remember", (() => {
+      const sel = el("select", { id: "svc-remember" }, [["", "6 weeks before (usual)"], ["never", "Don't add it"], ...REMEMBER_OPTS.slice(1)].map(([k, t]) => el("option", { value: k, selected: k === (s.remember || "") }, t)));
+      sel.addEventListener("change", () => save({ remember: sel.value }));
+      return sel;
+    })()), el("span", { class: "count", style: "margin-top:-8px" }, "When it goes in the bulletin's Dates to Remember. It comes off once the service is past."));
     if (!tpl) head.append(el("div", { class: "count" }, svcWhen(s), s.calEventId ? " · On the church calendar" : s.name && s.date ? " · Going on the church calendar…" : ""));
     wrap.append(head);
 

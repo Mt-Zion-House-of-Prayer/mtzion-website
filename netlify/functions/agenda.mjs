@@ -646,7 +646,7 @@ export default async (req, context) => {
         return reply(await script({ kind: "cal-list", from: body.from, to: body.to }));
       }
       // When an event goes in the bulletin's Dates to Remember (undefined = leave it as it is)
-      const remember = v => v == null ? undefined : ["", "now", "week", "1w", "2w", "3w", "1m", "2m", "3m", "4m", "6m"].includes(String(v)) ? String(v) : (() => { throw new HttpError(400, "Pick when it goes in Dates to Remember."); })();
+      const remember = v => v == null ? undefined : ["", "never", "now", "week", "1w", "2w", "3w", "1m", "2m", "3m", "4m", "6m"].includes(String(v)) ? String(v) : (() => { throw new HttpError(400, "Pick when it goes in Dates to Remember."); })();
       if (action === "cal-save") {
         if (!text(body.title, 200).trim()) throw new HttpError(400, "Give the event a name.");
         if (!day(body.date)) throw new HttpError(400, "Pick the date.");
@@ -826,7 +826,7 @@ function applyOp(s, op, me, users, effects) {
 }
 
 // What the calendar event shows; when this changes, the event is updated.
-const svcCalKey = d => JSON.stringify([d.name, d.date, d.time, d.location, d.moderator, d.food, d.foodNote, d.foodContact, d.parts]);
+const svcCalKey = d => JSON.stringify([d.name, d.date, d.time, d.location, d.moderator, d.food, d.foodNote, d.foodContact, d.parts, d.remember || ""]);
 const SVC_MARK = "Special service"; // first line of the event's description; Bulletin.gs looks for it
 function svcCalText(d) {
   const lines = [SVC_MARK];
@@ -854,7 +854,9 @@ async function runEffects(effects, users) {
         const d = (await readState()).docs[e.path]; // the latest version, in case of quick edits
         if (!d || !d.name || !d.date) continue;
         const ev = { kind: "cal-save", title: d.name.slice(0, 200), date: d.date, endDate: d.date, allDay: !d.time, time: d.time || "",
-          endTime: d.time ? addHour(d.time, 2) : "", location: (d.location || "").slice(0, 300), description: svcCalText(d) };
+          endTime: d.time ? addHour(d.time, 2) : "", location: (d.location || "").slice(0, 300), description: svcCalText(d),
+          // Dates to Remember: "" = the usual 6 weeks before (no tag); "never" = leave it out
+          remember: ["never", "now", "week", "1w", "2w", "3w", "1m", "2m", "3m", "4m", "6m"].includes(d.remember) ? d.remember : "" };
         let r = await callScript({ ...ev, id: d.calEventId || "" });
         if (!r?.ok && d.calEventId) r = await callScript({ ...ev, id: "" }); // removed in Google Calendar: make a new one
         const id = r?.event?.id;
