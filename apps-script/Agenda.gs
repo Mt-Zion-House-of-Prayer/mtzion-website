@@ -67,6 +67,7 @@ function doPost(e) {
     if (req.kind === 'cal-list') return out_(calList_(req));
     if (req.kind === 'cal-save') return out_(calSave_(req));
     if (req.kind === 'cal-delete') return out_(calDelete_(req));
+    if (req.kind === 'cal-remember') return out_(calRemember_(req));
     if (req.kind === 'bday-list') return out_(bdayList_());
     if (req.kind === 'bday-save') return out_(bdaySave_(req));
     if (req.kind === 'bday-delete') return out_(bdayDelete_(req));
@@ -378,6 +379,7 @@ function evInfo_(e) {
   return { id: e.getId(), title: e.getTitle(), allDay: allDay, date: ymd_(s), time: allDay ? '' : hm_(s),
     endDate: allDay ? ymd_(new Date(en.getTime() - 12 * 3600e3)) : ymd_(en), endTime: allDay ? '' : hm_(en),
     location: e.getLocation() || '', description: (e.getDescription() || '').slice(0, 2000), recurring: e.isRecurringEvent(),
+    remember: rememberOf_(e),
     link: evLink_(e) };
 }
 // Opens the event in Google Calendar (the "eid" is base64 of "<event id> <calendar id>").
@@ -415,7 +417,34 @@ function calSave_(req) {
   } else {
     e = req.allDay ? c.createAllDayEvent(title, start, end, opts) : c.createEvent(title, start, end, opts);
   }
+  if (req.remember != null) setRemember_(e, req.remember);
   return { ok: true, event: evInfo_(e) };
+}
+
+// When an event goes into the bulletin's Dates to Remember: a hidden tag on the event (not shown on
+// phones). '' = never; 'now' = as soon as it's added; 'week' = the bulletin for that week; '1w'..'3w',
+// '1m'..'6m' = that long before. The Bulletin script reads the same tag (REMEMBER_TAG_).
+const REMEMBER_TAG_ = 'mzRemember';
+const REMEMBER_OK_ = ['', 'now', 'week', '1w', '2w', '3w', '1m', '2m', '3m', '4m', '6m'];
+function rememberOf_(e) {
+  try { const v = e.getTag(REMEMBER_TAG_); if (v) return v; } catch (x) {}
+  try { if (e.isRecurringEvent()) return e.getEventSeries().getTag(REMEMBER_TAG_) || ''; } catch (x) {}
+  return '';
+}
+function setRemember_(target, v) {
+  v = String(v || '');
+  if (REMEMBER_OK_.indexOf(v) < 0) throw new Error('Pick when it goes in Dates to Remember.');
+  if (v) target.setTag(REMEMBER_TAG_, v); else target.deleteTag(REMEMBER_TAG_);
+}
+// For repeating events too: just this one setting, on the whole series.
+function calRemember_(req) {
+  const c = cal_('events'), id = String(req.id || '');
+  const ser = c.getEventSeriesById(id);
+  if (!ser) throw new Error('That event is gone. It may have been deleted.');
+  setRemember_(ser, req.remember);
+  const ev = c.getEventById(id);
+  if (ev && ev.isRecurringEvent()) { try { if (ev.getTag(REMEMBER_TAG_) !== (req.remember || null)) setRemember_(ev, req.remember); } catch (x) {} }
+  return { ok: true };
 }
 
 function calDelete_(req) {

@@ -437,14 +437,35 @@ function retext_(p, value) {
 // AUTO_DATES) and taken off once the service is past, moved, or deleted.
 const SVC_MARK_ = 'Special service';
 const DATES_WEEKS_ = 6;
+// Any event can also be set (on the admin page's event form) to go in: its tag says how long before.
+// 'week' = the bulletin whose Sunday-Saturday week it falls in; '1w' = a week before that; '1m' = 30 days
+// before; 'now' = as soon as it's on the calendar (looking up to a year ahead). Special services with
+// no tag keep the 6 weeks. A repeating event (every other week) shows its next date only: the name is
+// only added once, and the next date goes on after the last one is past.
+const REMEMBER_TAG_ = 'mzRemember';
+const REMEMBER_DAYS_ = { now: 366, week: 0, '1w': 7, '2w': 14, '3w': 21, '1m': 30, '2m': 61, '3m': 91, '4m': 122, '6m': 183 };
+function rememberTag_(e) {
+  try { const v = e.getTag(REMEMBER_TAG_); if (v) return v; } catch (x) {}
+  try { if (e.isRecurringEvent()) return e.getEventSeries().getTag(REMEMBER_TAG_) || ''; } catch (x) {}
+  return '';
+}
 
 function serviceDates_(sundayIso) {
   const id = PropertiesService.getScriptProperties().getProperty('EVENTS_CAL_ID');
   const cal = id ? CalendarApp.getCalendarById(id) : CalendarApp.getDefaultCalendar();
   const start = Utilities.parseDate(sundayIso, 'America/New_York', 'yyyy-MM-dd');
-  const end = new Date(start.getTime() + (DATES_WEEKS_ * 7 + 1) * 864e5);
+  const end = new Date(start.getTime() + 374 * 864e5);
+  const seriesTag = {};
   return cal.getEvents(start, end)
-    .filter(e => String(e.getDescription() || '').split('\n')[0].trim() === SVC_MARK_)
+    .filter(e => {
+      const d = e.isAllDayEvent() ? e.getAllDayStartDate() : e.getStartTime();
+      const days = (d.getTime() - start.getTime()) / 864e5;
+      let tag = '';
+      if (e.isRecurringEvent()) { const k = e.getId(); tag = k in seriesTag ? seriesTag[k] : (seriesTag[k] = rememberTag_(e)); }
+      else tag = rememberTag_(e);
+      if (tag && tag in REMEMBER_DAYS_) return days < 7 + REMEMBER_DAYS_[tag];
+      return String(e.getDescription() || '').split('\n')[0].trim() === SVC_MARK_ && days < DATES_WEEKS_ * 7 + 1;
+    })
     .map(e => {
       const d = e.isAllDayEvent() ? e.getAllDayStartDate() : e.getStartTime();
       const iso = Utilities.formatDate(d, 'America/New_York', 'yyyy-MM-dd');
@@ -560,7 +581,7 @@ function previewDates() {
   const box = datesBox_(doc), lines = [];
   for (let i = 0; i < box.getNumChildren(); i++) lines.push('  [' + box.getChild(i).getType() + '] ' + (box.getChild(i).asText ? box.getChild(i).asText().getText() : ''));
   const r = fillDates_(doc, nextSunday_(), true);
-  Logger.log('Dates to Remember now:\n' + lines.join('\n') + '\n\nSpecial services in the next ' + DATES_WEEKS_ + ' weeks: ' + (r.want.join('; ') || '(none)') +
+  Logger.log('Dates to Remember now:\n' + lines.join('\n') + '\n\nEvents due in Dates to Remember (special services 6 weeks ahead, others as set on the event): ' + (r.want.join('; ') || '(none)') +
     '\nWould add: ' + (r.added.join(', ') || '(nothing)') + '\nWould take off: ' + (r.removed.join(', ') || '(nothing)'));
   return r;
 }

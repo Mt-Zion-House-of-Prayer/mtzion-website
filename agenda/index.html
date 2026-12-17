@@ -302,6 +302,16 @@ label.rg-star input{width:18px;height:18px;min-height:0;margin:0;padding:0;flex:
 .dir-p:focus{outline:none}
 .dir-p .nm{font-weight:600;color:var(--ink);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .dir-p .sub{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.tm-list{list-style:none;margin:0;padding:0 !important;overflow:hidden}
+.tm-list > li+li{border-top:1px solid var(--line) !important}
+.tm-row{display:flex;align-items:center;gap:12px;width:100%;padding:10px 14px;background:none;border:0;border-radius:0;box-shadow:none !important;text-align:left;font:inherit;color:inherit;cursor:pointer;min-height:56px;text-transform:none;letter-spacing:0}
+button.tm-row:hover{background:var(--tile)}
+.tm-row .avatar{width:34px;height:34px;font-size:13px;flex:none}
+.tm-main{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.tm-name{font-weight:700;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tm-sub{font-size:13.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tm-row .state{flex:none;font-size:12.5px}
+@media (max-width:560px){.tm-row .state{display:none}}
 .badge{font:700 10.5px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:4px 8px}
 .flag{font-size:13px;color:#8a4b00}
 .steps{margin:6px 0 0;padding-left:20px;font-size:15px}.steps li{margin:4px 0}
@@ -2887,14 +2897,32 @@ function buWhenDate(text, sundayIso) {
       list.append(el("li", {class:"evt"},
         el("span", {class:"when"}, `${WEEKDAYS[d.getDay()].slice(0, 3)} ${d.getDate()}`, el("br"), el("span", {style:"font-weight:500;color:var(--muted)"}, when)),
         el("span", {class:"ttl"}, e.title),
-        el("span", {class:"sub"}, [multi ? `Through ${shortDate(e.endDate)}${!e.allDay && e.endTime ? ", " + niceTime(e.endTime) : ""}` : null, !multi && !e.allDay && e.endTime ? `Until ${niceTime(e.endTime)}` : null, e.location, e.recurring ? "Repeats" : null].filter(Boolean).join(" · ")),
-        el("div", {class:"actions"}, e.recurring ? gcalLink(e.link && /^https:\/\/calendar\.google\.com\//.test(e.link) ? (e.link.includes("authuser=") ? e.link : e.link + (e.link.includes("?") ? "&" : "?") + "authuser=mtzhop@gmail.com") : GCAL, "Edit in Google Calendar ↗") : el("button", {type:"button", onclick:() => openEventSheet(e)}, "Edit"))));
+        el("span", {class:"sub"}, [multi ? `Through ${shortDate(e.endDate)}${!e.allDay && e.endTime ? ", " + niceTime(e.endTime) : ""}` : null, !multi && !e.allDay && e.endTime ? `Until ${niceTime(e.endTime)}` : null, e.location, e.recurring ? "Repeats" : null, rememberLabel(e.remember) || null].filter(Boolean).join(" · ")),
+        el("div", {class:"actions"}, e.recurring ? gcalLink(e.link && /^https:\/\/calendar\.google\.com\//.test(e.link) ? (e.link.includes("authuser=") ? e.link : e.link + (e.link.includes("?") ? "&" : "?") + "authuser=mtzhop@gmail.com") : GCAL, "Edit in Google Calendar ↗") : el("button", {type:"button", onclick:() => openEventSheet(e)}, "Edit"),
+          e.recurring ? el("button", {type:"button", onclick:() => openRememberSheet(e)}, "Bulletin") : null)));
     }
     if (C.events.length || C.to) wrap.append(el("button", {type:"button", class:"link", style:"align-self:flex-start", disabled:C.loading,
       onclick:() => { C.to = addDays(C.to, 90); calLoad(); }}, C.loading ? "Loading…" : "Show the next 3 months"));
     calPhonesView(wrap);
   }
 
+  // When an event goes into the bulletin's Dates to Remember (a hidden tag on the event; the Bulletin
+  // script reads it each week and takes the entry off once the date has passed).
+  const REMEMBER_OPTS = [["", "Don't add it"], ["now", "Right away"], ["week", "The week of"], ["1w", "1 week before"], ["2w", "2 weeks before"], ["3w", "3 weeks before"],
+    ["1m", "1 month before"], ["2m", "2 months before"], ["3m", "3 months before"], ["4m", "4 months before"], ["6m", "6 months before"]];
+  const rememberLabel = (v) => v ? "Bulletin: " + (REMEMBER_OPTS.find(([k]) => k === v) || ["", v])[1].replace(/^The week of$/, "the week of").replace(/^Right away$/, "right away") : "";
+  const rememberSelect = (id, cur) => el("select", { id }, REMEMBER_OPTS.map(([k, t]) => el("option", { value: k, selected: k === (cur || "") }, t)));
+  const rememberHelp = () => el("span", { class: "count", style: "font-weight:400" }, "When it goes in the bulletin's Dates to Remember. It comes off once the date has passed. Special services already go in 6 weeks ahead.");
+  function openRememberSheet(e) {
+    openSheet("Dates to Remember", (close) => {
+      const sel = rememberSelect("rm-when", e.remember);
+      const err = el("div", { class: "err", role: "alert" });
+      return form(async () => {
+        try { await api("cal-remember", { id: e.id, remember: sel.value }); close(); toast("Saved"); calLoad(); } catch (x) { err.textContent = writeError(x); }
+      }, el("p", { class: "lede", style: "margin:0" }, `“${e.title}” repeats, so this applies to every date. Only the next date shows in the bulletin; the one after goes on once it's past.`),
+        el("label", { for: "rm-when" }, "Put it in the bulletin", sel, rememberHelp()), err, btns(close, "Save"));
+    });
+  }
   function openEventSheet(e) {
     openSheet(e ? "Edit event" : "Add an event", (close) => {
       const v = (x) => x || "";
@@ -2906,6 +2934,7 @@ function buWhenDate(text, sundayIso) {
       const ed = el("input", {id:"ev-enddate", type:"date", value: e && e.endDate && e.endDate !== e.date ? e.endDate : ""});
       const lo = el("input", {id:"ev-loc", value:v(e && e.location), maxlength:"300", placeholder:"e.g. Church, or an address", autocomplete:"off"});
       const no = el("textarea", {id:"ev-notes", rows:"3", maxlength:"2000"}); no.value = v(e && e.description);
+      const rm = rememberSelect("ev-remember", e ? e.remember : "");
       const times = el("div", {class:"row2"}, el("label", {for:"ev-start"}, "Starts", st), el("label", {for:"ev-end"}, "Ends", en));
       const endDay = el("label", {for:"ev-enddate"}, el("span", null, "Last day ", el("small", null, "(only if it runs more than one day, like a retreat)")), ed);
       const lastTime = () => { const lbl = times.querySelector('label[for="ev-end"]'); lbl.firstChild.textContent = !ad.checked && ed.value && ed.value !== dt.value ? "Ends (on the last day)" : "Ends"; };
@@ -2924,7 +2953,7 @@ function buWhenDate(text, sundayIso) {
         if (lastDay < dt.value) { err.textContent = "The last day is before the first day."; return; }
         if (!ad.checked && lastDay === dt.value && en.value && st.value && en.value <= st.value) { err.textContent = "The end time is before the start time."; return; }
         try {
-          await api("cal-save", { id: e && e.id, title: ti.value.trim(), date: dt.value, allDay: ad.checked, time: st.value, endTime: en.value, endDate: lastDay, location: lo.value.trim(), description: no.value.trim() });
+          await api("cal-save", { id: e && e.id, title: ti.value.trim(), date: dt.value, allDay: ad.checked, time: st.value, endTime: en.value, endDate: lastDay, location: lo.value.trim(), description: no.value.trim(), remember: rm.value });
           close(); toast(e ? "Event saved" : "Event added"); calLoad();
         } catch (x) { err.textContent = writeError(x); }
       },
@@ -2934,6 +2963,7 @@ function buWhenDate(text, sundayIso) {
         times,
         el("label", {for:"ev-loc"}, el("span", null, "Where ", el("small", null, "(optional)")), lo),
         el("label", {for:"ev-notes"}, el("span", null, "Notes ", el("small", null, "(optional, shows on phones)")), no),
+        el("label", {for:"ev-remember"}, "Dates to Remember", rm, rememberHelp()),
         err, btns(close, e ? "Save" : "Add to calendar"), del);
     });
   }
@@ -4380,32 +4410,41 @@ function buWhenDate(text, sundayIso) {
       el("p", { class: "sub", style: "margin:0" }, "Don't see the option? Make sure the page is open in Safari on an iPhone or Chrome on Android, not inside another app's browser.")));
     return box;
   }
+  const AX = { q: "", show: "all" };
   function renderTeam() {
     const box = $("view-team"); box.replaceChildren();
     const wrap = el("div", {style:"display:flex;flex-direction:column;gap:14px"});
     wrap.append(el("p", {class:"lede"}, S.isAdmin
       ? "Everyone who can sign in. The leadership team has full access to everything. Staff and helpers see only the pages you tick for them. Invite each person; they choose their own PIN. Removing someone ends their access right away."
       : ""));
-    const team = S.teamList || [];
+    const team = (S.teamList || []).slice().sort((x, y) => (x.leader === false) - (y.leader === false) || x.name.localeCompare(y.name));
     if (!team.length) wrap.append(el("div", {class:"empty"}, "No one on the team yet."));
-    team.forEach((m) => {
-      const n = m.name;
-      const state = m.hasPin ? el("span", {class:"state ok"}, "Has access") : m.invitedAt ? el("span", {class:"state sent"}, `Invited ${msDate(m.invitedAt)}`) : el("span", {class:"state"}, "Not invited");
-      const row = el("div", {class:"member"}, el("span", {class:"avatar", "aria-hidden":"true"}, initials(n)),
-        el("span", {class:"name"}, n,
-          S.meeting?.chairman === n ? el("span", {class:"tag", style:"margin-left:6px"}, "Chairman") : null,
-          S.meeting?.minutes === n ? el("span", {class:"tag", style:"margin-left:6px"}, "Minutes") : null,
-          el("span", {class:"tag" + (m.leader === false ? " muted" : ""), style:"margin-left:6px" + (m.leader === false ? "" : ";background:var(--tile);color:var(--text)")}, m.leader === false ? "Staff" : "Leadership")),
-        el("span", {class:"sub"}, S.isAdmin ? (m.email || "No email yet") : null, S.isAdmin ? state : null,
-          S.isAdmin ? el("span", null, m.leader === false ? [((m.pages || []).filter(p => p !== "meetings").map(p => p === "records" ? "Records" : p.startsWith("rec-") ? "Records › " + ((REC_TABS.find(([t]) => "rec-" + t === p) || [])[1] || p) : PAGE_LABELS[p]).filter(Boolean).join(", ") || "No pages"),
-            allGroups().filter(g => g.id !== "leadership" && roster(g.id).includes(n)).map(g => g.short || g.name).join(", ")].filter(Boolean).join(" · Meetings: ") : "Full access") : null));
-      if (S.isAdmin) row.append(el("div", {class:"actions"},
-        el("button", {type:"button", onclick:() => openInviteSheet(m)}, m.invitedAt || m.hasPin ? "New invite" : "Invite"),
-        el("button", {type:"button", onclick:() => openMemberSheet(m)}, "Edit"),
-        m.id === S.myId ? null : el("button", {type:"button", class:"danger", onclick:() => confirmSheet(`Remove ${n}?`, `${n} comes off the leadership team and can't sign in anymore. Past minutes still show their name.`, "Remove", () => teamCall("team-remove", { id:m.id }))}, "Remove")));
-      wrap.append(row);
-    });
-    if (S.isAdmin) wrap.append(el("button", {type:"button", class:"primary", style:"align-self:flex-start", onclick:() => openMemberSheet(null)}, "+ Add a person"));
+    const accessText = (m) => m.leader === false ? ((m.pages || []).filter(p => p !== "meetings").map(p => p === "records" ? "Records" : p.startsWith("rec-") ? "Records › " + ((REC_TABS.find(([t]) => "rec-" + t === p) || [])[1] || p) : (PAGE_LABELS[p] || "").replace(/ \(.*\)$/, "")).filter(Boolean).join(", ") || "No pages") : "Full access";
+    const stateOf = (m) => m.hasPin ? "ok" : m.invitedAt ? "sent" : "none";
+    if (team.length && S.isAdmin) {
+      const q = el("input", { id: "tm-q", type: "search", placeholder: "Find a person", value: AX.q, autocomplete: "off", style: "flex:1;min-width:180px" });
+      q.addEventListener("input", () => { AX.q = q.value; const pos = q.selectionStart; renderTeam(); const n = $("tm-q"); n.focus(); n.setSelectionRange(pos, pos); });
+      const counts = { all: team.length, lead: team.filter(m => m.leader !== false).length, staff: team.filter(m => m.leader === false).length, wait: team.filter(m => !m.hasPin).length };
+      wrap.append(el("div", { style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap" },
+        q, el("button", { type: "button", class: "primary", onclick: () => openMemberSheet(null) }, "+ Add a person")),
+        el("div", { class: "chips", role: "group", "aria-label": "Show" }, [["all", "Everyone"], ["lead", "Leadership"], ["staff", "Staff"], ["wait", "Not signed up yet"]].map(([k, t]) =>
+          el("button", { type: "button", class: "chip", "aria-pressed": String(AX.show === k), onclick: () => { AX.show = k; renderTeam(); } }, `${t} (${counts[k]})`))));
+    }
+    const term = AX.q.trim().toLowerCase();
+    const shown = team.filter(m => (AX.show === "all" || (AX.show === "lead" ? m.leader !== false : AX.show === "staff" ? m.leader === false : !m.hasPin))
+      && (!term || (m.name + " " + (S.isAdmin ? m.email || "" : "") + " " + accessText(m)).toLowerCase().includes(term)));
+    if (team.length && !shown.length) wrap.append(el("div", { class: "empty" }, "No one matches."));
+    if (shown.length) wrap.append(el("ul", { class: "tm-list card" }, shown.map((m) => {
+      const n = m.name, st = stateOf(m);
+      const tags = [S.meeting?.chairman === n ? "Chairman" : null, S.meeting?.minutes === n ? "Minutes" : null].filter(Boolean);
+      const inner = [el("span", { class: "avatar", "aria-hidden": "true" }, initials(n)),
+        el("span", { class: "tm-main" },
+          el("span", { class: "tm-name" }, n, el("span", { class: "tag" + (m.leader === false ? " muted" : ""), style: m.leader === false ? "" : "background:var(--tile);color:var(--text)" }, m.leader === false ? "Staff" : "Leadership"), tags.map(t => el("span", { class: "tag" }, t))),
+          S.isAdmin ? el("span", { class: "tm-sub" }, accessText(m)) : null),
+        S.isAdmin ? el("span", { class: "state " + (st === "ok" ? "ok" : st === "sent" ? "sent" : "") }, st === "ok" ? "Signed up" : st === "sent" ? `Invited ${msDate(m.invitedAt)}` : "Not invited") : null];
+      return el("li", null, S.isAdmin ? el("button", { type: "button", class: "tm-row", onclick: () => openMemberSheet(m) }, ...inner) : el("div", { class: "tm-row" }, ...inner));
+    })));
+    if (S.isAdmin && !team.length) wrap.append(el("button", {type:"button", class:"primary", style:"align-self:flex-start", onclick:() => openMemberSheet(null)}, "+ Add a person"));
     if (S.isAdmin) { const lc = leadershipCard(); if (lc) wrap.append(lc); }
     if (S.isAdmin) wrap.append(bulletinWebCard());
     wrap.append(homeScreenHelp());
@@ -4592,7 +4631,12 @@ function buWhenDate(text, sundayIso) {
             el("label", {for:"tm-leader", style:"align-items:flex-start"}, ld, el("span", null, el("strong", null, "Leadership team"), el("br"), el("small", {class:"count"}, "Full access to every page, people, and settings. Shows in attendance and name lists."))),
             el("label", {for:"tm-staff", style:"align-items:flex-start"}, st, el("span", null, el("strong", null, "Staff or helper"), el("br"), el("small", {class:"count"}, self ? "You can't move yourself off the leadership team." : "Only the pages you tick below."))))),
         pagesBox,
-        err, btns(close, m ? "Save" : "Add"));
+        err, btns(close, m ? "Save" : "Add"),
+        m ? el("div", {style:"display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:14px;margin-top:4px"},
+          el("span", {class:"count", style:"align-self:center"}, m.hasPin ? "Signed up" : m.invitedAt ? `Invited ${msDate(m.invitedAt)}` : "Not invited yet"),
+          el("span", {style:"display:flex;gap:10px"},
+            el("button", {type:"button", onclick:() => { close(); openInviteSheet(m); }}, m.invitedAt || m.hasPin ? "New invite" : "Invite"),
+            self ? null : el("button", {type:"button", class:"danger", onclick:() => { close(); confirmSheet(`Remove ${m.name}?`, `${m.name} can't sign in anymore. Past minutes still show their name.`, "Remove", () => teamCall("team-remove", { id:m.id })); }}, "Remove"))) : null);
     });
   }
   function openInviteSheet(m) {
@@ -5086,17 +5130,43 @@ function buWhenDate(text, sundayIso) {
       el("button", {type:"button", class:"link", style:"margin-top:4px", onclick:() => showSignIn("setup")}, "Team admin first-time setup"));
   }
 
+  // Right after someone sets their PIN: get the app onto their home screen (the steps for their phone).
+  let installEvt = null;
+  addEventListener("beforeinstallprompt", (ev) => { ev.preventDefault(); installEvt = ev; });
   function afterJoin(name) {
     const box = $("signin"); box.replaceChildren();
-    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
-    box.append(el("div", {class:"card signin-card"},
-      el("div", {class:"eyebrow"}, "You're in"),
+    const ua = navigator.userAgent;
+    const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+    if (standalone) { location.replace("/agenda/"); return; }
+    const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const android = /Android/.test(ua);
+    const inApp = /FBAN|FBAV|Instagram|Line\/|GSA\/|Messenger|wv\)/.test(ua) || (ios && /CriOS|FxiOS|EdgiOS/.test(ua));
+    const url = location.origin + "/agenda/";
+    const steps = (items) => el("ol", { style: "margin:0;padding-left:22px;color:var(--ink);display:flex;flex-direction:column;gap:8px;font-size:17px" }, items.map(t => el("li", null, t)));
+    const IOS = ["Tap the Share button: the square with an arrow pointing up, at the bottom of Safari (top right on an iPad).", "Scroll down and tap “Add to Home Screen.”", "Tap Add. The Mt Zion icon shows up with your other apps.", "Open Mt Zion from that icon. Sign in once with your name and PIN."];
+    const AND = ["Tap the three dots ⋮ in the top right corner of Chrome.", "Tap “Add to Home screen” (on some phones, “Install app”).", "Tap Add or Install. The Mt Zion icon shows up with your other apps.", "Open Mt Zion from that icon. Sign in once if it asks."];
+    const copy = el("button", { type: "button", onclick: async () => { try { await navigator.clipboard.writeText(url); toast("Link copied"); } catch { prompt("Copy this link:", url); } } }, "Copy the link");
+    const later = el("button", { type: "button", class: "link", style: "align-self:center;margin-top:4px", onclick: () => location.replace("/agenda/") }, "Skip for now and open it here");
+    const kids = [
+      el("div", { class: "eyebrow" }, "You're in"),
       el("h2", null, `Welcome, ${name.split(" ")[0]}`),
-      el("p", {class:"lede"}, "Put the agenda on your home screen so it opens like an app:"),
-      el("ol", {style:"margin:0;padding-left:20px;color:var(--ink);display:flex;flex-direction:column;gap:6px"},
-        ios ? [el("li", null, "Tap the Share button (the square with an arrow) at the bottom of Safari."), el("li", null, "Tap “Add to Home Screen”, then “Add”."), el("li", null, "Open it from the new icon and sign in once with your name and PIN.")]
-            : [el("li", null, "Tap the ⋮ menu in Chrome."), el("li", null, "Tap “Add to Home screen” or “Install app”."), el("li", null, "Open it from the new icon. Sign in once if it asks.")]),
-      el("div", {class:"btns", style:"margin-top:8px"}, el("button", {type:"button", class:"primary", onclick:() => location.reload()}, "Go to the agenda"))));
+      el("p", { class: "lede", style: "margin:0" }, "One last step: put the Mt Zion app on your phone's home screen, so it opens with one tap like any other app."),
+    ];
+    if (inApp) kids.push(el("div", { class: "notice" }, ios ? "This page is open inside another app. Copy the link, then open it in Safari to add it to your home screen." : "This page is open inside another app. Copy the link, then open it in Chrome to add it to your home screen."), copy);
+    else if (ios) kids.push(el("h3", { style: "margin:6px 0 0;font:700 16px/1.3 var(--body)" }, "On your iPhone"), steps(IOS));
+    else if (android) {
+      if (installEvt) kids.push(el("button", { type: "button", class: "primary", style: "font-size:17px;padding:14px", onclick: async () => { installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; if (r.outcome === "accepted") toast("Added. Open Mt Zion from your home screen."); } }, "Add Mt Zion to my home screen"), el("p", { class: "count", style: "margin:0" }, "Or do it yourself:"));
+      kids.push(el("h3", { style: "margin:6px 0 0;font:700 16px/1.3 var(--body)" }, "On your Android phone"), steps(AND));
+    } else {
+      kids.push(el("p", { style: "margin:0" }, "You're on a computer, so it's ready to use here. To get it on your phone, open this link there and sign in with your name and PIN:"),
+        el("div", { style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap" }, el("code", { style: "font-size:15px;overflow-wrap:anywhere" }, url), copy),
+        el("h3", { style: "margin:6px 0 0;font:700 16px/1.3 var(--body)" }, "iPhone (in Safari)"), steps(IOS),
+        el("h3", { style: "margin:6px 0 0;font:700 16px/1.3 var(--body)" }, "Android (in Chrome)"), steps(AND));
+      later.textContent = "Open the app";
+      later.className = "primary"; later.style.cssText = "align-self:flex-start;margin-top:8px";
+    }
+    kids.push(later);
+    box.append(el("div", { class: "card signin-card", style: "display:flex;flex-direction:column;gap:12px" }, ...kids));
   }
 
   // ================= boot =================

@@ -645,14 +645,17 @@ export default async (req, context) => {
         if (!day(body.from) || !day(body.to)) throw new HttpError(400, "Pick dates.");
         return reply(await script({ kind: "cal-list", from: body.from, to: body.to }));
       }
+      // When an event goes in the bulletin's Dates to Remember (undefined = leave it as it is)
+      const remember = v => v == null ? undefined : ["", "now", "week", "1w", "2w", "3w", "1m", "2m", "3m", "4m", "6m"].includes(String(v)) ? String(v) : (() => { throw new HttpError(400, "Pick when it goes in Dates to Remember."); })();
       if (action === "cal-save") {
         if (!text(body.title, 200).trim()) throw new HttpError(400, "Give the event a name.");
         if (!day(body.date)) throw new HttpError(400, "Pick the date.");
         if (!body.allDay && !time(body.time)) throw new HttpError(400, "Pick a start time, or tick All day.");
         return reply(await script({ kind: "cal-save", id: calId(body.id), title: text(body.title, 200), date: body.date, endDate: day(body.endDate),
           allDay: !!body.allDay, time: time(body.time), endTime: time(body.endTime), location: text(body.location, 300),
-          description: text(body.description, 2000) }));
+          description: text(body.description, 2000), remember: remember(body.remember) }));
       }
+      if (action === "cal-remember") return reply(await script({ kind: "cal-remember", id: calId(body.id), remember: remember(body.remember) ?? "" }));
       if (action === "cal-delete") return reply(await script({ kind: "cal-delete", id: calId(body.id) }));
       if (action === "bday-list") return reply(await script({ kind: "bday-list" }));
       if (action === "bday-save" || action === "bday-move") {

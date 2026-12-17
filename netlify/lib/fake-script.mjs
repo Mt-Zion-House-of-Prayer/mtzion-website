@@ -53,13 +53,15 @@ async function fakeCal(req) {
   }
   if (k === "cal-save") {
     const e = { id: req.id || newId(), title: req.title, date: req.date, time: req.allDay ? "" : req.time, endDate: req.endDate || req.date,
-      endTime: req.allDay ? "" : (req.endTime || req.time), allDay: !!req.allDay, location: req.location || "", description: req.description || "", recurring: false };
+      endTime: req.allDay ? "" : (req.endTime || req.time), allDay: !!req.allDay, location: req.location || "", description: req.description || "", recurring: false,
+      remember: req.remember != null ? req.remember : ((c.events.find(x => x.id === req.id) || {}).remember || "") };
     const i = c.events.findIndex(x => x.id === req.id);
     if (req.id && i < 0) throw new Error("That event is gone. It may have been deleted.");
     if (i >= 0 && c.events[i].recurring) throw new Error("This event repeats. Change it in Google Calendar.");
     if (i >= 0) c.events[i] = e; else c.events.push(e);
     await calWrite(c); return { ok: true, event: e };
   }
+  if (k === "cal-remember") { const e = c.events.find(x => x.id === req.id); if (!e) throw new Error("That event is gone. It may have been deleted."); e.remember = req.remember || ""; await calWrite(c); return { ok: true }; }
   if (k === "cal-delete") { c.events = c.events.filter(x => x.id !== req.id); await calWrite(c); return { ok: true }; }
   if (k === "bday-list") {
     const looks = /^.+?\s*[-|,\\]\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(st|nd|rd|th)?,?\s*(19|20)\d\d\s*$/i;
